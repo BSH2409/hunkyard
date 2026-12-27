@@ -27,6 +27,23 @@ type guard struct {
 	Patterns []string `json:"patterns"`
 	Match    []string `json:"match,omitempty"`
 	NotMatch []string `json:"not_match,omitempty"`
+	// Check defines a diff_check of the user's own, named by Patterns[0]. A
+	// Hunkyard that does not read it knows no check of that name and skips
+	// the guard.
+	Check *DiffCheck `json:"check,omitempty"`
+}
+
+// diffCheck is the check a diff_check guard runs.
+func (g guard) diffCheck() (DiffCheck, bool) {
+	if g.Kind != "diff_check" || len(g.Patterns) == 0 {
+		return DiffCheck{}, false
+	}
+	if g.Check != nil {
+		return *g.Check, g.Check.Name == g.Patterns[0] && g.Check.validate() == nil
+	}
+	check, known := builtInChecks[g.Patterns[0]]
+	check.Name = g.Patterns[0]
+	return check, known
 }
 
 type guardFile struct {
@@ -70,12 +87,6 @@ func (s *Store) writeGuards(guards []guard) error {
 }
 
 func (s *Store) addGuard(kind, ruleID string, patterns, match, notMatch []string) (guard, error) {
-	if !slices.Contains(guardKinds, kind) {
-		return guard{}, fmt.Errorf("unknown guard kind")
-	}
-	if s.loadActiveRule(ruleID) == nil {
-		return guard{}, fmt.Errorf("guards must reference an active rule")
-	}
 	if (kind == "staged_paths" || kind == "commit_message_format" || kind == "diff_check") && len(patterns) == 0 {
 		return guard{}, fmt.Errorf("%s needs at least one pattern", kind)
 	}
@@ -84,21 +95,46 @@ func (s *Store) addGuard(kind, ruleID string, patterns, match, notMatch []string
 			return guard{}, err
 		}
 	}
-	if kind == "diff_check" && diffChecks[patterns[0]] == nil {
-		return guard{}, fmt.Errorf("unknown diff check")
+	if kind == "diff_check" {
+		if _, builtIn := builtInChecks[patterns[0]]; !builtIn {
+			return guard{}, fmt.Errorf("unknown diff check")
+		}
 	}
-	candidate := guard{Kind: kind, RuleID: ruleID, Patterns: patterns, Match: match, NotMatch: notMatch}
-	if failure := exampleFailure(candidate); failure != "" {
+	return s.saveGuard(guard{Kind: kind, RuleID: ruleID, Patterns: patterns, Match: match, NotMatch: notMatch})
+}
+
+// saveGuard adds g once its examples hold, replacing the guard of the same
+// kind, rule and patterns.
+func (s *Store) saveGuard(g guard) (guard, error) {
+	if !slices.Contains(guardKinds, g.Kind) {
+		return guard{}, fmt.Errorf("unknown guard kind")
+	}
+	if s.loadActiveRule(g.RuleID) == nil {
+		return guard{}, fmt.Errorf("guards must reference an active rule")
+	}
+	if failure := s.exampleFailure(g); failure != "" {
 		return guard{}, fmt.Errorf("%s", failure)
 	}
-	var added guard
-	err := withFileLock(s.dataPath("guards.json")+".lock", false, func() error {
-		added = candidate
-		added.ID = "g_" + digest(kind + "\x00" + ruleID + "\x00" + strings.Join(patterns, "\x00"))[:12]
-		guards := slices.DeleteFunc(s.loadGuards(), func(g guard) bool { return g.ID == added.ID })
-		return s.writeGuards(append(guards, added))
+	g.ID = "g_" + digest(g.Kind + "\x00" + g.RuleID + "\x00" + strings.Join(g.Patterns, "\x00"))[:12]
+	return g, withFileLock(s.dataPath("guards.json")+".lock", false, func() error {
+		guards := s.loadGuards()
+		if err := g.refuseRedefinition(guards); err != nil {
+			return err
+		}
+		return s.writeGuards(append(slices.DeleteFunc(guards, func(other guard) bool { return other.ID == g.ID }), g))
 	})
-	return added, err
+}
+
+// refuseRedefinition keeps a check's name for one definition. An agent may
+// add a guard but not remove one, so replacing a check would be a way
+// around it.
+func (g guard) refuseRedefinition(guards []guard) error {
+	for _, other := range guards {
+		if g.Check != nil && other.Check != nil && other.Check.Name == g.Check.Name && !g.Check.sameAs(*other.Check) {
+			return fmt.Errorf("a check named %s exists with another definition; use another name, or have the user run: hunkyard preferences guard remove %s", g.Check.Name, other.ID)
+		}
+	}
+	return nil
 }
 
 func (s *Store) removeGuard(id string) error {
@@ -108,7 +144,11 @@ func (s *Store) removeGuard(id string) error {
 		if len(kept) == len(guards) {
 			return fmt.Errorf("unknown guard")
 		}
-		return s.writeGuards(kept)
+		if err := s.writeGuards(kept); err != nil {
+			return err
+		}
+		s.removeUnusedCheckScripts(kept)
+		return nil
 	})
 }
 
@@ -407,7 +447,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		return
 	}
 	if runsPreferenceOverride(command) {
-		deny("Only the user can grant preference overrides. Ask them to run: ! hunkyard preferences allow <rule-id> --once")
+		deny("Only the user can grant preference overrides, change what a rule enforces or add a script check. Ask them to run the command themselves with ! in front, such as: ! hunkyard preferences allow <rule-id> --once")
 		return
 	}
 	actions := gitActions(command)
@@ -577,35 +617,36 @@ func (s *Store) hasOverride(ruleID, session string) bool {
 }
 
 // exampleTriggers evaluates one guard example without git or side effects:
-// a repository path for staged_paths, "path:line" for diff_check, and a
-// shell command for the other kinds (with no commit requested).
-func exampleTriggers(g guard, example string) bool {
+// a repository path for staged_paths, "path:content" of a new file for
+// diff_check, and a shell command for the other kinds (with no commit
+// requested).
+func (s *Store) exampleTriggers(g guard, example string) (bool, error) {
 	switch g.Kind {
 	case "staged_paths":
-		for _, pattern := range g.Patterns {
-			if matchGuardPattern(pattern, example) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(g.Patterns, func(pattern string) bool { return matchGuardPattern(pattern, example) }), nil
 	case "diff_check":
-		path, line, _ := strings.Cut(example, ":")
-		check := diffChecks[g.Patterns[0]]
-		return check != nil && len(check(path, []string{line})) > 0
+		check, known := g.diffCheck()
+		if !known {
+			return false, fmt.Errorf("unknown or invalid diff check")
+		}
+		findings, err := s.runCheck(check, []ChangedFile{exampleFile(example)})
+		return len(findings) > 0, err
 	}
 	return slices.ContainsFunc(gitActions(example), func(action gitAction) bool {
 		return guardFinding(g, action, example, "", "", sessionState{}) != ""
-	})
+	}), nil
 }
 
-func exampleFailure(g guard) string {
-	for _, example := range g.Match {
-		if !exampleTriggers(g, example) {
+func (s *Store) exampleFailure(g guard) string {
+	for i, example := range slices.Concat(g.Match, g.NotMatch) {
+		triggers, err := s.exampleTriggers(g, example)
+		isMatch := i < len(g.Match)
+		switch {
+		case err != nil:
+			return err.Error()
+		case isMatch && !triggers:
 			return fmt.Sprintf("match example %q does not trigger the guard", example)
-		}
-	}
-	for _, example := range g.NotMatch {
-		if exampleTriggers(g, example) {
+		case !isMatch && triggers:
 			return fmt.Sprintf("not-match example %q triggers the guard", example)
 		}
 	}
@@ -617,7 +658,7 @@ func (s *Store) testGuards() []map[string]any {
 	results := []map[string]any{}
 	for _, g := range s.loadGuards() {
 		result := map[string]any{"guard_id": g.ID, "rule_id": g.RuleID, "kind": g.Kind, "status": "pass", "examples": len(g.Match) + len(g.NotMatch)}
-		if failure := exampleFailure(g); failure != "" {
+		if failure := s.exampleFailure(g); failure != "" {
 			result["status"], result["failure"] = "fail", failure
 		}
 		results = append(results, result)

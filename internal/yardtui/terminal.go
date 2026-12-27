@@ -73,7 +73,7 @@ func Run(command Command, args []string, reviews Reviews, doctor Doctor, in, out
 		fmt.Fprintf(errOut, storeErrorLines, err)
 		return 3
 	}
-	curator := &advisingStore{Store: store, save: config.SavePreferencesAdviser, advise: store.Advise, polish: store.Polish}
+	curator := &advisingStore{Store: store, save: config.SavePreferencesAdviser, advise: store.Advise, proposeCheck: store.ProposeCheck, polish: store.Polish}
 	curator.readConfig()
 	err = termui.RunScreen(in, out, !*noMouse, func(s *termui.Screen) error {
 		return loop(curator, reviews, command.opensOn(), s, termui.ColorEnabled(os.LookupEnv), func() error { return logInWith(s, curator.loginCommand) }, func() (bool, error) {
@@ -256,12 +256,9 @@ func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 		switch effect.Kind {
 		case effectQuit:
 			return true
-		case effectAdvise:
+		case effectAdvise, effectProposeCheck, effectPolish:
 			s.call.stop()
-			s.call, effect = startAdviceCall(s.c, effect.SuggestionKey), nil
-		case effectPolish:
-			s.call.stop()
-			s.call, effect = startPolishCall(s.c, preferences.PolishScope{ScopeKind: effect.ScopeKind, RepoKey: effect.RepoKey}), nil
+			s.call, effect = startCallFor(s.c, *effect), nil
 		case effectStopAdvice:
 			s.call.stop()
 			s.call, effect = nil, nil

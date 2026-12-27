@@ -48,7 +48,7 @@ test.beforeEach(() => {
   repo = path.join(root, 'repo');
   mkdirSync(home);
   mkdirSync(repo);
-  env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.agents'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_TELEMETRY: '0', HUNKYARD_OWNER_ID: `codex:hooks-fixture:${root}` };
+  env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.hunkyard'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_TELEMETRY: '0', HUNKYARD_OWNER_ID: `codex:hooks-fixture:${root}` };
   const git = (...args: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: repo, env });
   git('init', '-q', '-b', 'main');
   writeFileSync(path.join(repo, 'page.html'), '<!doctype html><title>Page</title><p>One</p>\n');

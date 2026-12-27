@@ -94,8 +94,11 @@ func finishUpdate(from string, out io.Writer, ask func(question string) (yes, an
 		if err != nil {
 			return fmt.Errorf("upgrading the preference store: %w", err)
 		}
-		if upgrade.ToFormat != 0 {
-			fmt.Fprintf(out, "Preference store upgraded to format %d (backup: %s)\n", upgrade.ToFormat, upgrade.BackupDir)
+		fmt.Fprint(out, upgrade.Report())
+		if upgrade.ToFormat == 0 {
+			if err := preferences.RemoveMovedStoreNotice(); err != nil {
+				fmt.Fprintf(out, "Could not remove the note where the preference store was: %v\n", err)
+			}
 		}
 	}
 	refreshed, hints, err := refreshGlobalIntegrations()
@@ -185,7 +188,7 @@ func outdatedIntegrations(home string) (targets []installTarget, hints []string,
 			targets = append(targets, installTarget{agent: agent})
 		}
 	}
-	for _, profile := range claudeProfiles(home) {
+	for _, profile := range preferences.ClaudeProfiles(home) {
 		if err := os.Setenv("CLAUDE_CONFIG_DIR", profile); err != nil {
 			return nil, nil, err
 		}
@@ -209,19 +212,6 @@ func outdatedIntegrations(home string) (targets []installTarget, hints []string,
 	})
 	slices.Sort(hints)
 	return slices.Compact(targets), slices.Compact(hints), nil
-}
-
-// claudeProfiles lists the Claude Code config folders on this machine: the
-// default ~/.claude, ~/.claude-* beside it, and the one in use.
-func claudeProfiles(home string) []string {
-	profiles := []string{filepath.Join(home, ".claude")}
-	siblings, _ := filepath.Glob(filepath.Join(home, ".claude-*"))
-	for _, dir := range append(siblings, os.Getenv("CLAUDE_CONFIG_DIR")) {
-		if dir != "" && !slices.Contains(profiles, dir) {
-			profiles = append(profiles, dir)
-		}
-	}
-	return profiles
 }
 
 func hasRetiredSkill(agent, home string) bool {

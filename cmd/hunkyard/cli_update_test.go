@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
+	"github.com/BSH2409/hunkyard/internal/preferences"
 	"github.com/BSH2409/hunkyard/internal/selfupdate"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
@@ -44,7 +45,7 @@ func TestReleaseInfoJSON(t *testing.T) {
 	if err := writeReleaseInfo(&out); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"version":"v2.1.0","store_format":3,"reads_store_formats":[1,2,3],"notes_url":"https://github.com/BSH2409/hunkyard/releases/tag/v2.1.0"}`
+	want := `{"version":"v2.1.0","store_format":4,"reads_store_formats":[1,2,3,4],"notes_url":"https://github.com/BSH2409/hunkyard/releases/tag/v2.1.0"}`
 	if strings.TrimSpace(out.String()) != want {
 		t.Fatalf("release info = %s", out.String())
 	}
@@ -243,6 +244,9 @@ func TestFinishUpdateReplacesRetiredSkillsInEveryProfile(t *testing.T) {
 	}
 	stored := filepath.Join(home, ".agents", "hunkyard-preferences", "note.txt")
 	testutil.WriteFile(t, stored, "the user's rules")
+	if preferences.SupportedPlatform {
+		stored = filepath.Join(home, ".hunkyard", "preferences", "note.txt")
+	}
 
 	var out bytes.Buffer
 	if err := finishUpdate("v2.0.0", &out, noAnswer); err != nil {
@@ -263,7 +267,7 @@ func TestFinishUpdateReplacesRetiredSkillsInEveryProfile(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(stored); err != nil {
-		t.Errorf("the preference store was touched: %v", err)
+		t.Errorf("the preference store lost a file: %v", err)
 	}
 	if got := os.Getenv("CLAUDE_CONFIG_DIR"); got != inUse {
 		t.Errorf("CLAUDE_CONFIG_DIR left as %q", got)

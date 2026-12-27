@@ -384,7 +384,7 @@ func readProposal(name string) ([]byte, error) {
 	return regularFile(name)
 }
 
-// runGuardCLI handles `guard add|list|remove` and `allow RULE_ID --once|--session ID`.
+// runGuardCLI handles `guard add|preview|test|list|remove` and `allow RULE_ID --once|--session ID`.
 //
 //nolint:gocyclo // One case per guard subcommand keeps each beside its flags.
 func runGuardCLI(args []string, stdout io.Writer) int {
@@ -409,7 +409,12 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 	ruleID := parser.String("rule", "", "Rule identity")
 	once := parser.Bool("once", false, "Allow the next blocked action only")
 	session := parser.String("session", "", "Allow blocked actions in this agent session")
-	var patterns, match, notMatch []string
+	regex := parser.String("regex", "", "diff_check: pattern of a check of your own, tested on each added line")
+	script := parser.String("script", "", "diff_check: script of a check of your own")
+	message := parser.String("message", "", "diff_check: what a finding says")
+	cwd := parser.String("cwd", ".", "Repository whose history a preview reads")
+	var patterns, match, notMatch, files []string
+	parser.Func("file", "diff_check: glob of the files to check", func(value string) error { files = append(files, value); return nil })
 	parser.Func("pattern", "Guard pattern", func(value string) error { patterns = append(patterns, value); return nil })
 	parser.Func("match", "Example the guard must trigger on", func(value string) error { match = append(match, value); return nil })
 	parser.Func("not-match", "Example the guard must allow", func(value string) error { notMatch = append(notMatch, value); return nil })
@@ -421,8 +426,32 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 		emit(map[string]any{"status": "rejected", "error_class": "LearnPreferences::ValidationError"})
 		return 3
 	}
+	isOwnCheck := *regex != "" || *script != ""
+	ownCheck := CheckProposal{DiffCheck: DiffCheck{Files: files, Message: *message, Pattern: *regex}, Match: match, NotMatch: notMatch}
+	if isOwnCheck && len(patterns) == 1 {
+		ownCheck.Name = patterns[0]
+	}
 	var result map[string]any
 	switch {
+	case command == "guard add" && parser.NArg() == 0 && isOwnCheck:
+		if *kind != "diff_check" || len(patterns) != 1 {
+			return usage()
+		}
+		var id string
+		err = s.withCheckScript(&ownCheck, *script, func() (err error) { id, err = s.AddCheck(*ruleID, ownCheck); return err })
+		result = map[string]any{"status": "success", "guard_id": id, "check": ownCheck}
+	case command == "guard preview" && parser.NArg() == 0 && isOwnCheck:
+		err = s.withCheckScript(&ownCheck, *script, func() (err error) {
+			if err = s.tested(ownCheck); err == nil {
+				ownCheck.Preview, err = s.previewCheck(ownCheck.DiffCheck, *cwd)
+			}
+			return err
+		})
+		result = map[string]any{"status": "success", "check": ownCheck}
+	case command == "guard preview" && parser.NArg() == 1 && !isOwnCheck:
+		var preview *CheckPreview
+		preview, err = s.previewGuard(parser.Arg(0), *cwd)
+		result = map[string]any{"status": "success", "preview": preview}
 	case command == "guard add" && parser.NArg() == 0:
 		var added guard
 		added, err = s.addGuard(*kind, *ruleID, patterns, match, notMatch)

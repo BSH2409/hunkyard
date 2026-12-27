@@ -9,12 +9,11 @@ func TestDiffFindingsUsesOnlyActiveDiffCheckGuards(t *testing.T) {
 	if _, err := s.addGuard("staged_paths", ruleID, []string{"docs/**"}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	lines := []AddedLine{
-		{Path: "web/app.js", Number: 7, Text: "  console.log('debug');"},
-		{Path: "web/app.js", Number: 8, Text: "  return x;"},
-		{Path: "README.md", Number: 3, Text: "console.log in docs is fine"},
+	files := []ChangedFile{
+		{Path: "web/app.js", Added: []AddedLine{{Path: "web/app.js", Number: 7, Text: "  console.log('debug');"}, {Path: "web/app.js", Number: 8, Text: "  return x;"}}},
+		{Path: "README.md", Added: []AddedLine{{Path: "README.md", Number: 3, Text: "console.log in docs is fine"}}},
 	}
-	findings := s.DiffFindings("", lines)
+	findings := s.DiffFindings("", files)
 	if len(findings) != 1 {
 		t.Fatalf("findings = %+v", findings)
 	}
@@ -25,7 +24,7 @@ func TestDiffFindingsUsesOnlyActiveDiffCheckGuards(t *testing.T) {
 	if _, err := s.retire(ruleID); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.DiffFindings("", lines); len(got) != 0 {
+	if got := s.DiffFindings("", files); len(got) != 0 {
 		t.Fatalf("retired rule still checked: %+v", got)
 	}
 }
@@ -42,15 +41,11 @@ func TestDiffFindingsNewChecks(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.check+" "+tc.path, func(t *testing.T) {
-			check := diffChecks[tc.check]
-			if check == nil {
-				t.Fatalf("missing check %s", tc.check)
+			if !flags(t, tc.check, tc.path, tc.bad) {
+				t.Fatalf("%q not flagged", tc.bad)
 			}
-			if got := check(tc.path, []string{tc.bad}); len(got) != 1 {
-				t.Fatalf("%q not flagged: %v", tc.bad, got)
-			}
-			if got := check(tc.path, []string{tc.good}); len(got) != 0 {
-				t.Fatalf("%q flagged: %v", tc.good, got)
+			if flags(t, tc.check, tc.path, tc.good) {
+				t.Fatalf("%q flagged", tc.good)
 			}
 		})
 	}

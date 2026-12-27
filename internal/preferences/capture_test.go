@@ -2,10 +2,8 @@ package preferences
 
 import (
 	"bufio"
-	"errors"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -149,7 +147,7 @@ func TestCaptureExplicitAndReviewReplay(t *testing.T) {
 	if len(current.Rules.rules) != 1 || current.Rules.rules[0]["status"] != "active" || len(current.ProcessedIDs) != 1 {
 		t.Fatal("explicit rule was not activated exactly once")
 	}
-	text, err := os.ReadFile(filepath.Join(s.config.Root, "persona", "ruby.md"))
+	text, err := os.ReadFile(s.dataPath("current", "persona", "ruby.md"))
 	if err != nil || !strings.Contains(string(text), input.Directive) {
 		t.Fatalf("generated persona: %v", err)
 	}
@@ -193,7 +191,7 @@ func TestCaptureConcurrentAppend(t *testing.T) {
 }
 
 func TestExplicitCaptureFailureBoundaries(t *testing.T) {
-	for _, kind := range []string{"empty_directive", "global_repo", "mirror_failure"} {
+	for _, kind := range []string{"empty_directive", "global_repo"} {
 		t.Run(kind, func(t *testing.T) {
 			s := testStore(t)
 			input := captureInput()
@@ -205,26 +203,13 @@ func TestExplicitCaptureFailureBoundaries(t *testing.T) {
 				input.Directive = ""
 			case "global_repo":
 				input.RepoKey = "example-a1b2c3d4e5f6"
-			case "mirror_failure":
-				s.fault = func(stage string) error {
-					if stage == "before_mirror" {
-						return errors.New("injected mirror failure")
-					}
-					return nil
-				}
 			}
-			result, err := s.Capture(input)
-			if kind == "mirror_failure" {
-				if err != nil || result.Action != "activated" || result.Reason != "compatibility_repair_needed" {
-					t.Fatal("mirror failure lost explicit publication", result, err)
-				}
-			} else {
-				if err == nil {
-					t.Fatal("invalid explicit capture accepted")
-				}
-				if current, err := s.loadCurrent(); err != nil || current != nil {
-					t.Fatal("invalid explicit capture created a generation", err)
-				}
+			_, err := s.Capture(input)
+			if err == nil {
+				t.Fatal("invalid explicit capture accepted")
+			}
+			if current, err := s.loadCurrent(); err != nil || current != nil {
+				t.Fatal("invalid explicit capture created a generation", err)
 			}
 			if s.pendingCount() != 1 {
 				t.Fatal("explicit capture lost recoverable pending evidence")

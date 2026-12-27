@@ -18,8 +18,12 @@ import (
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
-const cronBegin = "# BEGIN CODEX LEARN-PREFERENCES"
-const cronEnd = "# END CODEX LEARN-PREFERENCES"
+const cronBegin = "# BEGIN HUNKYARD PREFERENCES"
+const cronEnd = "# END HUNKYARD PREFERENCES"
+
+// The markers earlier versions wrote.
+const legacyCronBegin = "# BEGIN CODEX LEARN-PREFERENCES"
+const legacyCronEnd = "# END CODEX LEARN-PREFERENCES"
 
 func shellQuote(text string) string { return "'" + strings.ReplaceAll(text, "'", "'\"'\"'") + "'" }
 
@@ -133,6 +137,20 @@ func isHunkyardPreferenceHook(command string) bool {
 	return strings.Contains(command, " preferences hook") || strings.Contains(command, "learn-preferences/scripts/user_prompt_hook.rb")
 }
 
+// withHostSettingsLock runs fn while no other Hunkyard changes a host's
+// settings.
+func (s *Store) withHostSettingsLock(fn func() error) error {
+	return withFileLock(s.dataPath(".host-settings.lock"), false, fn)
+}
+
+func (s *Store) backUpHostSettings(settings string, content []byte) (string, error) {
+	if err := ensureDirectory(s.dataPath("backups")); err != nil {
+		return "", err
+	}
+	name := s.dataPath("backups", filepath.Base(settings)+"."+s.config.Clock().UTC().Format("20060102T150405Z")+"-"+randomID()+".bak")
+	return name, writeNewFile(name, content)
+}
+
 var trustedField = regexp.MustCompile(`"trusted"\s*:`)
 
 //nolint:gocyclo // Settings merge, verified backup, readback, and rollback form one installation transaction.
@@ -154,7 +172,7 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 		return nil, err
 	}
 	var result map[string]any
-	err = withFileLock(target+".hunkyard.lock", false, func() error {
+	err = s.withHostSettingsLock(func() error {
 		original, err := regularFile(target)
 		existed := err == nil
 		if err != nil && !os.IsNotExist(err) {
@@ -245,11 +263,8 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 		}
 		var backup any
 		if existed {
-			if err := ensureDirectory(s.dataPath("backups")); err != nil {
-				return err
-			}
-			name := s.dataPath("backups", filepath.Base(target)+"."+s.config.Clock().UTC().Format("20060102T150405Z")+"-"+randomID()+".bak")
-			if err := writeNewFile(name, original); err != nil {
+			name, err := s.backUpHostSettings(target, original)
+			if err != nil {
 				return err
 			}
 			backup = name
@@ -318,6 +333,34 @@ func cronSearchPath() string {
 	return strings.Join(directories, ":")
 }
 
+// cronBlock finds the lines of the markers around Hunkyard's job, or -1, -1.
+func cronBlock(lines []string) (start, end int, err error) {
+	start, end = -1, -1
+	for i, line := range lines {
+		switch strings.TrimSpace(line) {
+		case cronBegin, legacyCronBegin:
+			if start != -1 || end != -1 {
+				return -1, -1, fmt.Errorf("duplicate or nested cron markers")
+			}
+			start = i
+		case cronEnd, legacyCronEnd:
+			if start == -1 || end != -1 {
+				return -1, -1, fmt.Errorf("unmatched cron marker")
+			}
+			end = i
+		}
+	}
+	if (start == -1) != (end == -1) {
+		return -1, -1, fmt.Errorf("unmatched cron marker")
+	}
+	return start, end, nil
+}
+
+func hasCronJob(crontab string) bool {
+	start, _, err := cronBlock(strings.SplitAfter(crontab, "\n"))
+	return err == nil && start >= 0
+}
+
 func (s *Store) renderCron(existing string) (string, error) {
 	binary, err := s.binaryCommand()
 	if err != nil {
@@ -328,23 +371,9 @@ func (s *Store) renderCron(existing string) (string, error) {
 	line = strings.ReplaceAll(line, "%", `\%`)
 	block := cronBegin + "\n" + line + "\n" + cronEnd + "\n"
 	lines := strings.SplitAfter(existing, "\n")
-	start, end := -1, -1
-	for i, line := range lines {
-		switch strings.TrimSpace(line) {
-		case cronBegin:
-			if start != -1 || end != -1 {
-				return "", fmt.Errorf("duplicate or nested cron markers")
-			}
-			start = i
-		case cronEnd:
-			if start == -1 || end != -1 {
-				return "", fmt.Errorf("unmatched cron marker")
-			}
-			end = i
-		}
-	}
-	if (start == -1) != (end == -1) {
-		return "", fmt.Errorf("unmatched cron marker")
+	start, end, err := cronBlock(lines)
+	if err != nil {
+		return "", err
 	}
 	if start >= 0 {
 		return strings.Join(lines[:start], "") + block + strings.Join(lines[end+1:], ""), nil
@@ -355,7 +384,6 @@ func (s *Store) renderCron(existing string) (string, error) {
 	return existing + block, nil
 }
 
-//nolint:gocyclo // Log privacy, backup, readback, and rollback remain one installation transaction.
 func (s *Store) installCron(read func() (string, error), write func(string) error) (map[string]any, error) {
 	original, err := read()
 	if err != nil {
@@ -365,25 +393,39 @@ func (s *Store) installCron(read func() (string, error), write func(string) erro
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureDirectory(s.dataPath("logs")); err != nil {
+	if err := s.replaceCrontab(original, rendered, read, write); err != nil {
 		return nil, err
+	}
+	_, block, _ := strings.Cut(rendered, cronBegin+"\n")
+	command, _, _ := strings.Cut(block, "\n")
+	return map[string]any{"installed": true, "schedule": "17 * * * *", "command": command}, nil
+}
+
+// replaceCrontab makes sure the job's log exists, backs up the crontab, and
+// writes rendered over original. It puts original back when the result does
+// not read back as written.
+//
+//nolint:gocyclo // Log privacy, backup, readback, and rollback remain one installation transaction.
+func (s *Store) replaceCrontab(original, rendered string, read func() (string, error), write func(string) error) error {
+	if err := ensureDirectory(s.dataPath("logs")); err != nil {
+		return err
 	}
 	logPath := s.dataPath("logs", "cron.log")
 	if _, err := regularFile(logPath); os.IsNotExist(err) {
 		if err := writeNewFile(logPath, nil); err != nil {
-			return nil, err
+			return err
 		}
 	} else if err != nil {
-		return nil, err
+		return err
 	}
 	if err := os.Chmod(logPath, 0600); err != nil {
-		return nil, err
+		return err
 	}
 	if err := ensureDirectory(s.dataPath("backups")); err != nil {
-		return nil, err
+		return err
 	}
 	if err := writeNewFile(s.dataPath("backups", "crontab."+randomID()+".bak"), []byte(original)); err != nil {
-		return nil, err
+		return err
 	}
 	installErr := write(rendered)
 	if installErr == nil {
@@ -394,21 +436,19 @@ func (s *Store) installCron(read func() (string, error), write func(string) erro
 			installErr = fmt.Errorf("crontab readback mismatch")
 		}
 	}
-	if installErr != nil {
-		rollback := write(original)
-		if rollback == nil {
-			actual, err := read()
-			if err != nil {
-				rollback = err
-			} else if actual != original {
-				rollback = fmt.Errorf("crontab rollback mismatch")
-			}
-		}
-		return nil, errors.Join(installErr, rollback)
+	if installErr == nil {
+		return nil
 	}
-	_, block, _ := strings.Cut(rendered, cronBegin+"\n")
-	command, _, _ := strings.Cut(block, "\n")
-	return map[string]any{"installed": true, "schedule": "17 * * * *", "command": command}, nil
+	rollback := write(original)
+	if rollback == nil {
+		actual, err := read()
+		if err != nil {
+			rollback = err
+		} else if actual != original {
+			rollback = fmt.Errorf("crontab rollback mismatch")
+		}
+	}
+	return errors.Join(installErr, rollback)
 }
 
 func readCrontab() (string, error) {
@@ -456,7 +496,7 @@ func (s *Store) hookInstalled() bool {
 		for _, group := range groups {
 			entries, _ := mapArray(group["hooks"])
 			for _, entry := range entries {
-				value := textField(entry["command"])
+				value := s.withCurrentRoot(textField(entry["command"]))
 				if value == command || strings.Contains(value, "learn-preferences/scripts/user_prompt_hook.rb") {
 					return true
 				}
@@ -473,7 +513,7 @@ var installedStatusline = regexp.MustCompile(`^'[^']*hunkyard[^'/]*' preferences
 // EnableStatuslineEvents makes the status line an earlier install wrote to a
 // Claude Code settings file show events, and leaves any other line alone.
 func (s *Store) EnableStatuslineEvents(settings string) error {
-	return withFileLock(settings+".hunkyard.lock", false, func() error {
+	return s.withHostSettingsLock(func() error {
 		original, err := regularFile(settings)
 		if err != nil {
 			return err
@@ -494,11 +534,7 @@ func (s *Store) EnableStatuslineEvents(settings string) error {
 		if err != nil {
 			return err
 		}
-		if err := ensureDirectory(s.dataPath("backups")); err != nil {
-			return err
-		}
-		backup := s.dataPath("backups", filepath.Base(settings)+"."+s.config.Clock().UTC().Format("20060102T150405Z")+"-"+randomID()+".bak")
-		if err := writeNewFile(backup, original); err != nil {
+		if _, err := s.backUpHostSettings(settings, original); err != nil {
 			return err
 		}
 		return atomicReplace(settings, append(rendered, '\n'))

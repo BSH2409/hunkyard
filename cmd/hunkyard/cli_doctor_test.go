@@ -237,7 +237,7 @@ Run hunkyard doctor in a terminal to fix these.
 
 func TestDoctorChecksTheStoreFormat(t *testing.T) {
 	home, setup := doctorHome(t)
-	manifest := filepath.Join(home, ".agents", "hunkyard-preferences", "store.json")
+	manifest := filepath.Join(home, ".hunkyard", "preferences", "store.json")
 	writeFile(t, manifest, `{"format": 9999, "written_by": "v99.0.0"}`)
 	if check := checkNamed(t, setup, checkStore); check.State != doctortui.Broken || check.Fix != nil || !strings.Contains(check.Detail, "v99.0.0") {
 		t.Errorf("store of a newer Hunkyard: %+v", check)
@@ -255,7 +255,7 @@ func TestDoctorUpgradesAnOlderStore(t *testing.T) {
 	if check := checkNamed(t, setup, checkStore); check.State != doctortui.Working {
 		t.Fatalf("new store: %+v", check)
 	}
-	writeFile(t, filepath.Join(home, ".agents", "hunkyard-preferences", "store.json"), `{"format": 1, "written_by": "v1.0.0"}`)
+	writeFile(t, filepath.Join(home, ".hunkyard", "preferences", "store.json"), `{"format": 1, "written_by": "v1.0.0"}`)
 	if check := checkNamed(t, setup, checkStore); check.State != doctortui.Broken || check.Fix == nil {
 		t.Fatalf("older store: %+v", check)
 	}

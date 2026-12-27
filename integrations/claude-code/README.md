@@ -55,7 +55,7 @@ Everything happens locally. This section lists everything the plugin and the `hu
 **Files written.**
 
 - `~/.hunkyard/`: review comments, session records, local usage stats (turn off with `"disable_stats": true`), an opt-in usage log (off unless `"telemetry": true`, and never sent anywhere) and the update-check cache. Untouched reviews are deleted after 14 days.
-- The preference store in `~/.agents/hunkyard-preferences/` (or `$HUNKYARD_PREFERENCES_HOME`), when you save preferences.
+- The preference store in `~/.hunkyard/preferences/` (or `$HUNKYARD_PREFERENCES_HOME/preferences/`), when you save preferences.
 
 **Changes to Claude Code and system settings.** Only when you ask:
 

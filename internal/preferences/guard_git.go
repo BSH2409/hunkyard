@@ -39,9 +39,10 @@ func gitActions(command string) []gitAction {
 }
 
 // runsPreferenceOverride reports whether a shell command would grant an
-// override or switch off enforcement: `preferences allow`, `guard remove`,
-// `retire`, or a curation command that can stop a rule applying (`merge`,
-// `resolve`, `edit`, `rescope`, `unpin`). Only the user may do those.
+// override, switch off enforcement or have a script run unattended:
+// `preferences allow`, `guard remove`, `guard add --script`, `retire`, or a
+// curation command that can stop a rule applying (`merge`, `resolve`,
+// `edit`, `rescope`, `unpin`). Only the user may do those.
 func runsPreferenceOverride(command string) bool {
 	for _, run := range readShellCommands(command) {
 		for i := 0; i+1 < len(run.words); i++ {
@@ -52,7 +53,12 @@ func runsPreferenceOverride(command string) bool {
 			case "allow", "retire", "merge", "resolve", "edit", "rescope", "unpin":
 				return true
 			case "guard":
-				if i+2 < len(run.words) && run.words[i+2] == "remove" {
+				flags := run.words[i+2:]
+				savesScript := slices.Contains(flags, "add") && slices.ContainsFunc(flags, func(word string) bool {
+					name, _, _ := strings.Cut(strings.TrimLeft(word, "-"), "=")
+					return strings.HasPrefix(word, "-") && name == "script"
+				})
+				if slices.Contains(flags, "remove") || savesScript {
 					return true
 				}
 			}
@@ -112,12 +118,11 @@ func splitCommitPaths(args []string) (flags, paths []string) {
 	return flags, paths
 }
 
-// matchGuardPattern matches a repository-relative path against a
+func matchGuardPattern(pattern, name string) bool { return guardPatternMatcher(pattern)(name) }
+
+// guardPatternMatcher matches repository-relative paths against a
 // gitignore-style glob; a pattern without a slash matches the file name.
-func matchGuardPattern(pattern, name string) bool {
-	if !strings.Contains(pattern, "/") {
-		name = path.Base(name)
-	}
+func guardPatternMatcher(pattern string) func(name string) bool {
 	var expr strings.Builder
 	expr.WriteString("^")
 	for i := 0; i < len(pattern); i++ {
@@ -137,6 +142,11 @@ func matchGuardPattern(pattern, name string) bool {
 		}
 	}
 	expr.WriteString("$")
-	matched, err := regexp.MatchString(expr.String(), name)
-	return err == nil && matched
+	compiled, err := regexp.Compile(expr.String())
+	return func(name string) bool {
+		if !strings.Contains(pattern, "/") {
+			name = path.Base(name)
+		}
+		return err == nil && compiled.MatchString(name)
+	}
 }

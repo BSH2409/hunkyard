@@ -402,8 +402,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		var baseline []string
 		if len(s.diffChecksFor(repo)) != 0 {
 			turnDigest = workingDiffDigest(cwd)
-			for _, line := range addedLines(cwd) {
-				baseline = append(baseline, line.key())
+			for _, file := range changedFiles(cwd) {
+				for _, line := range file.Added {
+					baseline = append(baseline, line.key())
+				}
 			}
 		}
 		_ = s.updateSession(session, func(stored *sessionState) {

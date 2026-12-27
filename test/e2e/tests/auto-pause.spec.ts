@@ -30,7 +30,7 @@ test.beforeAll(() => {
   mkdirSync(repo);
   // Point every host config at the fake home: the developer's shell may set
   // CLAUDE_CONFIG_DIR, CODEX_HOME or HUNKYARD_PREFERENCES_HOME.
-  env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.agents'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_TEST_MODE: '1', HUNKYARD_IDLE_PAUSE_SECONDS: '3', HUNKYARD_OWNER_ID: `codex:pause-fixture:${root}` };
+  env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.hunkyard'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_TEST_MODE: '1', HUNKYARD_IDLE_PAUSE_SECONDS: '3', HUNKYARD_OWNER_ID: `codex:pause-fixture:${root}` };
   const git = (...args: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: repo, env, encoding: 'utf8' });
   git('init', '-q', '-b', 'main');
   git('config', 'user.name', 'Fixture');

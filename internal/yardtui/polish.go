@@ -250,8 +250,11 @@ func (m Model) editPolishProposal() (Model, *Effect) {
 // againHint is what the footer says to press after a login that the run's
 // failure asked for.
 func (r resolveRun) againHint() string {
-	if r.polish.active {
+	switch {
+	case r.polish.active:
 		return "Press P to polish again."
+	case r.isCheck:
+		return "Press W to write the check again."
 	}
 	return "Press A to resolve the item again."
 }

@@ -40,7 +40,7 @@ func TestMigrationFailureAndRetryBoundaries(t *testing.T) {
 			if err == nil || failed["status"] != "failed" {
 				t.Fatal("migration failure was not surfaced", failed, err)
 			}
-			if _, err := verifyLegacyBackup(textField(failed["backup"]), plan); err != nil {
+			if err := verifyLegacyBackup(textField(failed["backup"]), plan); err != nil {
 				t.Fatal("failure lost verified backup", err)
 			}
 			if _, err := os.Stat(s.dataPath("state.json")); !os.IsNotExist(err) {
@@ -181,7 +181,8 @@ func TestMigrationReferenceParity(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			actual := map[string]any{"seeds": plan.seeds, "observations": plan.observations, "report": plan.report, "input_digests": plan.digests, "legacy_global_persona_files": plan.personaPaths}
+			actual := map[string]any{"seeds": plan.seeds, "observations": plan.observations, "report": plan.report, "input_digests": plan.digests}
+			delete(event.Result, "legacy_global_persona_files")
 			if !sameValue(actual, event.Result) {
 				t.Fatalf("migration plan differs: actual %v expected %v", actual, event.Result)
 			}

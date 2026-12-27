@@ -111,6 +111,7 @@ var actions = []action{
 	{key: "E", on: ruleOnly, hint: "example", menu: "Example", refusal: ruleRefusal("E"), single: true, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
 		return m.startExample(rule), nil
 	})},
+	{key: "W", on: ruleOnly, hint: "check", menu: "Write a check", refusal: checkRefusal, single: true, run: withRule(Model.startCheck)},
 	{key: "s", on: ruleOnly, hint: "surfaces", menu: "Surfaces", refusal: ruleRefusal("s"), single: true, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
 		m.form = form{kind: formSurfaces, step: stepSurfaces, ruleID: rule.ID, options: m.inventory.Surfaces, checked: sortedUnique(rule.Surfaces)}
 		return m, nil

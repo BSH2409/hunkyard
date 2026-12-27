@@ -2,8 +2,6 @@ package preferences
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/config"
@@ -74,10 +72,9 @@ func (s *Store) doctor() []DoctorCheck {
 	} else {
 		add("store_format", "ok", fmt.Sprintf("format %d", format))
 	}
-	// Open moves the old folder, so one beside the store was written after
-	// the move — by an older Hunkyard still running — and is invisible here.
-	legacy := filepath.Join(s.config.Root, legacyStoreDirName)
-	if _, err := os.Lstat(legacy); err == nil {
+	// A store in an earlier folder beside this one is invisible here: an older
+	// Hunkyard wrote it after the move.
+	if legacy := s.config.legacyStore(); legacy != "" && legacy != s.dir {
 		add("legacy_store", "warn", fmt.Sprintf("%s was written after the store moved to %s (an older Hunkyard still running?); stop old daemons, copy anything you need, then remove it", legacy, s.dataPath()))
 	}
 	for _, host := range []string{"claude", "codex"} {
@@ -147,7 +144,7 @@ func (s *Store) missingHookEvents(host string) []string {
 		for _, group := range groups {
 			entries, _ := mapArray(group["hooks"])
 			for _, entry := range entries {
-				found = found || textField(entry["command"]) == want
+				found = found || s.withCurrentRoot(textField(entry["command"])) == want
 			}
 		}
 		if !found {

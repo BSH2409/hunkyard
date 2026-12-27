@@ -35,7 +35,7 @@ func testEnvironment(t *testing.T, binary string) updateEnvironment {
 
 func writeStoreFormat(t *testing.T, root string, format int) {
 	t.Helper()
-	dir := filepath.Join(root, "hunkyard-preferences")
+	dir := filepath.Join(root, "preferences")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -117,12 +117,13 @@ func TestUpdateRefusesStoreDowngrade(t *testing.T) {
 	r := newFakeRelease(t, "v1.2.0", "v1.2.0", 1, []int{1}).serve(t)
 	env := testEnvironment(t, binary)
 	writeStoreFormat(t, env.preferencesRoot, 2)
-	backup := filepath.Join(env.preferencesRoot, "hunkyard-preferences", "backups", "20261205T000000Z-format-1")
+	backup := filepath.Join(env.preferencesRoot, "preferences", "backups", "20261205T000000Z-format-1")
 	if err := os.MkdirAll(backup, 0700); err != nil {
 		t.Fatal(err)
 	}
 	got := runTestUpdate(t, r, UpdateOptions{ToVersion: "v1.2.0", AssumeYes: true}, env, "")
-	if got.code != 1 || !strings.Contains(got.stderr, backup) || !strings.Contains(got.stderr, "HUNKYARD_VERSION=v1.2.0") {
+	olderPlace := filepath.Join(env.preferencesRoot, "hunkyard-preferences")
+	if got.code != 1 || !strings.Contains(got.stderr, "restore "+backup+" over "+olderPlace) || !strings.Contains(got.stderr, "HUNKYARD_VERSION=v1.2.0") {
 		t.Fatalf("%+v", got)
 	}
 	if data, _ := os.ReadFile(binary); string(data) != "old" {
@@ -133,9 +134,9 @@ func TestUpdateRefusesStoreDowngrade(t *testing.T) {
 func TestUpdateNeedsYesWithoutTerminal(t *testing.T) {
 	setRunningVersion(t, "v2.1.0")
 	binary := installedBinary(t, "old")
-	r := newFakeRelease(t, "v2.2.0", "v2.2.0", 4, []int{3, 4}).serve(t)
+	r := newFakeRelease(t, "v2.2.0", "v2.2.0", 5, []int{4, 5}).serve(t)
 	env := testEnvironment(t, binary)
-	writeStoreFormat(t, env.preferencesRoot, 3)
+	writeStoreFormat(t, env.preferencesRoot, 4)
 	got := runTestUpdate(t, r, UpdateOptions{}, env, "")
 	if got.code != 1 || !strings.Contains(got.stderr, "v2.1.0 cannot read it afterwards") || !strings.Contains(got.stderr, "--yes") {
 		t.Fatalf("%+v", got)
@@ -148,10 +149,10 @@ func TestUpdateNeedsYesWithoutTerminal(t *testing.T) {
 func TestUpdateAsksOnTerminal(t *testing.T) {
 	setRunningVersion(t, "v2.1.0")
 	binary := installedBinary(t, "old")
-	r := newFakeRelease(t, "v2.2.0", "v2.2.0", 4, []int{3, 4}).serve(t)
+	r := newFakeRelease(t, "v2.2.0", "v2.2.0", 5, []int{4, 5}).serve(t)
 	env := testEnvironment(t, binary)
 	env.interactive = true
-	writeStoreFormat(t, env.preferencesRoot, 3)
+	writeStoreFormat(t, env.preferencesRoot, 4)
 	if got := runTestUpdate(t, r, UpdateOptions{}, env, "n\n"); got.code != 1 {
 		t.Fatalf("declined: %+v", got)
 	}
@@ -189,11 +190,11 @@ func TestUpdateRollbackAfterStoreUpgradeNamesBackup(t *testing.T) {
 	setRunningVersion(t, "v2.1.0")
 	binary := installedBinary(t, "old")
 	env := testEnvironment(t, binary)
-	writeStoreFormat(t, env.preferencesRoot, 3)
-	store := filepath.Join(env.preferencesRoot, "hunkyard-preferences")
-	backup := filepath.Join(store, "backups", "20261205T000000Z-format-3")
-	script := "#!/bin/sh\ncase \"$1\" in --version) echo 'hunkyard v2.2.0';;\n_post-update) mkdir -p '" + backup + "'; printf '{\"format\":4,\"written_by\":\"v2.2.0\"}' > '" + store + "/store.json'; exit 1;; esac\n"
-	release := newFakeReleaseWithBinary(t, "v2.2.0", []byte(script), 4, []int{3, 4})
+	writeStoreFormat(t, env.preferencesRoot, 4)
+	store := filepath.Join(env.preferencesRoot, "preferences")
+	backup := filepath.Join(store, "backups", "20261205T000000Z-format-4")
+	script := "#!/bin/sh\ncase \"$1\" in --version) echo 'hunkyard v2.2.0';;\n_post-update) mkdir -p '" + backup + "'; printf '{\"format\":5,\"written_by\":\"v2.2.0\"}' > '" + store + "/store.json'; exit 1;; esac\n"
+	release := newFakeReleaseWithBinary(t, "v2.2.0", []byte(script), 5, []int{4, 5})
 	got := runTestUpdate(t, release.serve(t), UpdateOptions{AssumeYes: true}, env, "")
 	if got.code != 1 || !strings.Contains(got.stderr, "restored v2.1.0") || !strings.Contains(got.stderr, backup) {
 		t.Fatalf("%+v", got)
@@ -289,7 +290,7 @@ func TestUpdateToReleaseBeforeSelfUpdateNamesTheStoreBackup(t *testing.T) {
 	delete(release.files, "release.json")
 	env := testEnvironment(t, binary)
 	writeStoreFormat(t, env.preferencesRoot, 2)
-	backup := filepath.Join(env.preferencesRoot, "hunkyard-preferences", "backups", "20261205T000000Z-format-1")
+	backup := filepath.Join(env.preferencesRoot, "preferences", "backups", "20261205T000000Z-format-1")
 	if err := os.MkdirAll(backup, 0700); err != nil {
 		t.Fatal(err)
 	}

@@ -164,15 +164,13 @@ func (s *Store) migrate(projectRoot, repo string, dry bool, proposal []byte) (ma
 			return nil
 		}
 		var backup string
-		var approved map[string]string
 		if !dry {
 			backup, err = s.backupLegacy(plan)
 			if err != nil {
 				return err
 			}
 			result["backup"] = backup
-			approved, err = verifyLegacyBackup(backup, plan)
-			if err != nil {
+			if err := verifyLegacyBackup(backup, plan); err != nil {
 				return err
 			}
 		}
@@ -202,16 +200,11 @@ func (s *Store) migrate(projectRoot, repo string, dry bool, proposal []byte) (ma
 		if current != nil {
 			ids = append(ids, current.ProcessedIDs...)
 		}
-		s.legacyPersona = approved
-		defer func() { s.legacyPersona = nil }()
 		id, err := s.commitLocked(generation{Rules: application.rules, ProcessedIDs: ids, PersonaFiles: files, Manifest: manifest})
 		if err != nil {
 			return err
 		}
 		result["generation_id"] = id
-		if s.mirrorError != nil {
-			return s.mirrorError
-		}
 		if err := s.interrupt("migration_published"); err != nil {
 			return err
 		}
