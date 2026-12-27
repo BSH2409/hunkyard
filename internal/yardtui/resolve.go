@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // resolvePhase is where an auto resolve stands; resolveOff means none runs.
@@ -36,24 +37,25 @@ const maxResolveLog = 4
 var (
 	runAllKinds = []string{"conflict", "duplicate", "observation"}
 	// adviceWords says an action in a proposal, adviceDone in the run's log.
-	adviceWords = map[string]string{"merge": "merge", "separate": "keep separate", "resolve": "keep one", "create": "new rule", "ignore": "ignore", "accept": "accept", "retire": "retire", "reword": "reword", "example": "example"}
+	adviceWords = map[string]string{"merge": "merge", "separate": "keep separate", "resolve": "keep one", "create": "new rule", "ignore": "ignore", "accept": "accept", "retire": "retire", "reword": "reword", "example": "example", "check": "new check"}
 	adviceDone  = map[string]string{"merge": "merged", "separate": "kept separate", "resolve": "kept one", "create": "created a rule", "ignore": "ignored", "accept": "accepted", "retire": "retired", "reword": "reworded", "example": "changed the example"}
 	tallyWords  = [outcomeCount]string{outcomeApplied: "applied", outcomeDiscarded: "discarded", outcomeLeft: "left as is"}
 )
 
 const (
 	stoppedMessage = "Auto resolve stopped."
-	goneMessage    = "This inbox item is gone; press r to reload."
+	goneMessage    = "This suggestion is gone; press r to reload."
 )
 
 // resolveMember is one rule of the item being resolved (id empty for an
 // observation's excerpt), kept so the pane can show it after it changes.
 type resolveMember struct{ id, text string }
 
-// resolveRun is an auto resolve of one item, or of the inbox from *.
+// resolveRun is an auto resolve of one item, or of every one from *, or a
+// check being written for a rule.
 type resolveRun struct {
 	phase    resolvePhase
-	all      bool     // a run over the inbox
+	all      bool     // a run over every suggestion
 	queue    []string // suggestion keys not yet started
 	total    int      // the queue's length when the run began
 	position int      // the item's place in the run, from 1
@@ -61,6 +63,7 @@ type resolveRun struct {
 	retainID string // a duplicate's suggested keep, marked until a proposal names one
 	members  []resolveMember
 	polish   polishRun
+	isCheck  bool // the model writes a check for one rule
 	elapsed  int
 	notes    string
 	tokens   int
@@ -103,7 +106,7 @@ func (m Model) startResolve() (Model, *Effect) {
 }
 
 // startResolveAll is *: auto resolve every conflict, duplicate and pending
-// observation, in inbox order.
+// observation, in list order.
 func (m Model) startResolveAll() (Model, *Effect) {
 	queue := []string{}
 	for _, suggestion := range m.inventory.Suggestions {
@@ -123,7 +126,7 @@ func (m Model) startResolveAll() (Model, *Effect) {
 	return m.nextItem()
 }
 
-// nextItem starts the next queued item that is still in the inbox, or ends
+// nextItem starts the next queued item that is still suggested, or ends
 // the run with its tally. A polish goes on with its next proposal.
 func (m Model) nextItem() (Model, *Effect) {
 	if m.resolve.polish.active {
@@ -151,7 +154,7 @@ func (m Model) startItem(suggestion preferences.Suggestion) (Model, *Effect) {
 	r := &m.resolve
 	r.phase, r.key, r.retainID, r.members = resolveRunning, suggestion.Key, suggestion.RetainID, m.resolveMembers(suggestion)
 	r.elapsed, r.notes, r.tokens, r.advice, r.auto, r.failure = 0, "", 0, preferences.Advice{}, false, ""
-	m.inboxCursor, m.member = max(0, m.suggestionIndex(suggestion.Key)), 0
+	m.suggestionCursor, m.member = max(0, m.suggestionIndex(suggestion.Key)), 0
 	m.showMenu, m.menuCursor, m.message = false, 0, ""
 	return m, &Effect{Kind: effectAdvise, SuggestionKey: suggestion.Key}
 }
@@ -304,8 +307,8 @@ func (m Model) logLine() string {
 // updateResolve takes a key while a run is on screen: esc stops it, y, e
 // and n answer a proposal, and a shown result goes on any key. Every other
 // key does nothing, so a stray key cannot change rules mid-run.
-func (m Model) updateResolve(key Key) (Model, *Effect) {
-	name := keyName(key)
+func (m Model) updateResolve(key termui.Key) (Model, *Effect) {
+	name := termui.KeyName(key)
 	switch m.resolve.phase {
 	case resolveShown:
 		if name == "l" && m.resolve.canLogIn {
@@ -346,6 +349,9 @@ func (m Model) stopped() Model {
 		return m.polishStopped()
 	}
 	m.message = stoppedMessage
+	if m.resolve.isCheck {
+		m.message = checkStoppedMessage
+	}
 	if tally := m.resolve.tallied(); tally != "" {
 		m.message = "Auto resolve stopped: " + tally + "."
 	}
@@ -398,7 +404,7 @@ func (m Model) editProposal() (Model, *Effect) {
 
 // updateEditing runs the form e opened. Finishing it applies the result as
 // the decision; cancelling or declining it returns to the proposal.
-func (m Model) updateEditing(key Key) (Model, *Effect) {
+func (m Model) updateEditing(key termui.Key) (Model, *Effect) {
 	m.message = ""
 	m, effect := m.updateForm(key)
 	switch {
@@ -413,10 +419,10 @@ func (m Model) updateEditing(key Key) (Model, *Effect) {
 
 // resolveClicked is a click while the run is on screen: a shown result goes,
 // a footer hint presses its key, and other clicks do nothing.
-func (m Model) resolveClicked(target click, hit bool) (Model, *Effect) {
+func (m Model) resolveClicked(target termui.Click, hit bool) (Model, *Effect) {
 	switch {
-	case hit && target.kind == clickKey:
-		return m.Update(keyFor(target.key))
+	case hit && target.Kind == termui.ClickKey:
+		return m.Update(termui.KeyNamed(target.Key))
 	case m.resolve.phase == resolveShown:
 		return m.dismissed(), nil
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 const (
@@ -81,38 +82,38 @@ var fixtureSurfaces = []string{"api", "architecture", "communication", "naming",
 
 // keys reads whitespace-separated tokens: a single rune is a printable key,
 // "space" is ' ', anything longer is a key name.
-func keys(tokens string) []Key {
-	result := []Key{}
+func keys(tokens string) []termui.Key {
+	result := []termui.Key{}
 	for _, token := range strings.Fields(tokens) {
 		switch runes := []rune(token); {
 		case token == "space":
-			result = append(result, Key{Rune: ' '})
+			result = append(result, termui.Key{Rune: ' '})
 		case len(runes) == 1:
-			result = append(result, Key{Rune: runes[0]})
+			result = append(result, termui.Key{Rune: runes[0]})
 		default:
-			result = append(result, Key{Name: token})
+			result = append(result, termui.Key{Name: token})
 		}
 	}
 	return result
 }
 
-func typed(text string) []Key {
-	result := []Key{}
+func typed(text string) []termui.Key {
+	result := []termui.Key{}
 	for _, r := range text {
-		result = append(result, Key{Rune: r})
+		result = append(result, termui.Key{Rune: r})
 	}
 	return result
 }
 
-func pasted(text string) []Key {
-	result := []Key{}
+func pasted(text string) []termui.Key {
+	result := []termui.Key{}
 	for _, r := range text {
-		result = append(result, Key{Rune: r, Pasted: true})
+		result = append(result, termui.Key{Rune: r, Pasted: true})
 	}
 	return result
 }
 
-func press(m Model, sequence []Key) (Model, *Effect) {
+func press(m Model, sequence []termui.Key) (Model, *Effect) {
 	var effect *Effect
 	for _, key := range sequence {
 		m, effect = m.Update(key)
@@ -131,12 +132,12 @@ func TestModelUpdate(t *testing.T) {
 	type testCase struct {
 		name               string
 		inventory          *preferences.Inventory
-		keys               []Key
+		keys               []termui.Key
 		wantEffect         *Effect
 		wantStatusContains string
 		wantForm           formKind // checked with wantInput when set
 		wantInput          string
-		unchangedAfter     []Key // when set, the model must equal the one these keys give
+		unchangedAfter     []termui.Key // when set, the model must equal the one these keys give
 	}
 	tests := []testCase{
 		{name: "accept a candidate", keys: keys("2 a"), wantEffect: &Effect{Kind: effectAccept, RuleID: "r-cand"}},
@@ -155,9 +156,9 @@ func TestModelUpdate(t *testing.T) {
 		{name: "a create declines on enter", keys: keys("1 j j n enter enter enter enter"), wantStatusContains: "not created"},
 		{name: "right switches to the rules", keys: keys("right"), unchangedAfter: keys("2")},
 		{name: "l switches to the rules", keys: keys("l"), unchangedAfter: keys("2")},
-		{name: "left switches to the inbox", keys: keys("2 left"), unchangedAfter: keys("2 1")},
-		{name: "h switches to the inbox", keys: keys("2 h"), unchangedAfter: keys("2 1")},
-		{name: "right stays on the last tab", keys: keys("3 right"), unchangedAfter: keys("3")},
+		{name: "left switches to the suggestions", keys: keys("2 left"), unchangedAfter: keys("2 1")},
+		{name: "h switches to the suggestions", keys: keys("2 h"), unchangedAfter: keys("2 1")},
+		{name: "right stays on the last tab", keys: keys("4 right"), unchangedAfter: keys("4")},
 		{name: "h and l type in a text field", keys: keys("2 e h l"), wantForm: formEdit, wantInput: "Directive of r-candhl"},
 		{name: "left and right do nothing in a text field", keys: keys("2 e left right"), wantForm: formEdit, wantInput: "Directive of r-cand"},
 		{name: "pin an unpinned rule", keys: keys("2 j j p"), wantEffect: &Effect{Kind: effectPin, RuleID: "r-active"}},
@@ -330,7 +331,7 @@ func TestModelSurfacesRefuseEmptySelection(t *testing.T) {
 func TestModelFilters(t *testing.T) {
 	tests := []struct {
 		name        string
-		keys        []Key
+		keys        []termui.Key
 		wantVisible []string
 	}{
 		{name: "live", keys: keys("2"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported", "r-dup1", "r-dup2"}},
@@ -339,7 +340,8 @@ func TestModelFilters(t *testing.T) {
 		{name: "core", keys: keys("2 t t t"), wantVisible: []string{"r-core"}},
 		{name: "retired", keys: keys("2 t t t t"), wantVisible: []string{"r-retired", "r-merged"}},
 		{name: "all", keys: keys("2 t t t t t"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported", "r-retired", "r-merged", "r-dup1", "r-dup2"}},
-		{name: "status wraps to live", keys: keys("2 t t t t t t"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported", "r-dup1", "r-dup2"}},
+		{name: "new", keys: keys("2 t t t t t t"), wantVisible: []string{}},
+		{name: "status wraps to live", keys: keys("2 t t t t t t t"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported", "r-dup1", "r-dup2"}},
 		{name: "global scope", keys: keys("2 o"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported"}},
 		{name: "first repository", keys: keys("2 o o"), wantVisible: []string{"r-dup1"}},
 		{name: "second repository", keys: keys("2 o o o"), wantVisible: []string{"r-dup2"}},
@@ -385,7 +387,7 @@ func TestModelSurvivesEmptyInventory(t *testing.T) {
 	allowed := func(effect *Effect) bool {
 		return effect == nil || effect.Kind == effectQuit || effect.Kind == effectReload
 	}
-	for _, tab := range keys("1 2") {
+	for _, tab := range keys("1 2 4") {
 		for _, key := range append(slices.Clone(all), keys("q ctrl+c")...) {
 			m, _ := NewModel(preferences.Inventory{}).Update(tab)
 			if _, effect := m.Update(key); !allowed(effect) {
@@ -428,13 +430,13 @@ func TestModelLoadedClampsCursor(t *testing.T) {
 	}
 }
 
-func TestModelLoadedClampsInbox(t *testing.T) {
+func TestModelLoadedClampsSuggestions(t *testing.T) {
 	inventory := fixtureInventory()
 	shorter := inventory
 	shorter.Suggestions = inventory.Suggestions[:1]
 	m, _ := press(NewModel(inventory), keys("1 end"))
-	if m, _ = m.Loaded(shorter, "", nil); m.inboxCursor != 0 {
-		t.Fatalf("inbox cursor = %d, want 0", m.inboxCursor)
+	if m, _ = m.Loaded(shorter, "", nil); m.suggestionCursor != 0 {
+		t.Fatalf("suggestion cursor = %d, want 0", m.suggestionCursor)
 	}
 	m, _ = press(NewModel(inventory), keys("1 tab"))
 	if m, _ = m.Loaded(inventory, "", nil); m.member != 0 {

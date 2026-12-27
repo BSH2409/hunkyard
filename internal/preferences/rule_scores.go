@@ -46,7 +46,18 @@ type ruleScore struct {
 	Useful    float64 `json:"useful"`
 	NotUseful float64 `json:"not_useful"`
 	Ignored   float64 `json:"ignored,omitempty"`
-	UpdatedAt string  `json:"updated_at"`
+	// LastIgnoredAt is empty in a score written before it was recorded, until
+	// the next outcome.
+	LastIgnoredAt string `json:"last_ignored_at,omitempty"`
+	UpdatedAt     string `json:"updated_at"`
+}
+
+// ignoredAt is when the rule was last ignored, or "" when it never was.
+func (score ruleScore) ignoredAt() string {
+	if score.Ignored == 0 {
+		return ""
+	}
+	return cmp.Or(score.LastIgnoredAt, score.UpdatedAt)
 }
 
 // ruleScores is the evidence per rule ID and bucket (a language, or
@@ -122,6 +133,7 @@ func (scores ruleScores) record(bucket string, outcomes map[string]string, now t
 	for id, outcome := range outcomes {
 		score := scores[id][bucket]
 		score.Useful, score.NotUseful = score.faded(now)
+		score.LastIgnoredAt = score.ignoredAt()
 		score.UpdatedAt = now.UTC().Format(time.RFC3339)
 		switch outcome {
 		case outcomeNeeded:
@@ -133,6 +145,7 @@ func (scores ruleScores) record(bucket string, outcomes map[string]string, now t
 		case outcomeIgnored:
 			score.Useful++
 			score.Ignored++
+			score.LastIgnoredAt = score.UpdatedAt
 		case outcomeFollowed:
 			score.Useful += 0.5
 		default:

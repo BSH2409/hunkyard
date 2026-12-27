@@ -275,23 +275,6 @@ func TestCheckInstalledIntegrations_CacheSkipsOldVersions(t *testing.T) {
 	}
 }
 
-func TestPrintStaleWarnings_NoStale(t *testing.T) {
-	count := printStaleWarnings(nil)
-	if count != 0 {
-		t.Errorf("expected 0 warnings for nil slice, got %d", count)
-	}
-}
-
-func TestPrintStaleWarnings_WithStale(t *testing.T) {
-	stale := []staleFile{
-		{agent: "claude-code", file: "SKILL.md", dest: "/tmp/test/.claude/skills/hunkyard/SKILL.md", location: locationProject},
-	}
-	count := printStaleWarnings(stale)
-	if count == 0 {
-		t.Error("expected at least 1 warning")
-	}
-}
-
 func TestDetectInstalledIntegrations(t *testing.T) {
 	isolateAgentPATH(t)
 	tmpDir := t.TempDir()

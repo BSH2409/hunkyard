@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/vcs"
@@ -41,8 +42,10 @@ type Config struct {
 	NoUpdateCheck       bool   `json:"no_update_check,omitempty"`
 	// Telemetry turns on the local usage log under ~/.hunkyard/telemetry.
 	// Global-only: a repository must not switch on recording for the user.
-	Telemetry bool   `json:"telemetry,omitempty"`
-	AgentCmd  string `json:"agent_cmd,omitempty"`
+	Telemetry bool `json:"telemetry,omitempty"`
+	// TelemetryModelRequests opts in to the Codex model-attempt hook.
+	TelemetryModelRequests bool   `json:"telemetry_model_requests,omitempty"`
+	AgentCmd               string `json:"agent_cmd,omitempty"`
 	// PreferencesMaintenance chooses the model CLI that consolidates learned
 	// preferences. Global-only: a repository must not choose which model
 	// runs, or at what cost.
@@ -58,6 +61,14 @@ type Config struct {
 	// agent reads a pack with pack show) or "push" (matched to each prompt
 	// and sent with it). Global-only.
 	PreferencesPackDelivery string `json:"preferences_pack_delivery,omitempty"`
+	// RestatePromptWords is the prompt length in words from which the agent
+	// is asked to open with the requests it understood, in engineering
+	// terms. Global-only; 0, the default, never asks.
+	RestatePromptWords int `json:"restate_prompt_words,omitempty"`
+	// ReviewSuggestions is "show" to tell the user, after the agent pushes,
+	// how much of the branch they have not opened in Hunkyard, or "record"
+	// to only count when it would. Global-only; empty does neither.
+	ReviewSuggestions string `json:"review_suggestions,omitempty"`
 	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
 	// approval. Global-only so a repository cannot weaken a user's permission
 	// policy. Empty leaves Claude Code's current behavior unchanged.
@@ -157,6 +168,9 @@ var PreferencesDeliveryModes = []string{"classic", "ranked"}
 
 // PreferencesPackDeliveryModes are the values preferences_pack_delivery accepts.
 var PreferencesPackDeliveryModes = []string{"pull", "push"}
+
+// ReviewSuggestionModes are the values review_suggestions accepts.
+var ReviewSuggestionModes = []string{"record", "show"}
 
 // DefaultIdlePauseMinutes is the idle time before a review pauses when
 // idle_pause_minutes is unset.
@@ -294,11 +308,22 @@ type ConfigPresence struct {
 	NoOpen             bool
 	Quiet              bool
 	NoIntegrationCheck bool
-	NoUpdateCheck      bool
 	Telemetry          bool
 	DisableStats       bool
 	CleanupOnApprove   bool
 	NotifyOnRoundReady bool
+}
+
+var warningsSilenced atomic.Bool
+
+// SilenceWarnings keeps what is wrong with a config file off stderr, for a
+// full-screen menu that shows it itself.
+func SilenceWarnings() { warningsSilenced.Store(true) }
+
+func warnf(format string, args ...any) {
+	if !warningsSilenced.Load() {
+		fmt.Fprintf(os.Stderr, "Warning: "+format+"\n", args...)
+	}
 }
 
 // LoadConfigFile reads and parses a single JSON config file.
@@ -324,7 +349,6 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 	_, presence.NoOpen = raw["no_open"]
 	_, presence.Quiet = raw["quiet"]
 	_, presence.NoIntegrationCheck = raw["no_integration_check"]
-	_, presence.NoUpdateCheck = raw["no_update_check"]
 	_, presence.Telemetry = raw["telemetry"]
 	_, presence.DisableStats = raw["disable_stats"]
 	_, presence.CleanupOnApprove = raw["cleanup_on_approve"]
@@ -334,25 +358,29 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		return cfg, presence, fmt.Errorf("parsing %s: %w", path, err)
 	}
 	if !validDefaultMarkdownView(cfg.DefaultMarkdownView) {
-		fmt.Fprintf(os.Stderr, "Warning: invalid default_markdown_view %q in %s (want \"diff\" or \"document\"); ignoring\n", cfg.DefaultMarkdownView, path)
+		warnf("invalid default_markdown_view %q in %s (want \"diff\" or \"document\"); ignoring", cfg.DefaultMarkdownView, path)
 		cfg.DefaultMarkdownView = ""
 	}
 	if cfg.VCS != "" && cfg.VCS != "git" {
 		switch cfg.VCS {
 		case "sl", "sapling", "jj", "jujutsu":
-			fmt.Fprintf(os.Stderr, "Warning: vcs %q is no longer supported (Sapling and Jujutsu support was removed in v1.0.3); using git (%s)\n", cfg.VCS, path)
+			warnf("vcs %q is no longer supported (Sapling and Jujutsu support was removed in v1.0.3); using git (%s)", cfg.VCS, path)
 		default:
-			fmt.Fprintf(os.Stderr, "Warning: unknown vcs %q in %s (only \"git\" is supported); using git\n", cfg.VCS, path)
+			warnf("unknown vcs %q in %s (only \"git\" is supported); using git", cfg.VCS, path)
 		}
 		cfg.VCS = ""
 	}
 	if cfg.PreferencesDelivery != "" && !slices.Contains(PreferencesDeliveryModes, cfg.PreferencesDelivery) {
-		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_delivery %q in %s (want \"classic\" or \"ranked\"); ignoring\n", cfg.PreferencesDelivery, path)
+		warnf("invalid preferences_delivery %q in %s (want \"classic\" or \"ranked\"); ignoring", cfg.PreferencesDelivery, path)
 		cfg.PreferencesDelivery = ""
 	}
 	if cfg.PreferencesPackDelivery != "" && !slices.Contains(PreferencesPackDeliveryModes, cfg.PreferencesPackDelivery) {
-		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_pack_delivery %q in %s (want \"pull\" or \"push\"); ignoring\n", cfg.PreferencesPackDelivery, path)
+		warnf("invalid preferences_pack_delivery %q in %s (want \"pull\" or \"push\"); ignoring", cfg.PreferencesPackDelivery, path)
 		cfg.PreferencesPackDelivery = ""
+	}
+	if cfg.ReviewSuggestions != "" && !slices.Contains(ReviewSuggestionModes, cfg.ReviewSuggestions) {
+		warnf("invalid review_suggestions %q in %s (want \"record\" or \"show\"); ignoring", cfg.ReviewSuggestions, path)
+		cfg.ReviewSuggestions = ""
 	}
 	cfg.PreferencesAdviser = checkedAdviser(cfg.PreferencesAdviser, path)
 	cfg.PreferencesMaintenance.Polish = checkedAutoPolish(cfg.PreferencesMaintenance.Polish, path)
@@ -408,7 +436,8 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// every other project's reviews; preferences_maintenance and
 	// preferences_adviser so a repo cannot choose which model runs, or at
 	// what cost; preferences_delivery and preferences_pack_delivery, which
-	// shape what every session's agent is given; no_update_check, so a
+	// shape what every session's agent is given; restate_prompt_words and
+	// review_suggestions, which change what the user reads; no_update_check, so a
 	// repository cannot turn the user's update checks on or off; telemetry, so a
 	// repository cannot switch on recording of the user's activity.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local
@@ -499,7 +528,7 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 	// 1. Global config
 	global, globalPresence, err := LoadConfigFile(GlobalConfigPath())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: reading global config: %v\n", err)
+		warnf("reading global config: %v", err)
 	}
 
 	// 2. Project config (skip if same file as global config, e.g. when CWD is home dir)
@@ -511,10 +540,10 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 	if globalAbs != projectAbs {
 		project, projectPresence, err = LoadConfigFile(projectConfigPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: reading project config: %v\n", err)
+			warnf("reading project config: %v", err)
 		}
 		if projectPresence.Telemetry {
-			fmt.Fprintf(os.Stderr, "Warning: telemetry in %s is ignored; set it in %s\n", projectConfigPath, GlobalConfigPath())
+			warnf("telemetry in %s is ignored; set it in %s", projectConfigPath, GlobalConfigPath())
 		}
 	}
 
@@ -541,7 +570,7 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 func LoadPromptMaps(projectDir string) (global, project map[string]string) {
 	globalCfg, _, err := LoadConfigFile(GlobalConfigPath())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: reading global config: %v\n", err)
+		warnf("reading global config: %v", err)
 	}
 	global = globalCfg.Prompts
 
@@ -551,7 +580,7 @@ func LoadPromptMaps(projectDir string) (global, project map[string]string) {
 	if globalAbs != projectAbs {
 		projectCfg, _, err := LoadConfigFile(projectConfigPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: reading project config: %v\n", err)
+			warnf("reading project config: %v", err)
 		} else {
 			project = projectCfg.Prompts
 		}
@@ -570,7 +599,7 @@ func LoadPromptMaps(projectDir string) (global, project map[string]string) {
 func LoadHookMaps(projectDir string) (global, project map[string]string) {
 	globalCfg, _, err := LoadConfigFile(GlobalConfigPath())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: reading global config: %v\n", err)
+		warnf("reading global config: %v", err)
 	}
 	global = globalCfg.Hooks
 
@@ -580,7 +609,7 @@ func LoadHookMaps(projectDir string) (global, project map[string]string) {
 	if globalAbs != projectAbs {
 		projectCfg, _, err := LoadConfigFile(projectConfigPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: reading project config: %v\n", err)
+			warnf("reading project config: %v", err)
 		} else {
 			project = projectCfg.Hooks
 		}
@@ -640,14 +669,15 @@ func SaveGlobalConfig(apply func(m map[string]json.RawMessage) error) error {
 	return AtomicWriteFile(path, data, 0o600)
 }
 
-// lockGlobalConfig acquires an exclusive flock on `<path>.lock`, mirroring the
+// lockGlobalConfig acquires an exclusive flock on
+// .hunkyard/locks/config.lock beside path, mirroring the
 // pattern in acquireSessionLock. Returns an unlock func the caller must defer.
 // Retries with exponential backoff up to a 5s deadline.
 func lockGlobalConfig(path string) (func(), error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("creating config dir: %w", err)
+	lockPath := filepath.Join(filepath.Dir(path), ".hunkyard", "locks", "config.lock")
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
+		return nil, fmt.Errorf("creating the lock folder: %w", err)
 	}
-	lockPath := path + ".lock"
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("opening %s: %w", lockPath, err)

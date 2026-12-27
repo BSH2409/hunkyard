@@ -16,15 +16,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/comment"
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/daemon"
 	"github.com/BSH2409/hunkyard/internal/focus"
+	"github.com/BSH2409/hunkyard/internal/github"
+	"github.com/BSH2409/hunkyard/internal/review"
+	"github.com/BSH2409/hunkyard/internal/server"
+	"github.com/BSH2409/hunkyard/internal/session"
 )
 
 func TestAddLivePin_AssignsMonotonicGlobalPinNumbers(t *testing.T) {
 	s := newTestSession(t)
-	a1 := &DOMAnchor{Pathname: "/foo", CSSSelector: "h1", TagChain: []string{"H1"}}
-	a2 := &DOMAnchor{Pathname: "/bar", CSSSelector: "h2", TagChain: []string{"H2"}}
-	a3 := &DOMAnchor{Pathname: "/foo", CSSSelector: "h3", TagChain: []string{"H3"}}
+	a1 := &session.DOMAnchor{Pathname: "/foo", CSSSelector: "h1", TagChain: []string{"H1"}}
+	a2 := &session.DOMAnchor{Pathname: "/bar", CSSSelector: "h2", TagChain: []string{"H2"}}
+	a3 := &session.DOMAnchor{Pathname: "/foo", CSSSelector: "h3", TagChain: []string{"H3"}}
 
 	c1, ok := s.AddLivePin("/foo", "first", "alice", a1)
 	if !ok || c1.PinNumber != 1 {
@@ -55,9 +61,9 @@ func TestAddLivePin_AssignsMonotonicGlobalPinNumbers(t *testing.T) {
 // session-scoped counter persisted in HunkyardJSON — out of scope here.
 func TestAddLivePin_DeleteMiddle_DoesNotReuseGap(t *testing.T) {
 	s := newTestSession(t)
-	a1 := &DOMAnchor{Pathname: "/foo", CSSSelector: "h1", TagChain: []string{"H1"}}
-	a2 := &DOMAnchor{Pathname: "/foo", CSSSelector: "h2", TagChain: []string{"H2"}}
-	a3 := &DOMAnchor{Pathname: "/foo", CSSSelector: "h3", TagChain: []string{"H3"}}
+	a1 := &session.DOMAnchor{Pathname: "/foo", CSSSelector: "h1", TagChain: []string{"H1"}}
+	a2 := &session.DOMAnchor{Pathname: "/foo", CSSSelector: "h2", TagChain: []string{"H2"}}
+	a3 := &session.DOMAnchor{Pathname: "/foo", CSSSelector: "h3", TagChain: []string{"H3"}}
 
 	c1, _ := s.AddLivePin("/foo", "first", "alice", a1)
 	c2, _ := s.AddLivePin("/foo", "second", "alice", a2)
@@ -71,7 +77,7 @@ func TestAddLivePin_DeleteMiddle_DoesNotReuseGap(t *testing.T) {
 		t.Fatal("DeleteComment(c2) returned false")
 	}
 
-	a4 := &DOMAnchor{Pathname: "/foo", CSSSelector: "h4", TagChain: []string{"H4"}}
+	a4 := &session.DOMAnchor{Pathname: "/foo", CSSSelector: "h4", TagChain: []string{"H4"}}
 	c4, ok := s.AddLivePin("/foo", "fourth", "alice", a4)
 	if !ok {
 		t.Fatal("AddLivePin after middle-delete returned ok=false")
@@ -91,7 +97,7 @@ func dispatchForTest(args []string, liveFn, reviewFn func([]string)) {
 		reviewFn([]string{"--pr", args[0]})
 		return
 	}
-	if looksLikeLiveArgs(args) {
+	if LooksLikeLiveArgs(args) {
 		liveFn(args)
 	} else {
 		reviewFn(args)
@@ -173,7 +179,7 @@ func TestLooksLikeLiveArgs(t *testing.T) {
 		{[]string{"://invalid"}, false},
 	}
 	for _, tc := range cases {
-		got := looksLikeLiveArgs(tc.args)
+		got := LooksLikeLiveArgs(tc.args)
 		if got != tc.want {
 			t.Errorf("looksLikeLiveArgs(%v) = %v, want %v", tc.args, got, tc.want)
 		}
@@ -185,9 +191,6 @@ func TestSmokeTest_ConnectionRefused(t *testing.T) {
 	if r.kind != smokeConnRefused {
 		t.Errorf("kind = %v, want smokeConnRefused", r.kind)
 	}
-	if !r.fatal {
-		t.Error("conn refused should be fatal")
-	}
 }
 
 func TestSmokeTest_Non2xx(t *testing.T) {
@@ -198,9 +201,6 @@ func TestSmokeTest_Non2xx(t *testing.T) {
 	r := runSmokeTest(srv.URL, "")
 	if r.kind != smokeNon2xx {
 		t.Errorf("kind = %v, want smokeNon2xx", r.kind)
-	}
-	if r.fatal {
-		t.Error("non-2xx should warn, not be fatal")
 	}
 }
 
@@ -214,9 +214,6 @@ func TestSmokeTest_NonHTML(t *testing.T) {
 	if r.kind != smokeNonHTML {
 		t.Errorf("kind = %v, want smokeNonHTML", r.kind)
 	}
-	if !r.fatal {
-		t.Error("non-HTML should be fatal")
-	}
 }
 
 func TestSmokeTest_MissingBodyTag(t *testing.T) {
@@ -229,9 +226,6 @@ func TestSmokeTest_MissingBodyTag(t *testing.T) {
 	if r.kind != smokeMissingBody {
 		t.Errorf("kind = %v, want smokeMissingBody", r.kind)
 	}
-	if r.fatal {
-		t.Error("missing </body> should warn, not be fatal")
-	}
 }
 
 func TestSmokeTest_OK(t *testing.T) {
@@ -243,9 +237,6 @@ func TestSmokeTest_OK(t *testing.T) {
 	r := runSmokeTest(srv.URL, "")
 	if r.kind != smokeOK {
 		t.Errorf("kind = %v, want smokeOK", r.kind)
-	}
-	if r.fatal {
-		t.Error("OK should not be fatal")
 	}
 }
 
@@ -268,18 +259,18 @@ func TestSmokeTest_CSPFrameAncestors_Informational(t *testing.T) {
 func TestGitHubSyncGuard(t *testing.T) {
 	tests := []struct {
 		name      string
-		cj        HunkyardJSON
+		cj        session.HunkyardJSON
 		op        string
 		wantError bool
 	}{
-		{"live review pull", HunkyardJSON{ReviewType: "live", Origin: "http://localhost:3000"}, "hunkyard pull", true},
-		{"live review push", HunkyardJSON{ReviewType: "live", Origin: "http://localhost:3000"}, "hunkyard push", true},
-		{"code review pull", HunkyardJSON{ReviewRound: 1}, "hunkyard pull", false},
-		{"code review push", HunkyardJSON{ReviewRound: 1}, "hunkyard push", false},
+		{"live review pull", session.HunkyardJSON{ReviewType: "live", Origin: "http://localhost:3000"}, "hunkyard pull", true},
+		{"live review push", session.HunkyardJSON{ReviewType: "live", Origin: "http://localhost:3000"}, "hunkyard push", true},
+		{"code review pull", session.HunkyardJSON{ReviewRound: 1}, "hunkyard pull", false},
+		{"code review push", session.HunkyardJSON{ReviewRound: 1}, "hunkyard push", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := checkGitHubSyncAllowed(tt.cj, tt.op)
+			err := session.CheckGitHubSyncAllowed(tt.cj, tt.op)
 			if tt.wantError {
 				if err == nil {
 					t.Fatalf("expected error for %s on live review", tt.op)
@@ -297,60 +288,32 @@ func TestGitHubSyncGuard(t *testing.T) {
 	}
 }
 
-func TestCommentCLIGuard_LiveReview(t *testing.T) {
-	dir := t.TempDir()
-	hunkyardPath := filepath.Join(dir, "review")
-	cj := HunkyardJSON{ReviewType: "live", Origin: "http://localhost:3000", ReviewRound: 1, Files: map[string]HunkyardJSONFile{}}
-	if err := saveHunkyardJSON(hunkyardPath, cj); err != nil {
-		t.Fatalf("saveHunkyardJSON: %v", err)
-	}
-	err := checkCommentCLIAllowed(hunkyardPath, "hunkyard comment <path>:<line>")
-	if err == nil {
-		t.Fatal("expected error for live review")
-	}
-	if !strings.Contains(err.Error(), "live") {
-		t.Errorf("error should mention live: %v", err)
-	}
-}
-
-func TestCommentCLIGuard_CodeReview_Allowed(t *testing.T) {
-	dir := t.TempDir()
-	hunkyardPath := filepath.Join(dir, "review")
-	cj := HunkyardJSON{ReviewRound: 1, Files: map[string]HunkyardJSONFile{}}
-	if err := saveHunkyardJSON(hunkyardPath, cj); err != nil {
-		t.Fatalf("saveHunkyardJSON: %v", err)
-	}
-	if err := checkCommentCLIAllowed(hunkyardPath, "hunkyard comment <path>:<line>"); err != nil {
-		t.Errorf("code review should allow hunkyard comment: %v", err)
-	}
-}
-
 func TestCarryForward_LivePinSkipsRemap(t *testing.T) {
 	dir := t.TempDir()
 	mdPath := filepath.Join(dir, "page.md")
 	writeFile(t, mdPath, "# Page\n\nNew content\n")
 
-	s := &Session{
+	s := &session.Session{
 		Mode:        "files",
 		RepoRoot:    dir,
 		ReviewRound: 2,
 	}
 	s.InitTestChannels()
-	fe := &FileEntry{
+	fe := &session.FileEntry{
 		Path:            "page.md",
 		AbsPath:         mdPath,
 		FileType:        "markdown",
 		Content:         "# Page\n\nNew content\n",
 		PreviousContent: "# Page\n\nOld content\n",
-		PreviousComments: []Comment{
+		PreviousComments: []session.Comment{
 			{
 				ID: "pin1", StartLine: 0, EndLine: 0, Body: "pin",
-				DOMAnchor: &DOMAnchor{Pathname: "/page.md", CSSSelector: "#h1"},
+				DOMAnchor: &session.DOMAnchor{Pathname: "/page.md", CSSSelector: "#h1"},
 			},
 			{ID: "code1", StartLine: 3, EndLine: 3, Body: "code"},
 		},
 	}
-	s.Files = []*FileEntry{fe}
+	s.Files = []*session.FileEntry{fe}
 	s.CarryForwardFileComments(fe)
 
 	s.RLock()
@@ -370,17 +333,17 @@ func TestCarryForward_LivePinSkipsRemap(t *testing.T) {
 }
 
 func TestMergeGHComments_LivePinNotDeduped(t *testing.T) {
-	pin := Comment{
+	pin := session.Comment{
 		ID: "pin1", StartLine: 0, EndLine: 0, Body: "pin body",
-		DOMAnchor: &DOMAnchor{Pathname: "/dashboard", CSSSelector: "#h1"},
+		DOMAnchor: &session.DOMAnchor{Pathname: "/dashboard", CSSSelector: "#h1"},
 	}
-	cj := &HunkyardJSON{
+	cj := &session.HunkyardJSON{
 		ReviewRound: 1,
-		Files: map[string]HunkyardJSONFile{
-			"/dashboard": {Comments: []Comment{pin}},
+		Files: map[string]session.HunkyardJSONFile{
+			"/dashboard": {Comments: []session.Comment{pin}},
 		},
 	}
-	ghc := GhComment{
+	ghc := github.GhComment{
 		ID:   42,
 		Path: "/dashboard",
 		Line: 10,
@@ -388,7 +351,7 @@ func TestMergeGHComments_LivePinNotDeduped(t *testing.T) {
 		Body: "pin body",
 	}
 	ghc.User.Login = "reviewer"
-	merged := mergeGHComments(cj, []GhComment{ghc})
+	merged := github.MergeGHComments(cj, []github.GhComment{ghc})
 	if merged == 0 {
 		t.Error("GH comment should be added (not deduped against live pin); merged = 0")
 	}
@@ -403,27 +366,6 @@ func TestMergeGHComments_LivePinNotDeduped(t *testing.T) {
 	}
 }
 
-func TestParseServerFlags_LiveOrigin(t *testing.T) {
-	f := parseServerFlags([]string{"--live-origin", "http://localhost:3000"})
-	if f.liveOrigin != "http://localhost:3000" {
-		t.Errorf("liveOrigin = %q, want http://localhost:3000", f.liveOrigin)
-	}
-}
-
-func TestParseServerFlags_NoLiveOrigin(t *testing.T) {
-	f := parseServerFlags([]string{"plan.md"})
-	if f.liveOrigin != "" {
-		t.Errorf("liveOrigin = %q, want empty", f.liveOrigin)
-	}
-}
-
-func TestParseServerFlags_LiveCookie(t *testing.T) {
-	f := parseServerFlags([]string{"--live-origin", "http://localhost:3000", "--live-cookie", "session=abc"})
-	if f.liveCookie != "session=abc" {
-		t.Fatalf("liveCookie = %q, want session=abc", f.liveCookie)
-	}
-}
-
 func TestCreateLiveSession_EmptyOriginIsFatal(t *testing.T) {
 	_, err := createLiveSession(t, &serverConfig{liveOrigin: ""})
 	if err == nil {
@@ -433,9 +375,6 @@ func TestCreateLiveSession_EmptyOriginIsFatal(t *testing.T) {
 
 func TestRunLive_SmokeFailFatal(t *testing.T) {
 	result := runSmokeTest("http://127.0.0.1:19999", "")
-	if !result.fatal {
-		t.Error("conn refused must be fatal")
-	}
 	if result.kind != smokeConnRefused {
 		t.Errorf("kind = %v", result.kind)
 	}
@@ -470,7 +409,7 @@ func TestParseLiveCLIFlags(t *testing.T) {
 
 func TestBuildLiveDaemonArgs(t *testing.T) {
 	f := liveCLIFlags{port: 9000, host: "127.0.0.1", publicURL: "https://mymac.ts.net", quiet: true}
-	cfg := Config{Port: 3000, Quiet: false, PublicURL: "https://ignored.example.com"}
+	cfg := config.Config{Port: 3000, Quiet: false, PublicURL: "https://ignored.example.com"}
 
 	withCookie := buildLiveDaemonArgs("http://localhost:3000/dashboard", "sess=abc", f, cfg, true)
 	if !containsArgPair(withCookie, "--live-origin", "http://localhost:3000/dashboard") {
@@ -499,7 +438,7 @@ func TestBuildLiveDaemonArgs(t *testing.T) {
 		}
 	}
 
-	fromCfg := buildLiveDaemonArgs("http://localhost:3000", "", liveCLIFlags{}, Config{PublicURL: "https://cfg.ts.net"}, false)
+	fromCfg := buildLiveDaemonArgs("http://localhost:3000", "", liveCLIFlags{}, config.Config{PublicURL: "https://cfg.ts.net"}, false)
 	if !containsArgPair(fromCfg, "--public-url", "https://cfg.ts.net") {
 		t.Fatalf("missing config public-url: %v", fromCfg)
 	}
@@ -717,9 +656,6 @@ func TestRunSmokeTest_WithCookies(t *testing.T) {
 	defer srv.Close()
 
 	result := runSmokeTest(srv.URL, "session=abc")
-	if result.fatal {
-		t.Fatalf("unexpected fatal: %+v", result)
-	}
 	if result.kind != smokeOK {
 		t.Fatalf("kind = %v, want smokeOK", result.kind)
 	}
@@ -734,9 +670,6 @@ func TestRunSmokeTest_WithCookies_Unauthorized(t *testing.T) {
 	result := runSmokeTest(srv.URL, "wrong=1")
 	if result.kind != smokeNon2xx {
 		t.Fatalf("kind = %v, want smokeNon2xx", result.kind)
-	}
-	if result.fatal {
-		t.Fatal("non-2xx should warn, not fatal")
 	}
 }
 
@@ -839,20 +772,20 @@ func TestDetectFrameworks(t *testing.T) {
 // without any code change (LiveView re-renders, etc.). Live pins must
 // always emerge with Drifted=false after carry-forward.
 func TestCarryForwardComment_PreservesLivePinFields(t *testing.T) {
-	old := Comment{
+	old := session.Comment{
 		ID:             "pin-original",
 		Body:           "needs work",
 		Author:         "alice",
 		CreatedAt:      "2026-01-01T00:00:00Z",
 		UpdatedAt:      "2026-01-01T00:00:00Z",
 		ReviewRound:    1,
-		DOMAnchor:      &DOMAnchor{Pathname: "/dashboard", CSSSelector: "#h1", TagChain: []string{"H1"}},
+		DOMAnchor:      &session.DOMAnchor{Pathname: "/dashboard", CSSSelector: "#h1", TagChain: []string{"H1"}},
 		PinNumber:      7,
 		Drifted:        true,
 		DriftedOnRound: 2,
 	}
 
-	carried := carryForwardComment(old, "2026-02-01T00:00:00Z")
+	carried := session.CarryForwardComment(old, "2026-02-01T00:00:00Z")
 
 	if carried.DOMAnchor == nil {
 		t.Fatal("DOMAnchor lost on carry-forward")
@@ -876,7 +809,7 @@ func TestCarryForwardComment_PreservesLivePinFields(t *testing.T) {
 // comments (DOMAnchor == nil) must continue to carry their Drifted and
 // DriftedOnRound fields across rounds.
 func TestCarryForwardComment_CodeCommentDriftPreserved(t *testing.T) {
-	old := Comment{
+	old := session.Comment{
 		ID:             "code-original",
 		Body:           "needs work",
 		Author:         "alice",
@@ -889,7 +822,7 @@ func TestCarryForwardComment_CodeCommentDriftPreserved(t *testing.T) {
 		DriftedOnRound: 2,
 	}
 
-	carried := carryForwardComment(old, "2026-02-01T00:00:00Z")
+	carried := session.CarryForwardComment(old, "2026-02-01T00:00:00Z")
 
 	if !carried.Drifted {
 		t.Error("Drifted = false, want true (code comments preserve drift)")
@@ -910,16 +843,16 @@ func TestHandleRoundCompleteFiles_LivePinsSurvive(t *testing.T) {
 
 	// Seed a live review file containing an open pin and a resolved pin
 	// (both with non-trivial DriftedOnRound to verify it round-trips).
-	openAnchor := &DOMAnchor{Pathname: "/", CSSSelector: "#primary-btn", TagChain: []string{"BUTTON"}}
-	resolvedAnchor := &DOMAnchor{Pathname: "/", CSSSelector: "#secondary-btn", TagChain: []string{"BUTTON"}}
-	cj := HunkyardJSON{
+	openAnchor := &session.DOMAnchor{Pathname: "/", CSSSelector: "#primary-btn", TagChain: []string{"BUTTON"}}
+	resolvedAnchor := &session.DOMAnchor{Pathname: "/", CSSSelector: "#secondary-btn", TagChain: []string{"BUTTON"}}
+	cj := session.HunkyardJSON{
 		ReviewType:  "live",
 		Origin:      "http://localhost:3000",
 		ReviewRound: 1,
-		Files: map[string]HunkyardJSONFile{
+		Files: map[string]session.HunkyardJSONFile{
 			"/": {
 				Status: "added",
-				Comments: []Comment{
+				Comments: []session.Comment{
 					{
 						ID: "pin1", Body: "open pin",
 						Author:    "alice",
@@ -938,18 +871,18 @@ func TestHandleRoundCompleteFiles_LivePinsSurvive(t *testing.T) {
 			},
 		},
 	}
-	if err := saveHunkyardJSON(reviewPath, cj); err != nil {
+	if err := review.SaveHunkyardJSON(reviewPath, cj); err != nil {
 		t.Fatalf("saveHunkyardJSON: %v", err)
 	}
 
-	s := &Session{
+	s := &session.Session{
 		Mode:        "files",
 		RepoRoot:    dir,
 		ReviewRound: 1,
 		ReviewType:  "live",
 		Origin:      "http://localhost:3000",
 		ReviewDir:   reviewPath,
-		Files: []*FileEntry{
+		Files: []*session.FileEntry{
 			{Path: "/", FileType: "live-route", Status: "added", Comments: cj.Files["/"].Comments},
 		},
 	}
@@ -974,7 +907,7 @@ func TestHandleRoundCompleteFiles_LivePinsSurvive(t *testing.T) {
 		t.Fatalf("Comments count = %d after round-complete, want 2 (live pins must survive)", len(fe.Comments))
 	}
 
-	byPin := map[int]Comment{}
+	byPin := map[int]session.Comment{}
 	for _, c := range fe.Comments {
 		byPin[c.PinNumber] = c
 	}
@@ -1018,9 +951,9 @@ func TestCreateLiveSession_FreshStartsOnRoundOne(t *testing.T) {
 	if err := os.MkdirAll(identity, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	stale := HunkyardJSON{
+	stale := session.HunkyardJSON{
 		ReviewRound: 2,
-		Files:       map[string]HunkyardJSONFile{},
+		Files:       map[string]session.HunkyardJSONFile{},
 	}
 	data, _ := json.Marshal(stale)
 	if err := os.WriteFile(filepath.Join(identity, "review.json"), data, 0o644); err != nil {
@@ -1050,12 +983,12 @@ func TestCreateLiveSession_HonorsRoundWhenCommentsPresent(t *testing.T) {
 	if err := os.MkdirAll(identity, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	cj := HunkyardJSON{
+	cj := session.HunkyardJSON{
 		ReviewRound: 3,
-		Files: map[string]HunkyardJSONFile{
+		Files: map[string]session.HunkyardJSONFile{
 			"/foo": {
 				Status:   "added",
-				Comments: []Comment{{ID: "c1", Body: "hi", PinNumber: 1}},
+				Comments: []session.Comment{{ID: "c1", Body: "hi", PinNumber: 1}},
 			},
 		},
 	}
@@ -1092,15 +1025,15 @@ func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 	reviewPath := filepath.Join(identity, "review.json")
 
 	// Seed a live review file with a single pin.
-	pinAnchor := &DOMAnchor{Pathname: "/dashboard", CSSSelector: "#primary-btn", TagChain: []string{"BUTTON"}}
-	cj := HunkyardJSON{
+	pinAnchor := &session.DOMAnchor{Pathname: "/dashboard", CSSSelector: "#primary-btn", TagChain: []string{"BUTTON"}}
+	cj := session.HunkyardJSON{
 		ReviewType:  "live",
 		Origin:      "http://localhost:3000",
 		ReviewRound: 1,
-		Files: map[string]HunkyardJSONFile{
+		Files: map[string]session.HunkyardJSONFile{
 			"/dashboard": {
 				Status: "added",
-				Comments: []Comment{
+				Comments: []session.Comment{
 					{
 						ID: "pin1", Body: "needs polish",
 						Author:    "alice",
@@ -1123,14 +1056,14 @@ func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 	// Build a session that reflects the seeded state. lastHunkyardJSONMtime is set
 	// to the seed's mtime so mergeExternalHunkyardJSON will only fire when the
 	// file changes again (mirrors a daemon that has just (re)loaded).
-	s := &Session{
+	s := &session.Session{
 		Mode:        "files",
 		RepoRoot:    dir,
 		ReviewType:  "live",
 		Origin:      "http://localhost:3000",
 		ReviewRound: 1,
 		ReviewDir:   identity,
-		Files: []*FileEntry{
+		Files: []*session.FileEntry{
 			{Path: "/dashboard", FileType: "live-route", Status: "added", Comments: cj.Files["/dashboard"].Comments},
 		},
 	}
@@ -1143,14 +1076,14 @@ func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 
 	// Simulate `hunkyard comment --reply-to pin1 "looking better"` from a separate
 	// process: load, append reply, save through the same writer the CLI uses.
-	loaded, err := loadHunkyardJSON(identity)
+	loaded, err := review.LoadHunkyardJSON(identity)
 	if err != nil {
 		t.Fatalf("loadHunkyardJSON: %v", err)
 	}
-	if err := appendReply(&loaded, "pin1", "looking better", "bob", false, ""); err != nil {
+	if err := comment.AppendReply(&loaded, "pin1", "looking better", "bob", false, ""); err != nil {
 		t.Fatalf("appendReply: %v", err)
 	}
-	if err := saveHunkyardJSON(identity, loaded); err != nil {
+	if err := review.SaveHunkyardJSON(identity, loaded); err != nil {
 		t.Fatalf("saveHunkyardJSON: %v", err)
 	}
 	// Force a distinct mtime even on filesystems with low timestamp resolution.
@@ -1199,7 +1132,7 @@ func TestHandleFileComments_LivePinFansOutSSE(t *testing.T) {
 		t.Fatalf("MkdirAll: %v", err)
 	}
 
-	sess := &Session{
+	sess := &session.Session{
 		Mode:        "files",
 		RepoRoot:    dir,
 		ReviewType:  "live",
@@ -1209,7 +1142,7 @@ func TestHandleFileComments_LivePinFansOutSSE(t *testing.T) {
 	}
 	sess.InitTestChannels()
 
-	srv, err := NewServer(nil, frontendFS, "tester", "test", 0, "")
+	srv, err := server.NewServer(nil, server.FrontendFS, "tester", "test", 0, "")
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
@@ -1295,7 +1228,7 @@ func TestLiveSession_FirstPinAfterBootShipsRound1(t *testing.T) {
 		sess.HandleRoundCompleteFilesForTest()
 	}
 
-	anchor := &DOMAnchor{Pathname: "/", CSSSelector: "h1", TagChain: []string{"H1"}}
+	anchor := &session.DOMAnchor{Pathname: "/", CSSSelector: "h1", TagChain: []string{"H1"}}
 	c, ok := sess.AddLivePin("/", "first pin", "alice", anchor)
 	if !ok {
 		t.Fatal("AddLivePin returned ok=false")
@@ -1318,7 +1251,7 @@ func TestLiveSession_FirstPinAfterBootShipsRound1(t *testing.T) {
 // field-presence tests are brittle. The Marshal output is the contract that
 // matters.
 func TestDOMAnchor_NoScreenshotField(t *testing.T) {
-	a := &DOMAnchor{
+	a := &session.DOMAnchor{
 		Pathname:    "/dashboard",
 		CSSSelector: "#h1",
 		TagChain:    []string{"H1"},
@@ -1347,7 +1280,7 @@ func TestDOMAnchor_LegacyScreenshotIgnored(t *testing.T) {
 		"viewport_width": 1280,
 		"viewport_height": 800
 	}`
-	var got DOMAnchor
+	var got session.DOMAnchor
 	if err := json.Unmarshal([]byte(raw), &got); err != nil {
 		t.Fatalf("legacy review.json with screenshot must unmarshal cleanly: %v", err)
 	}
@@ -1370,7 +1303,7 @@ func TestLive_PostFileCommentsDropsScreenshot(t *testing.T) {
 		t.Fatalf("MkdirAll: %v", err)
 	}
 
-	sess := &Session{
+	sess := &session.Session{
 		Mode:        "files",
 		RepoRoot:    dir,
 		ReviewType:  "live",
@@ -1379,7 +1312,7 @@ func TestLive_PostFileCommentsDropsScreenshot(t *testing.T) {
 		ReviewDir:   identity,
 	}
 
-	srv, err := NewServer(nil, frontendFS, "tester", "test", 0, "")
+	srv, err := server.NewServer(nil, server.FrontendFS, "tester", "test", 0, "")
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
@@ -1423,11 +1356,11 @@ func TestLiveSession_AuthorFromConfig(t *testing.T) {
 	s, _ := newTestServer(t)
 	s.SetAuthorForTest("Alex")
 
-	sess := &Session{
+	sess := &session.Session{
 		Mode:        "files",
 		ReviewType:  "live",
 		ReviewRound: 1,
-		Files:       []*FileEntry{{Path: "/", Status: "added"}},
+		Files:       []*session.FileEntry{{Path: "/", Status: "added"}},
 	}
 	sess.InitTestChannels()
 	s.StoreSessionForTest(sess)
@@ -1516,14 +1449,16 @@ func TestSmokeSlowServerWarnsInsteadOfFailing(t *testing.T) {
 	defer func() { smokeClient = orig }()
 
 	got := runSmokeTest(upstream.URL, "")
-	if got.fatal || got.kind != smokeSlow {
+	if got.kind != smokeSlow {
 		t.Fatalf("slow server = %+v, want a non-fatal slow warning", got)
 	}
+	// Would end the test process if the server counted as unreachable.
+	checkLiveSmoke(upstream.URL, "")
 
 	closed := httptest.NewServer(http.NotFoundHandler())
 	url := closed.URL
 	closed.Close()
-	if got := runSmokeTest(url, ""); !got.fatal || got.kind != smokeConnRefused {
+	if got := runSmokeTest(url, ""); got.kind != smokeConnRefused {
 		t.Fatalf("refused connection = %+v, want fatal", got)
 	}
 }

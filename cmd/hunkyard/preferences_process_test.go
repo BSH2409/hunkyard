@@ -83,16 +83,4 @@ func TestPreferencesBinaryWithoutRubyOrProviderCLI(t *testing.T) {
 	if result["status"] != "needs_proposal" || result["batch"] == nil {
 		t.Fatal("compiled maintenance did not return local input")
 	}
-	command := exec.Command(binary, "install", "--global", "preferences")
-	command.Dir = home
-	command.Env = env
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("skill install: %v %s", err, output)
-	}
-	for _, path := range []string{filepath.Join(root, "skills", "hunkyard-preferences", "SKILL.md"), filepath.Join(home, ".claude", "skills", "hunkyard-preferences", "SKILL.md")} {
-		data, err := os.ReadFile(path)
-		if err != nil || !strings.Contains(string(data), "hunkyard preferences") {
-			t.Fatal("Go preference skill missing", err)
-		}
-	}
 }

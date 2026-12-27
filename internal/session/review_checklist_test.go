@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidateReviewChecklist(t *testing.T) {
@@ -141,5 +142,48 @@ func TestReplaceReviewChecklistRecoversFromExternalReviewDeletion(t *testing.T) 
 	}
 	if got := resumed.GetSessionInfo().ReviewChecklist; !reflect.DeepEqual(got, want) {
 		t.Fatalf("checklist after replacement/restart = %+v, want %+v", got, want)
+	}
+}
+
+func TestChecklistLeavesWithAReviewResetElsewhere(t *testing.T) {
+	cases := []struct {
+		name  string
+		reset func(t *testing.T, reviewPath string)
+	}{
+		{"deleted", func(t *testing.T, reviewPath string) {
+			if err := os.Remove(reviewPath); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"started again", func(t *testing.T, reviewPath string) {
+			if err := os.WriteFile(reviewPath, []byte(`{"review_type":"live","files":{}}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			later := time.Now().Add(time.Minute)
+			if err := os.Chtimes(reviewPath, later, later); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Session{ReviewType: "live", ReviewRound: 1, ReviewDir: t.TempDir(), subscribers: make(map[chan SSEEvent]struct{})}
+			t.Cleanup(s.QuiesceForTest)
+			if err := s.ReplaceReviewChecklist([]ReviewChecklistItem{{ID: "payment", Title: "Check payment", Route: "/pay"}}); err != nil {
+				t.Fatal(err)
+			}
+			events := s.Subscribe()
+			t.Cleanup(func() { s.Unsubscribe(events) })
+
+			tc.reset(t, ReviewPathsFor(s.hunkyardJSONPath()).Review)
+			s.mergeExternalHunkyardJSON()
+
+			if got := s.GetSessionInfo().ReviewChecklist; len(got) != 0 {
+				t.Errorf("checklist = %+v, want none", got)
+			}
+			if len(events) != 1 || (<-events).Type != "review-checklist-changed" {
+				t.Error("the page was not told that the checklist is gone")
+			}
+		})
 	}
 }

@@ -134,7 +134,7 @@ func TestAgentApprovalRecordsStats(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	s, sess, _ := askServer(t)
-	s.ConfigureDaemon(Config{}, sess.RepoRoot, home, s.reviewPath, nil, time.Now().Add(-time.Minute))
+	s.ConfigureDaemon(Config{}, sess.RepoRoot, home, s.reviewPath, time.Now().Add(-time.Minute))
 	if rec := serve(s, http.MethodPost, "/api/finish", `{"request_id":"approve-1","disposition":"approve"}`, nil); rec.Code != http.StatusOK {
 		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
 	}

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/daemon"
+	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
@@ -32,7 +33,7 @@ func writeReviewFixture(t *testing.T, name, branch string) string {
 		t.Fatalf("mkdir: %v", err)
 	}
 	path := filepath.Join(dir, name+".json")
-	cj := HunkyardJSON{Branch: branch, Files: map[string]HunkyardJSONFile{}}
+	cj := HunkyardJSON{Branch: branch, Files: map[string]session.HunkyardJSONFile{}}
 	data, err := json.Marshal(cj)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
@@ -55,7 +56,7 @@ func writeFolderReviewFixture(t *testing.T, name, branch string) string {
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	cj := HunkyardJSON{Branch: branch, Files: map[string]HunkyardJSONFile{}}
+	cj := HunkyardJSON{Branch: branch, Files: map[string]session.HunkyardJSONFile{}}
 	data, err := json.Marshal(cj)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
@@ -292,7 +293,7 @@ func TestResolveCommandReviewPathExplicitRelativeOutputUsesCurrentDirectory(t *t
 	}
 	t.Chdir(nested)
 
-	got, err := ResolveCommandReviewPath("out", filepath.Join(root, "configured"))
+	got, err := resolveCommandReviewPathWithArgs("out", filepath.Join(root, "configured"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +319,7 @@ func TestResolveCommandReviewPathPrecedence(t *testing.T) {
 
 	t.Run("configured output before centralized", func(t *testing.T) {
 		configuredOutput := t.TempDir()
-		got, err := ResolveCommandReviewPath("", configuredOutput)
+		got, err := resolveCommandReviewPathWithArgs("", configuredOutput, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -331,7 +332,7 @@ func TestResolveCommandReviewPathPrecedence(t *testing.T) {
 
 	t.Run("file args retained for centralized fallback", func(t *testing.T) {
 		args := []string{"plan.md"}
-		got, err := ResolveCommandReviewPathWithArgs("", "", args)
+		got, err := resolveCommandReviewPathWithArgs("", "", args)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -370,7 +371,7 @@ func TestResolveCommandReviewPathPrecedence(t *testing.T) {
 		}
 		t.Cleanup(func() { daemon.RemoveSessionFile(key) })
 
-		got, err := ResolveCommandReviewPath("", t.TempDir())
+		got, err := resolveCommandReviewPathWithArgs("", t.TempDir(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -409,7 +410,7 @@ func TestResolveCommandReviewPathPrecedence(t *testing.T) {
 
 		// Without the daemon-key preference this would use the branch key and
 		// fork a sibling review under the same data root.
-		got, err := ResolveCommandReviewPath(dataRoot, "")
+		got, err := resolveCommandReviewPathWithArgs(dataRoot, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -446,7 +447,7 @@ func TestResolveCommandReviewPathPrecedence(t *testing.T) {
 		}
 		t.Cleanup(func() { daemon.RemoveSessionFile(key) })
 
-		got, err := ResolveCommandReviewPath(dataRoot, "")
+		got, err := resolveCommandReviewPathWithArgs(dataRoot, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -485,7 +486,7 @@ func TestResolveCommandReviewPathPrecedence(t *testing.T) {
 		}
 		t.Cleanup(func() { daemon.RemoveSessionFile(key) })
 
-		got, err := ResolveCommandReviewPath(dataRoot, "")
+		got, err := resolveCommandReviewPathWithArgs(dataRoot, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -670,13 +671,13 @@ func TestResolveCommandReviewPathAmbiguousSessions(t *testing.T) {
 		t.Cleanup(func() { daemon.RemoveSessionFile(k) })
 	}
 
-	_, err = ResolveCommandReviewPath("", "")
+	_, err = resolveCommandReviewPathWithArgs("", "", nil)
 	if err == nil || !strings.Contains(err.Error(), "multiple active review sessions") {
-		t.Fatalf("ResolveCommandReviewPath error = %v, want ambiguity", err)
+		t.Fatalf("resolveCommandReviewPathWithArgs error = %v, want ambiguity", err)
 	}
-	_, err = ResolveCommandReviewPath(t.TempDir(), "")
+	_, err = resolveCommandReviewPathWithArgs(t.TempDir(), "", nil)
 	if err == nil || !strings.Contains(err.Error(), "multiple active review sessions") {
-		t.Fatalf("ResolveCommandReviewPath with output error = %v, want ambiguity", err)
+		t.Fatalf("resolveCommandReviewPathWithArgs with output error = %v, want ambiguity", err)
 	}
 
 	got, err := ResolveCommandReviewPathWithSession(secondKey, "", "")
@@ -734,7 +735,7 @@ func TestResolveCommandReviewPathSingleSessionBranchMismatch(t *testing.T) {
 	}
 	t.Cleanup(func() { daemon.RemoveSessionFile(key) })
 
-	got, err := ResolveCommandReviewPath("", "")
+	got, err := resolveCommandReviewPathWithArgs("", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -812,7 +813,7 @@ func TestResolveCommandReviewPathWithSessionArgsFallback(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	t.Chdir(projectDir)
 
-	got, err := ResolveCommandReviewPathWithSessionArgs("", "", "", []string{"plan.md"})
+	got, err := resolveCommandReviewPathWithSession("", "", "", []string{"plan.md"})
 	if err != nil {
 		t.Fatal(err)
 	}

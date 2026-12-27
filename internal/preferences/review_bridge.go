@@ -21,8 +21,9 @@ type ReviewNotice struct {
 // The review packages import this one, so cmd/hunkyard wires them in; nil
 // means no review integration (tests, library use).
 var (
-	reviewNotices func(hostKind, hostSessionID string) []ReviewNotice
-	reviewWaiter  func(reviewID, ownerID string, timeout time.Duration, accept func(batchID string) bool, active func() bool) (batchID, disposition string, ok bool)
+	reviewNotices  func(hostKind, hostSessionID string) []ReviewNotice
+	agentIsWorking func(reviewID string) bool
+	reviewWaiter   func(reviewID, ownerID string, timeout time.Duration, accept func(batchID string) bool, active func() bool) (batchID, disposition string, ok bool)
 )
 
 // reviewActivity reports the owning agent's turns to its reviews: "turn"
@@ -44,8 +45,8 @@ func (s *Store) reportTurn(sessionID, state string) {
 }
 
 // SetReviewIntegration wires review lookups into the preference hooks.
-func SetReviewIntegration(notices func(hostKind, hostSessionID string) []ReviewNotice, waiter func(reviewID, ownerID string, timeout time.Duration, accept func(string) bool, active func() bool) (string, string, bool)) {
-	reviewNotices, reviewWaiter = notices, waiter
+func SetReviewIntegration(notices func(hostKind, hostSessionID string) []ReviewNotice, working func(reviewID string) bool, waiter func(reviewID, ownerID string, timeout time.Duration, accept func(string) bool, active func() bool) (string, string, bool)) {
+	reviewNotices, agentIsWorking, reviewWaiter = notices, working, waiter
 }
 
 func (s *Store) ownedReviewNotices(sessionID string) []ReviewNotice {
@@ -53,6 +54,18 @@ func (s *Store) ownedReviewNotices(sessionID string) []ReviewNotice {
 		return nil
 	}
 	return reviewNotices(s.hostKind, sessionID)
+}
+
+// sessionStartLine tells an agent that lost its context where the review
+// stands and which command continues it.
+func (n ReviewNotice) sessionStartLine() string {
+	switch {
+	case n.Pending > 0:
+		return fmt.Sprintf("Hunkyard review %s has %d published review batch(es) waiting. Run: hunkyard feedback await --session %s --json", n.ReviewID, n.Pending, n.ReviewID)
+	case agentIsWorking != nil && agentIsWorking(n.ReviewID):
+		return fmt.Sprintf("Hunkyard review %s is open and its published feedback is acknowledged. When the requested changes are done, start the next round in the background with: hunkyard --session %s", n.ReviewID, n.ReviewID)
+	}
+	return fmt.Sprintf("Hunkyard review %s is open and waiting for the user's comments. If no background wait is running, start one with: hunkyard feedback await --session %s --json", n.ReviewID, n.ReviewID)
 }
 
 const reviewWakeTimeout = 3600

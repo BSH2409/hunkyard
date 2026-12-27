@@ -20,6 +20,9 @@ func (s *Session) AddDecision(d feedback.DecisionRequest) (feedback.DecisionRequ
 	if err := feedback.ValidateDecisionRequest(d); err != nil {
 		return feedback.DecisionRequest{}, err
 	}
+	// An agent may have cleared the review a moment ago. Noticing that later
+	// would delete this question too.
+	s.mergeExternalHunkyardJSON()
 	s.mu.Lock()
 	d.ID = randomID("d_")
 	d.Status = "open"

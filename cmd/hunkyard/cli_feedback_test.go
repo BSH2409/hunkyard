@@ -39,7 +39,7 @@ func TestFeedbackCLIUsesLaunchingOwner(t *testing.T) {
 const publishedFeedback = `{"status":"published","session_id":"012345abcdef","batches":[{"id":"batch-1","disposition":"request_changes"}],"selected_skills":{},"blocked_skills":{}}`
 
 // An await follows by default: pending responses renew silently and only the
-// publication is printed, byte for byte, for a caller that passes no flag and
+// publication is printed, with its next step, for a caller that passes no flag and
 // for an old caller that still passes --follow.
 func TestFeedbackCLIAwaitFollowsUntilPublication(t *testing.T) {
 	for _, tc := range []struct {
@@ -69,7 +69,7 @@ func TestFeedbackCLIAwaitFollowsUntilPublication(t *testing.T) {
 			if err := feedbackCommand(context.Background(), args, &output); err != nil {
 				t.Fatal(err)
 			}
-			if output.String() != publishedFeedback+"\n" {
+			if output.String() != string(feedback.WithNextStep([]byte(publishedFeedback), key))+"\n" {
 				t.Fatalf("output = %q, want only the publication", output.String())
 			}
 			if requests != tc.pendings+1 {
@@ -229,6 +229,75 @@ func TestFeedbackHelpDescribesTheDefaultWait(t *testing.T) {
 			t.Errorf("feedback help lacks %q:\n%s", want, help)
 		}
 	}
+}
+
+func TestFeedbackCLIAwaitDuringInitialization(t *testing.T) {
+	previous := readyPollInterval
+	readyPollInterval = time.Millisecond
+	t.Cleanup(func() { readyPollInterval = previous })
+
+	const loading = `{"status":"loading","message":"Initializing..."}`
+	const published = `{"status":"published","batches":[]}`
+	const initError = `{"status":"error","message":"could not initialize review"}`
+	for _, tc := range []struct {
+		name       string
+		flags      []string
+		firstBody  string
+		nextStatus int
+		nextBody   string
+		requests   int
+		wantBody   string
+		wantError  string
+	}{
+		{"fresh daemon", nil, loading, http.StatusOK, published, 3, published, ""},
+		{"init failed", nil, loading, http.StatusInternalServerError, initError, 3, initError, "HTTP 500"},
+		{"other 503", nil, `{"status":"unavailable"}`, http.StatusOK, published, 1, `{"status":"unavailable"}`, "HTTP 503"},
+		{"once", []string{"--once"}, loading, http.StatusOK, published, 1, loading, "HTTP 503"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := 0
+			key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
+				requests++
+				w.Header().Set("Content-Type", "application/json")
+				if requests <= 2 {
+					w.Header().Set("Retry-After", "1")
+					w.WriteHeader(http.StatusServiceUnavailable)
+					io.WriteString(w, tc.firstBody)
+					return
+				}
+				w.WriteHeader(tc.nextStatus)
+				io.WriteString(w, tc.nextBody)
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			var output bytes.Buffer
+			err := feedbackCommand(ctx, append([]string{"await", "--session", key, "--json"}, tc.flags...), &output)
+			if tc.wantError == "" && err != nil || tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError)) {
+				t.Fatalf("error = %v, want %q", err, tc.wantError)
+			}
+			if got := strings.TrimSpace(output.String()); got != tc.wantBody {
+				t.Fatalf("output = %q, want %q", got, tc.wantBody)
+			}
+			if requests != tc.requests {
+				t.Fatalf("requests = %d, want %d", requests, tc.requests)
+			}
+		})
+	}
+}
+
+func TestFeedbackCLIAwaitInitializationHonorsMaxWait(t *testing.T) {
+	key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Retry-After", "1")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		io.WriteString(w, `{"status":"loading"}`)
+	})
+	var output bytes.Buffer
+	err := feedbackCommand(context.Background(), []string{"await", "--session", key, "--json", "--max-wait", "100ms"}, &output)
+	if err != nil {
+		t.Fatalf("error = %v, want pending output", err)
+	}
+	assertPendingGuidance(t, output.String(), "HUNKYARD_OWNER_ID=claude:synthetic hunkyard feedback await --session "+key+" --json", true)
 }
 
 func TestFeedbackCLIFollowStopsOnError(t *testing.T) {

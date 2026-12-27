@@ -112,15 +112,16 @@ func RunReviewClientRaw(entry SessionEntry, sessionKey, planHook string) (approv
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusServiceUnavailable {
+		reason := failureReason(resp)
+		fmt.Fprintf(os.Stderr, "hunkyard plan-hook: daemon refused the review: %s\n", reason)
+		return false, "hunkyard daemon refused the review (" + reason + ")."
+	}
+
 	body, err = io.ReadAll(resp.Body)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hunkyard plan-hook: could not read daemon response: %v\n", err)
 		return false, "hunkyard daemon response could not be read."
-	}
-
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusServiceUnavailable {
-		fmt.Fprintf(os.Stderr, "hunkyard plan-hook: daemon returned %d\n", resp.StatusCode)
-		return false, "hunkyard daemon returned an unexpected status."
 	}
 
 	var result struct {
@@ -180,6 +181,9 @@ func readReviewCycleResponse(resp *http.Response) ([]byte, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusGatewayTimeout {
 		return nil, fmt.Errorf("timeout waiting for review")
+	}
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusServiceUnavailable {
+		return nil, fmt.Errorf("review not started (%s)", failureReason(resp))
 	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {

@@ -75,6 +75,33 @@ func TestLiveProxyForwardsCrossSiteRequestAsSent(t *testing.T) {
 	}
 }
 
+func TestLiveProxyOnANetworkAddressKnowsItsOwnPagesByOrigin(t *testing.T) {
+	const host = "192.168.1.20:3002"
+	tests := []struct {
+		name, origin string
+		own          bool
+	}{
+		{"the app", "http://" + host, true},
+		{"another port on this machine", "http://192.168.1.20:3001", true},
+		{"another site", "https://accounts.example", false},
+		{"a page without an origin", "null", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ps, seen := guardedProxy(t, "0.0.0.0")
+			if resp := proxyRequest(t, ps, host, "", tt.origin); resp.StatusCode != http.StatusNoContent {
+				t.Fatalf("status = %d, want it forwarded", resp.StatusCode)
+			}
+			if got := seen.cookie == "session=configured"; got != tt.own {
+				t.Errorf("configured cookie sent = %v, want %v", got, tt.own)
+			}
+			if got := seen.origin == tt.origin; got == tt.own {
+				t.Errorf("Origin = %q, rewritten = %v, want %v", seen.origin, !got, tt.own)
+			}
+		})
+	}
+}
+
 func TestLiveProxyRewritesSameOriginRequest(t *testing.T) {
 	ps, seen := guardedProxy(t, "127.0.0.1")
 	proxyRequest(t, ps, "localhost:3002", "same-origin", "http://localhost:3002")

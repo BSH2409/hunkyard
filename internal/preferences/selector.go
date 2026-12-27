@@ -19,6 +19,13 @@ type Selection struct {
 	// Reasons maps each selected rule to why it was loaded (hook paths only).
 	Reasons map[string]string `json:"-"`
 	rules   []rule
+	// restored are the rules sent again after a compaction the host did not
+	// announce. They count as delivered but are not announced again.
+	restored []rule
+}
+
+func (sel Selection) delivered() []rule {
+	return slices.Concat(sel.restored, sel.rules)
 }
 
 const precedenceSentence = "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override pack defaults."
@@ -193,6 +200,21 @@ func displacedPackRules(rules []rule, directives map[string]bool) map[string]boo
 	return displaced
 }
 
+// overruledPackRules are the pack rules in scope that a personal rule
+// conflicts with or supersedes. A pack rule that only repeats a personal
+// one is not among them: that personal rule may not match the prompt.
+func overruledPackRules(rules []rule, repo string) map[string]bool {
+	inPlay := slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
+		return !inScope(r, repo) || r["status"] != "active" && r["status"] != "core"
+	})
+	return displacedPackRules(inPlay, nil)
+}
+
+func withoutOverruled(rules []rule, repo string) []rule {
+	overruled := overruledPackRules(rules, repo)
+	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool { return overruled[textField(r["id"])] })
+}
+
 //nolint:gocyclo // Selection preserves the exact six-group precedence and omission order.
 func selectPersona(rules []rule, prompt, repoKey string, options selectionOptions) Selection {
 	surfaces := routedSurfaces(prompt)
@@ -341,7 +363,7 @@ func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
 	}
 	rules := []rule{}
 	if current != nil {
-		rules = s.reachableRules(current.Rules.rules, cwd)
+		rules = s.deliverableRules(current.Rules.rules, cwd, repoKey)
 	}
 	placed := s.loadPackRegistry().placements()
 	return selectPersona(promptRules(rules, placed), prompt, repoKey, selectionOptions{placed: placed}), nil

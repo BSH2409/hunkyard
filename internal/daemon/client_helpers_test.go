@@ -90,6 +90,16 @@ func TestReadReviewCycleResponse_GatewayTimeout(t *testing.T) {
 	}
 }
 
+func TestReadReviewCycleResponseReportsARefusal(t *testing.T) {
+	resp := &http.Response{
+		StatusCode: http.StatusInternalServerError,
+		Body:       io.NopCloser(strings.NewReader("saving the review: disk full\n")),
+	}
+	if _, err := readReviewCycleResponse(resp); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("error = %v, want the server's reason", err)
+	}
+}
+
 func captureStderr(t *testing.T, fn func()) string {
 	t.Helper()
 	old := os.Stderr

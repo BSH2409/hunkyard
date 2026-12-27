@@ -10,20 +10,24 @@ test.describe('Mobile diff and file-header layout (F5, F6)', () => {
     await loadPage(page);
   });
 
-  test('file header: viewed checkbox hidden, filename has width, and it lays out as two rows', async ({ page }) => {
+  test('file header: Viewed is a 44px target that leaves the filename its room, and it lays out as two rows', async ({ page }) => {
     const section = await goSection(page);
     const header = section.locator('.pierre-file-header');
 
-    // The "Viewed" checkbox has margin-left:auto which consumes all flex
-    // space in the header and pushes the filename past the viewport. It is
-    // rendered, but hidden on mobile so the filename has room.
+    await page.setViewportSize({ width: 320, height: 700 });
     const viewed = header.locator('.file-header-viewed');
-    await expect(viewed).toHaveCount(1);
-    await expect(viewed).toBeHidden();
+    await expect(viewed).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await viewed.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 
     const filename = header.locator('.file-header-name');
     await expect(filename).toBeVisible();
-    await expect.poll(async () => (await filename.boundingBox())?.width ?? 0).toBeGreaterThan(0);
+    await expect.poll(async () => (await filename.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(160);
+
+    await viewed.click();
+    await expect(viewed.getByRole('checkbox', { name: 'Viewed' })).toBeChecked();
+    // A viewed file collapses; opening it again brings the two-row header back.
+    await viewed.click();
+    await header.locator('.file-header-chevron').click();
 
     // Source controls stay below the filename, leaving room for long paths.
     const commentBtn = header.locator('.file-comment-btn');

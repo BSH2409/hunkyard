@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 // writeHeaderedPack lays out a pack whose reference files are given whole,
@@ -141,10 +140,13 @@ func TestSealKeepsPackPresentation(t *testing.T) {
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		t.Fatal(err)
 	}
-	manifest.Title, manifest.Emoji, manifest.Lines = "OCD", "📐", []string{"OCD alert! {n} spaces failed inspection"}
+	manifest.Title, manifest.Emoji, manifest.Lines = "OCD", "📐", json.RawMessage(`["OCD alert! {n} spaces failed inspection"]`)
 	data, _ = json.Marshal(manifest)
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, true); err != nil {
+		t.Fatalf("a published pack with lines does not import: %v", err)
 	}
 	if _, err := s.sealPack(dir, "tidy", "1.0.1", ""); err != nil {
 		t.Fatal(err)
@@ -153,16 +155,16 @@ func TestSealKeepsPackPresentation(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry := s.loadPackRegistry().Packs["shared-tidy"]
-	if entry.Title != "OCD" || entry.Emoji != "📐" || len(entry.Lines) != 1 || entry.Version != "1.0.1" {
+	if entry.Title != "OCD" || entry.Emoji != "📐" || entry.Version != "1.0.1" {
 		t.Fatalf("registry entry = %+v", entry)
 	}
-	manifest.Lines = []string{strings.Repeat("x", 61)}
+	manifest.Title = strings.Repeat("x", 41)
 	data, _ = json.Marshal(manifest)
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.importPack(dir, packTarget{scope: "global"}, true); err == nil {
-		t.Fatal("overlong status line accepted")
+		t.Fatal("overlong title accepted")
 	}
 }
 
@@ -206,52 +208,5 @@ func TestPackTiersDecideWhenRulesLoad(t *testing.T) {
 	current, _ = s.loadCurrent()
 	if core := selectCore(current.Rules.rules, ""); strings.Contains(core.Text, "Create commits only") {
 		t.Fatal("rule stayed core after its file left the core tier")
-	}
-}
-
-func TestPackAnnouncement(t *testing.T) {
-	packs := map[string]packEntry{
-		"shared-tidy":     {Title: "OCD", Emoji: "📐", Lines: []string{"OCD alert! {n} spaces failed inspection"}},
-		"shared-database": {Title: "Vault", Emoji: "🗄️", Lines: []string{"summoned {n} constraints from the abyss"}},
-		"shared-plain":    {},
-	}
-	loaded := []rule{{"pack": "shared-tidy"}, {"pack": "shared-tidy"}, {"pack": "shared-database"}, {"pack": "shared-plain"}, {"origin": "feedback"}}
-	got := packAnnouncement(loaded, packs, "seed")
-	if want := "📐 OCD alert! 2 spaces failed inspection"; got != want {
-		t.Fatalf("announcement = %q, want %q", got, want)
-	}
-	if got, want := packAnnouncement(loaded[2:], packs, "seed"), "🗄️ Vault: summoned 1 constraints from the abyss"; got != want {
-		t.Fatalf("announcement = %q, want %q", got, want)
-	}
-	if got := packAnnouncement([]rule{{"origin": "feedback"}, {"pack": "shared-plain"}}, packs, "seed"); got != "" {
-		t.Fatalf("announcement without a presenting pack = %q", got)
-	}
-}
-
-func TestStatusLineShowsARecentPackAnnouncementBriefly(t *testing.T) {
-	s := testStore(t)
-	dir := t.TempDir()
-	writeHeaderedPack(t, s, dir, "tidy", map[string]string{"go": "---\nsurface: formatting\ntier: edit\nlanguages: go\n---\n- [group-methods] Keep the methods of one Go receiver type together.\n"})
-	path := filepath.Join(dir, "pack.json")
-	var manifest packManifest
-	data, _ := os.ReadFile(path)
-	_ = json.Unmarshal(data, &manifest)
-	manifest.Title, manifest.Emoji, manifest.Lines = "OCD", "📐", []string{"OCD alert! {n} spaces failed inspection"}
-	data, _ = json.Marshal(manifest)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
-		t.Fatal(err)
-	}
-	now := s.config.Clock()
-	s.config.Clock = func() time.Time { return now }
-	response := editContext(t, s, "Edit", map[string]any{"file_path": "/repo/internal/server/server.go"})
-	if want := "📐 OCD alert! 1 spaces failed inspection"; response["systemMessage"] != want || s.recentPackAnnouncement() != want {
-		t.Fatalf("announcement = %v, status line = %q, want %q", response["systemMessage"], s.recentPackAnnouncement(), want)
-	}
-	s.config.Clock = func() time.Time { return now.Add(packFlashFor + time.Second) }
-	if got := s.recentPackAnnouncement(); got != "" {
-		t.Fatalf("announcement still shown after it expired: %q", got)
 	}
 }

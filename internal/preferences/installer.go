@@ -18,8 +18,12 @@ import (
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
-const cronBegin = "# BEGIN CODEX LEARN-PREFERENCES"
-const cronEnd = "# END CODEX LEARN-PREFERENCES"
+const cronBegin = "# BEGIN HUNKYARD PREFERENCES"
+const cronEnd = "# END HUNKYARD PREFERENCES"
+
+// The markers earlier versions wrote.
+const legacyCronBegin = "# BEGIN CODEX LEARN-PREFERENCES"
+const legacyCronEnd = "# END CODEX LEARN-PREFERENCES"
 
 func shellQuote(text string) string { return "'" + strings.ReplaceAll(text, "'", "'\"'\"'") + "'" }
 
@@ -43,23 +47,32 @@ func (s *Store) hookCommand(host, event string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return binary + " preferences hook --event " + event + " --host " + host + " --root " + shellQuote(s.config.Root), nil
+	command := binary + " preferences hook --event " + event + " --host " + host + " --root " + shellQuote(s.config.Root)
+	if event == "PreToolUse" {
+		command += " --confirm-edits"
+	}
+	return command, nil
 }
 
 // hookEvent is one Hunkyard handler: name is the host's settings event,
 // handler the --event it runs (defaults to name), host limits it to one host.
 type hookEvent struct {
 	name, handler, host, matcher, statusMessage string
-	emitsContext, asyncRewake                   bool
+	emitsContext, asyncRewake, async            bool
 	timeout                                     int
 }
+
+const editAndShellTools = "Bash|shell|exec_command|Edit|Write|MultiEdit|apply_patch"
 
 var hookEvents = []hookEvent{
 	{name: "SessionStart", statusMessage: loadingMessages[0], emitsContext: true},
 	{name: "UserPromptSubmit", statusMessage: loadingMessages[0], emitsContext: true},
-	{name: "PreToolUse", matcher: "Bash|shell|exec_command|Edit|Write|MultiEdit|apply_patch", statusMessage: "Checking your preferences"},
+	{name: "PreToolUse", matcher: editAndShellTools, statusMessage: "Checking your preferences"},
+	{name: "SubagentStart", statusMessage: loadingMessages[0], emitsContext: true},
+	{name: "PostToolUse", matcher: editAndShellTools, statusMessage: "Recording the tool outcome"},
+	{name: "PostToolUseFailure", host: "claude", matcher: editAndShellTools, statusMessage: "Recording the tool outcome"},
 	{name: "Stop", statusMessage: "Reviewing against your preferences"},
-	{name: "Interrupt", host: "codex", statusMessage: capturingMessages[2]},
+	{name: "Interrupt", host: "codex", statusMessage: "Hunkyard took the hunk hint…"},
 	{name: "Stop", handler: "ReviewWake", host: "claude", statusMessage: reviewWaitingMessages[1], asyncRewake: true, timeout: reviewWakeTimeout},
 }
 
@@ -76,6 +89,9 @@ func hookEventsFor(host string) []hookEvent {
 		if event.host == "" || event.host == host {
 			events = append(events, event)
 		}
+	}
+	if host == "codex" && modelRequestTelemetryEnabled() {
+		events = append(events, hookEvent{name: "PostModelRequest", async: true, statusMessage: "Recording model usage"})
 	}
 	return events
 }
@@ -121,6 +137,20 @@ func isHunkyardPreferenceHook(command string) bool {
 	return strings.Contains(command, " preferences hook") || strings.Contains(command, "learn-preferences/scripts/user_prompt_hook.rb")
 }
 
+// withHostSettingsLock runs fn while no other Hunkyard changes a host's
+// settings.
+func (s *Store) withHostSettingsLock(fn func() error) error {
+	return withFileLock(s.dataPath(".host-settings.lock"), false, fn)
+}
+
+func (s *Store) backUpHostSettings(settings string, content []byte) (string, error) {
+	if err := ensureDirectory(s.dataPath("backups")); err != nil {
+		return "", err
+	}
+	name := s.dataPath("backups", filepath.Base(settings)+"."+s.config.Clock().UTC().Format("20060102T150405Z")+"-"+randomID()+".bak")
+	return name, writeNewFile(name, content)
+}
+
 var trustedField = regexp.MustCompile(`"trusted"\s*:`)
 
 //nolint:gocyclo // Settings merge, verified backup, readback, and rollback form one installation transaction.
@@ -129,8 +159,9 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	events := hookEventsFor(host)
 	commands := map[string]any{}
-	for _, event := range hookEventsFor(host) {
+	for _, event := range events {
 		command, err := s.hookCommand(host, event.handlerName())
 		if err != nil {
 			return nil, err
@@ -141,7 +172,7 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 		return nil, err
 	}
 	var result map[string]any
-	err = withFileLock(target+".hunkyard.lock", false, func() error {
+	err = s.withHostSettingsLock(func() error {
 		original, err := regularFile(target)
 		existed := err == nil
 		if err != nil && !os.IsNotExist(err) {
@@ -187,7 +218,7 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 			}
 			hooks[name] = retained
 		}
-		for _, event := range hookEventsFor(host) {
+		for _, event := range events {
 			timeout := event.timeout
 			if timeout == 0 {
 				timeout = 5
@@ -195,6 +226,9 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 			handler := map[string]any{"type": "command", "command": commands[event.handlerName()], "timeout": timeout, "statusMessage": event.statusMessage}
 			if host == "codex" && event.emitsContext {
 				handler["additionalContextLimit"] = 1500
+			}
+			if event.async {
+				handler["async"] = true
 			}
 			if event.asyncRewake {
 				handler["asyncRewake"] = true
@@ -217,7 +251,7 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 			if err != nil {
 				return err
 			}
-			mergeClaudeSpinnerSettings(document, statusCommand+" preferences statusline --root "+shellQuote(s.config.Root))
+			mergeClaudeSpinnerSettings(document, statusCommand+" preferences statusline --events --root "+shellQuote(s.config.Root))
 		}
 		rendered, err := json.MarshalIndent(document, "", "  ")
 		if err != nil {
@@ -229,11 +263,8 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 		}
 		var backup any
 		if existed {
-			if err := ensureDirectory(s.dataPath("backups")); err != nil {
-				return err
-			}
-			name := s.dataPath("backups", filepath.Base(target)+"."+s.config.Clock().UTC().Format("20060102T150405Z")+"-"+randomID()+".bak")
-			if err := writeNewFile(name, original); err != nil {
+			name, err := s.backUpHostSettings(target, original)
+			if err != nil {
 				return err
 			}
 			backup = name
@@ -263,6 +294,9 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 			return errors.Join(installErr, rollback)
 		}
 		result = map[string]any{"installed": true, "path": target, "backup_path": backup, "command": commands["UserPromptSubmit"], "commands": commands, "trust_required": true, "trust_instruction": "Inspect each Hunkyard preferences command in the host's /hooks view and trust it only if its absolute paths match this report."}
+		if host == "claude" {
+			result["animated_status_line_command"] = "hunkyard install claude-statusline"
+		}
 		return nil
 	})
 	return result, err
@@ -299,6 +333,34 @@ func cronSearchPath() string {
 	return strings.Join(directories, ":")
 }
 
+// cronBlock finds the lines of the markers around Hunkyard's job, or -1, -1.
+func cronBlock(lines []string) (start, end int, err error) {
+	start, end = -1, -1
+	for i, line := range lines {
+		switch strings.TrimSpace(line) {
+		case cronBegin, legacyCronBegin:
+			if start != -1 || end != -1 {
+				return -1, -1, fmt.Errorf("duplicate or nested cron markers")
+			}
+			start = i
+		case cronEnd, legacyCronEnd:
+			if start == -1 || end != -1 {
+				return -1, -1, fmt.Errorf("unmatched cron marker")
+			}
+			end = i
+		}
+	}
+	if (start == -1) != (end == -1) {
+		return -1, -1, fmt.Errorf("unmatched cron marker")
+	}
+	return start, end, nil
+}
+
+func hasCronJob(crontab string) bool {
+	start, _, err := cronBlock(strings.SplitAfter(crontab, "\n"))
+	return err == nil && start >= 0
+}
+
 func (s *Store) renderCron(existing string) (string, error) {
 	binary, err := s.binaryCommand()
 	if err != nil {
@@ -309,23 +371,9 @@ func (s *Store) renderCron(existing string) (string, error) {
 	line = strings.ReplaceAll(line, "%", `\%`)
 	block := cronBegin + "\n" + line + "\n" + cronEnd + "\n"
 	lines := strings.SplitAfter(existing, "\n")
-	start, end := -1, -1
-	for i, line := range lines {
-		switch strings.TrimSpace(line) {
-		case cronBegin:
-			if start != -1 || end != -1 {
-				return "", fmt.Errorf("duplicate or nested cron markers")
-			}
-			start = i
-		case cronEnd:
-			if start == -1 || end != -1 {
-				return "", fmt.Errorf("unmatched cron marker")
-			}
-			end = i
-		}
-	}
-	if (start == -1) != (end == -1) {
-		return "", fmt.Errorf("unmatched cron marker")
+	start, end, err := cronBlock(lines)
+	if err != nil {
+		return "", err
 	}
 	if start >= 0 {
 		return strings.Join(lines[:start], "") + block + strings.Join(lines[end+1:], ""), nil
@@ -336,7 +384,6 @@ func (s *Store) renderCron(existing string) (string, error) {
 	return existing + block, nil
 }
 
-//nolint:gocyclo // Log privacy, backup, readback, and rollback remain one installation transaction.
 func (s *Store) installCron(read func() (string, error), write func(string) error) (map[string]any, error) {
 	original, err := read()
 	if err != nil {
@@ -346,25 +393,39 @@ func (s *Store) installCron(read func() (string, error), write func(string) erro
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureDirectory(s.dataPath("logs")); err != nil {
+	if err := s.replaceCrontab(original, rendered, read, write); err != nil {
 		return nil, err
+	}
+	_, block, _ := strings.Cut(rendered, cronBegin+"\n")
+	command, _, _ := strings.Cut(block, "\n")
+	return map[string]any{"installed": true, "schedule": "17 * * * *", "command": command}, nil
+}
+
+// replaceCrontab makes sure the job's log exists, backs up the crontab, and
+// writes rendered over original. It puts original back when the result does
+// not read back as written.
+//
+//nolint:gocyclo // Log privacy, backup, readback, and rollback remain one installation transaction.
+func (s *Store) replaceCrontab(original, rendered string, read func() (string, error), write func(string) error) error {
+	if err := ensureDirectory(s.dataPath("logs")); err != nil {
+		return err
 	}
 	logPath := s.dataPath("logs", "cron.log")
 	if _, err := regularFile(logPath); os.IsNotExist(err) {
 		if err := writeNewFile(logPath, nil); err != nil {
-			return nil, err
+			return err
 		}
 	} else if err != nil {
-		return nil, err
+		return err
 	}
 	if err := os.Chmod(logPath, 0600); err != nil {
-		return nil, err
+		return err
 	}
 	if err := ensureDirectory(s.dataPath("backups")); err != nil {
-		return nil, err
+		return err
 	}
 	if err := writeNewFile(s.dataPath("backups", "crontab."+randomID()+".bak"), []byte(original)); err != nil {
-		return nil, err
+		return err
 	}
 	installErr := write(rendered)
 	if installErr == nil {
@@ -375,21 +436,19 @@ func (s *Store) installCron(read func() (string, error), write func(string) erro
 			installErr = fmt.Errorf("crontab readback mismatch")
 		}
 	}
-	if installErr != nil {
-		rollback := write(original)
-		if rollback == nil {
-			actual, err := read()
-			if err != nil {
-				rollback = err
-			} else if actual != original {
-				rollback = fmt.Errorf("crontab rollback mismatch")
-			}
-		}
-		return nil, errors.Join(installErr, rollback)
+	if installErr == nil {
+		return nil
 	}
-	_, block, _ := strings.Cut(rendered, cronBegin+"\n")
-	command, _, _ := strings.Cut(block, "\n")
-	return map[string]any{"installed": true, "schedule": "17 * * * *", "command": command}, nil
+	rollback := write(original)
+	if rollback == nil {
+		actual, err := read()
+		if err != nil {
+			rollback = err
+		} else if actual != original {
+			rollback = fmt.Errorf("crontab rollback mismatch")
+		}
+	}
+	return errors.Join(installErr, rollback)
 }
 
 func readCrontab() (string, error) {
@@ -437,7 +496,7 @@ func (s *Store) hookInstalled() bool {
 		for _, group := range groups {
 			entries, _ := mapArray(group["hooks"])
 			for _, entry := range entries {
-				value := textField(entry["command"])
+				value := s.withCurrentRoot(textField(entry["command"]))
 				if value == command || strings.Contains(value, "learn-preferences/scripts/user_prompt_hook.rb") {
 					return true
 				}
@@ -445,6 +504,41 @@ func (s *Store) hookInstalled() bool {
 		}
 	}
 	return false
+}
+
+// installedStatusline matches the status command an earlier install wrote, not
+// one of the user's own that calls Hunkyard among other things.
+var installedStatusline = regexp.MustCompile(`^'[^']*hunkyard[^'/]*' preferences statusline (?:--events )?--root '[^']*'$`)
+
+// EnableStatuslineEvents makes the status line an earlier install wrote to a
+// Claude Code settings file show events, and leaves any other line alone.
+func (s *Store) EnableStatuslineEvents(settings string) error {
+	return s.withHostSettingsLock(func() error {
+		original, err := regularFile(settings)
+		if err != nil {
+			return err
+		}
+		document := map[string]any{}
+		if err := strictjson.Decode(original, &document); err != nil {
+			return err
+		}
+		line := record(document["statusLine"])
+		command := textField(line["command"])
+		if !installedStatusline.MatchString(command) || strings.Contains(command, " preferences statusline --events ") {
+			return nil
+		}
+		line["command"] = strings.Replace(command, " preferences statusline ", " preferences statusline --events ", 1)
+		line["refreshInterval"] = statuslineRefresh
+		document["statusLine"] = line
+		rendered, err := json.MarshalIndent(document, "", "  ")
+		if err != nil {
+			return err
+		}
+		if _, err := s.backUpHostSettings(settings, original); err != nil {
+			return err
+		}
+		return atomicReplace(settings, append(rendered, '\n'))
+	})
 }
 
 // mergeClaudeSpinnerSettings adds Hunkyard's spinner verbs and tips to the
@@ -483,7 +577,8 @@ func mergeClaudeSpinnerSettings(document map[string]any, statusCommand string) {
 	}
 	tips["tips"] = append(objects, appendMissing(plain, spinnerTips)...)
 	document["spinnerTipsOverride"] = tips
-	if _, exists := document["statusLine"]; !exists {
-		document["statusLine"] = map[string]any{"type": "command", "command": statusCommand}
+	current, exists := document["statusLine"]
+	if !exists || installedStatusline.MatchString(textField(record(current)["command"])) {
+		document["statusLine"] = map[string]any{"type": "command", "command": statusCommand, "refreshInterval": statuslineRefresh}
 	}
 }

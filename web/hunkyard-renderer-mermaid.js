@@ -12,7 +12,7 @@
   // Follows the Hunkyard palette when one is active, else Mermaid's own themes.
   // theme is ctx.theme ('light' | 'dark').
   function options(theme) {
-    var base = { startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true };
+    var base = { startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, look: 'classic' };
     if (!document.documentElement.dataset.hunkyardPalette) return Object.assign(base, { theme: theme === 'light' ? 'default' : 'dark' });
     var css = getComputedStyle(document.documentElement);
     var role = function (name) { return css.getPropertyValue('--hunkyard-palette-' + name).trim(); };

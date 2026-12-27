@@ -57,17 +57,14 @@
       var checklistAtOpen = checklistProgress(contextAtOpen);
       showOpenChecklist(contextAtOpen && contextAtOpen.review_checklist);
       return new Promise(function (resolve) {
-        var previousFocus = document.activeElement;
         function close(value) {
           form.removeEventListener('submit', publish);
-          dialog.removeEventListener('cancel', cancel);
           document.getElementById('publishReviewCancel').removeEventListener('click', cancel);
-          dialog.close();
+          window.hunkyard.shared.closeModal(dialog);
           pending = null;
-          if (previousFocus) previousFocus.focus();
           resolve(value);
         }
-        function cancel(event) { event.preventDefault(); close(false); }
+        function cancel() { close(false); }
         function publish(event) {
           event.preventDefault();
           var value = { disposition: new FormData(form).get('disposition'), summary: summary.value, skill_ids: window.hunkyardSkills ? window.hunkyardSkills.selection(document.getElementById('publishSkills')) : [] };
@@ -92,7 +89,6 @@
           close(value);
         }
         form.addEventListener('submit', publish);
-        dialog.addEventListener('cancel', cancel);
         document.getElementById('publishReviewCancel').addEventListener('click', cancel);
         submit.disabled = false;
         if (checklistStale) {
@@ -115,8 +111,7 @@
           if (blockingDecisions) reasons.push(blockingDecisions === 1 ? '1 blocking decision is unanswered.' : blockingDecisions + ' blocking decisions are unanswered.');
           approveHint.textContent = reasons.join(' ');
         }
-        dialog.showModal();
-        summary.focus();
+        window.hunkyard.shared.openModal(dialog, { focus: summary, onCancel: cancel });
       });
       }()).catch(function (error) { pending = null; throw error; });
       return pending;

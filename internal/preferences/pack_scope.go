@@ -128,6 +128,12 @@ func (s *Store) reachableRules(rules []rule, cwd string) []rule {
 	})
 }
 
+// deliverableRules are the rules a session in cwd can be sent: the reachable
+// ones without the pack rules a personal rule overrules.
+func (s *Store) deliverableRules(rules []rule, cwd, repo string) []rule {
+	return withoutOverruled(s.reachableRules(rules, cwd), repo)
+}
+
 // setPackReach replaces where an installed pack applies; no reaches means
 // everywhere.
 func (s *Store) setPackReach(name string, reach []packReach) (map[string]any, error) {

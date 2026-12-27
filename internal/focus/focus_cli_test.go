@@ -24,7 +24,7 @@ func TestParsePRSpec(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.in, func(t *testing.T) {
-			got, err := ParsePRSpec(c.in)
+			got, err := parsePRSpec(c.in)
 			if (err != nil) != c.wantErr {
 				t.Errorf("err=%v wantErr=%v", err, c.wantErr)
 			}
@@ -74,7 +74,7 @@ func TestParseRangeSpec(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.in, func(t *testing.T) {
-			b, h, err := ParseRangeSpec(c.in)
+			b, h, err := parseRangeSpec(c.in)
 			if (err != nil) != c.wantErr {
 				t.Fatalf("err=%v wantErr=%v", err, c.wantErr)
 			}
@@ -101,7 +101,7 @@ func TestParseScopeSpec(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.in, func(t *testing.T) {
-			got, err := ParseScopeSpec(c.in)
+			got, err := parseScopeSpec(c.in)
 			if (err != nil) != c.wantErr {
 				t.Errorf("err=%v wantErr=%v", err, c.wantErr)
 			}

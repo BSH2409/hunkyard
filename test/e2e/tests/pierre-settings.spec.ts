@@ -204,16 +204,40 @@ test.describe('Pierre settings', () => {
     await expect(page.locator('.hunkyard-review-file-header').first()).toBeVisible();
   });
 
-  test('line comment forms in wide unified diffs stay at reading width', async ({ page }) => {
-    await page.setViewportSize({ width: 1800, height: 900 });
-    await setDiffStyle(page, 'unified');
-    const file = await revealFile(page, 'server.go');
-    const form = await openLineComment(page, file, 5);
-    const [formBox, fileBox] = [await form.boundingBox(), await file.boundingBox()];
-    expect(fileBox!.width).toBeGreaterThan(1200);
-    expect(formBox!.width).toBeLessThanOrEqual(1040);
-    await form.getByRole('button', { name: 'Cancel', exact: true }).click();
-  });
+  for (const { name, layout, side, line, paneSelector, width, wrap } of [
+    { name: 'split addition', layout: 'split', side: 'new', line: 5, paneSelector: 'code[data-additions]', width: 1800, wrap: false },
+    { name: 'split deletion', layout: 'split', side: 'old', line: 21, paneSelector: 'code[data-deletions]', width: 1800, wrap: false },
+    { name: 'wide unified', layout: 'unified', side: 'new', line: 5, paneSelector: 'code[data-unified]', width: 1800, wrap: false },
+    { name: 'wrapped unified with hidden line numbers', layout: 'unified', side: 'new', line: 5, paneSelector: 'code[data-unified]', width: 960, wrap: true },
+  ] as const) {
+    test(`line comment form spans its diff pane in ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await setDiffStyle(page, layout);
+      if (wrap) {
+        await page.getByRole('button', { name: 'Settings', exact: true }).click();
+        await page.locator('#codeOverflowSelect').selectOption('wrap');
+        await page.locator('#lineNumbersSelect').selectOption('off');
+        await page.keyboard.press('Escape');
+      }
+      const file = await revealFile(page, 'server.go');
+      const pane = file.locator(paneSelector);
+      const form = await openLineComment(page, file, line, side);
+      await expect(async () => {
+        const [formBox, paneBox] = await Promise.all([form.boundingBox(), pane.boundingBox()]);
+        expect(formBox).not.toBeNull();
+        expect(paneBox).not.toBeNull();
+        expect(Math.abs(formBox!.x - paneBox!.x), 'left edge at the gutter').toBeLessThanOrEqual(1);
+        expect(Math.abs(formBox!.x + formBox!.width - paneBox!.x - paneBox!.width), 'right edge at the pane boundary').toBeLessThanOrEqual(1);
+        const edges = await form.evaluate(el => {
+          const { left, right, top } = el.getBoundingClientRect();
+          return [left + 3, right - 3].map(x => el.contains(document.elementFromPoint(x, top + 12)));
+        });
+        expect(edges, 'both borders are visible and reachable').toEqual([true, true]);
+      }).toPass({ timeout: 5000 });
+      await expect(form.locator('textarea')).toBeFocused();
+      await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+    });
+  }
 
   test('line numbers and long code lines reach rendered markdown and code; hidden line numbers survive a reload', async ({ page }) => {
     await switchToDocumentView(page);

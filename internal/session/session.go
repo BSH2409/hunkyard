@@ -65,8 +65,6 @@ func randomReviewCommentID() string { return randomID("r_") }
 // RandomReplyID returns a random reply ID (e.g. "rp_d7e2a0").
 func RandomReplyID() string { return randomID("rp_") }
 
-func stampWithFocus(c Comment, f Focus) Comment { return StampWithFocus(c, f) }
-
 // Reply represents a single reply in a comment thread.
 type Reply struct {
 	AuthorKind string `json:"author_kind,omitempty"`
@@ -271,10 +269,6 @@ type FileEntry struct {
 	// Orphaned: file has comments in the review file but is no longer in the session's
 	// file list (e.g., added on branch then deleted). No content or diff available.
 	Orphaned bool `json:"-"`
-
-	// Generated: file is marked linguist-generated in the repo's top-level
-	// .gitattributes. The frontend renders these collapsed by default.
-	Generated bool `json:"-"`
 }
 
 // ensureFileLoaded loads a lazy file using the session's current focus.
@@ -301,6 +295,38 @@ func (s *Session) ensureFileLoaded(f *FileEntry) error {
 		return f.ensureLoadedAtRange(s, focus, repoRoot, vc)
 	}
 	return f.ensureLoaded(s, repoRoot, baseRef, vc)
+}
+
+// ensureFilesLoaded loads every lazy file of files, diffing working-tree
+// files together when the VCS can.
+func (s *Session) ensureFilesLoaded(files []*FileEntry) error {
+	s.mu.RLock()
+	focus, repoRoot, baseRef, vc := s.Focus, s.RepoRoot, s.BaseRef, s.VCS
+	lazy, changes := []*FileEntry{}, []vcs.FileChange{}
+	for _, f := range files {
+		if f != nil && f.Lazy {
+			lazy = append(lazy, f)
+			changes = append(changes, vcs.FileChange{Path: f.Path, OldPath: f.OldPath, Status: f.Status})
+		}
+	}
+	s.mu.RUnlock()
+
+	if focus.Kind != FocusRange {
+		if hunks := batchedWorkingTreeHunks(vc, repoRoot, baseRef, changes); hunks != nil {
+			for _, f := range lazy {
+				if err := f.loadWorkingTree(s, func() []vcs.DiffHunk { return hunks[f.Path] }); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	for _, f := range lazy {
+		if err := s.ensureFileLoaded(f); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // isLazy reads fe.Lazy under s.mu so the check is ordered against the publish
@@ -333,6 +359,16 @@ func (s *Session) finishLoad(fe *FileEntry, content, hash string, hunks []vcs.Di
 // The vcs parameter is used for computing diffs; pass nil to fall back to
 // the git package-level functions (backward compat for tests).
 func (fe *FileEntry) ensureLoaded(s *Session, repoRoot, baseRef string, v vcs.VCS) error {
+	return fe.loadWorkingTree(s, func() []vcs.DiffHunk {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return fe.diffHunks(ctx, repoRoot, baseRef, v)
+	})
+}
+
+// loadWorkingTree loads a lazy file, taking the hunks of a file that is not
+// new from diff.
+func (fe *FileEntry) loadWorkingTree(s *Session, diff func() []vcs.DiffHunk) error {
 	if !s.isLazy(fe) {
 		return nil
 	}
@@ -354,9 +390,7 @@ func (fe *FileEntry) ensureLoaded(s *Session, repoRoot, baseRef string, v vcs.VC
 		if fe.Status == "added" || fe.Status == "untracked" {
 			hunks = vcs.FileDiffUnifiedNewFile(content)
 		} else {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			hunks = fe.diffHunks(ctx, repoRoot, baseRef, v)
+			hunks = diff()
 		}
 
 		s.finishLoad(fe, content, hash, hunks)
@@ -510,6 +544,9 @@ type Session struct {
 	// stale records that the working tree changed outside an agent round;
 	// the page offers Refresh instead of redrawing. Guarded by mu.
 	stale bool
+	// loadedTree is the tree the review last loaded, until the watcher takes
+	// it as its baseline. Guarded by mu.
+	loadedTree *treeReading
 
 	// Working-tree snapshot shared by scope, commit and file requests
 	// (wt_snapshot.go); guarded by snapMu, not mu.
@@ -555,6 +592,9 @@ type Session struct {
 	pendingRemoteDeletes     []RemoteRef
 	lastLoadedPendingDeletes map[RemoteRef]struct{}
 
+	deletedRecords            []deletedRecord
+	onDeletedCommentForgotten func(Comment)
+
 	mu          sync.RWMutex
 	subscribers map[chan SSEEvent]struct{}
 	subMu       sync.Mutex
@@ -567,13 +607,12 @@ type Session struct {
 	// snapshot-taken-before-clear from resurrecting the file.
 	writeMu               sync.Mutex
 	pendingWrite          bool
-	status                *Status
+	changeSeq             int // counts changes that need a write, so a save can tell whether it is complete
 	roundComplete         chan struct{}
 	pollInterval          time.Duration // watcher tick; 0 means 1s (tests shorten it)
 	pendingEdits          int
-	lastRoundEdits        int
 	lastHunkyardJSONMtime time.Time     // mtime after our last WriteFiles(); used to detect external changes
-	lastWritten           *writtenState // IDs and resolved flags of the review.json last written or loaded
+	lastWritten           *writtenState // comments of the review.json last written or loaded
 	awaitingFirstReview   bool          // true until first review-cycle completes
 	waitingForAgent       bool          // true between finish (with unresolved comments) and round-complete
 	planHook              string        // plan_mode | codex while a plan hook waits on review-cycle
@@ -618,6 +657,10 @@ type HunkyardJSON struct {
 	// restart a review from a different directory. Absent in reviews written
 	// before this field existed; such reviews resume in the current directory.
 	CWD string `json:"cwd,omitempty"`
+
+	// Root is the folder the paths in Files start at: the repository, the
+	// folder of the first reviewed file outside git, or the plan's folder.
+	Root string `json:"root,omitempty"`
 
 	// ActiveDiffScope is the most recent focus diff_scope from this session.
 	// Read by `hunkyard push` to gate full-stack pushes; "" indicates working-tree mode.
@@ -688,7 +731,7 @@ func populateLazyFile(fe *FileEntry, fc vcs.FileChange, numstats map[string]vcs.
 	if ns, ok := numstats[fc.Path]; ok {
 		fe.LazyAdditions = ns.Additions
 		fe.LazyDeletions = ns.Deletions
-	} else if diskFallback && (fc.Status == "untracked" || fc.Status == "added") {
+	} else if diskFallback && fe.FileType != "binary" && (fc.Status == "untracked" || fc.Status == "added") {
 		if data, err := os.ReadFile(fe.AbsPath); err == nil {
 			fe.LazyAdditions = strings.Count(string(data), "\n")
 			if len(data) > 0 && data[len(data)-1] != '\n' {
@@ -752,13 +795,6 @@ func populateEagerFileDiff(fe *FileEntry, fc vcs.FileChange, baseRef, root strin
 	} else {
 		fe.DiffHunks = hunks
 	}
-}
-
-// NewSessionFromGit creates a session by auto-detecting changed files via git.
-// It delegates to NewGitSession with a vcs.GitVCS backend.
-// Retained for test compatibility; production code uses NewGitSession directly.
-func NewSessionFromGit(ignorePatterns []string) (*Session, error) {
-	return NewGitSession(&vcs.GitVCS{}, ignorePatterns)
 }
 
 // DetectVCSChanges resolves the base ref and returns the list of changed files using the vcs.VCS interface.
@@ -849,7 +885,6 @@ func (s *Session) baseRefForWorkingTreeDiscovery(v vcs.VCS) (string, error) {
 }
 
 // NewGitSession creates a session by auto-detecting changed files using the given VCS backend.
-// This is the VCS-agnostic equivalent of NewSessionFromGit.
 func NewGitSession(v vcs.VCS, ignorePatterns []string) (*Session, error) {
 	return newGitSession(v, ignorePatterns, true)
 }
@@ -926,12 +961,11 @@ func newGitSession(v vcs.VCS, ignorePatterns []string, requireChanges bool) (*Se
 	for i, fc := range changes {
 		absPath := filepath.Join(root, fc.Path)
 		fe := &FileEntry{
-			Path:      fc.Path,
-			OldPath:   fc.OldPath,
-			AbsPath:   absPath,
-			Status:    fc.Status,
-			FileType:  detectFileType(fc.Path),
-			Generated: vcs.IsGenerated(fc.Path, s.generatedRules),
+			Path:     fc.Path,
+			OldPath:  fc.OldPath,
+			AbsPath:  absPath,
+			Status:   fc.Status,
+			FileType: detectFileType(fc.Path),
 		}
 
 		if len(changes) > lazyFileThreshold && i >= lazyFileThreshold {
@@ -1038,7 +1072,7 @@ func resolveGitContext() (root, branch, baseRef, baseBranchName string, vc vcs.V
 // NewSessionFromFiles creates a session from explicitly provided file or directory paths.
 // When a directory is passed, all files within it are included recursively.
 // The base branch is read from DefaultBranch(), which respects defaultBranchOverride
-// set by resolveServerConfig(). See NewSessionFromGit for rationale.
+// set from the daemon's base branch.
 func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, error) {
 	if len(paths) == 0 {
 		return nil, fmt.Errorf("no files provided")
@@ -1101,27 +1135,18 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 		}
 
 		fe := &FileEntry{
-			Path:      relPath,
-			AbsPath:   absPath,
-			Status:    "modified",
-			FileType:  detectFileType(absPath),
-			Content:   string(data),
-			FileHash:  fileHash(data),
-			Comments:  []Comment{},
-			Generated: vcs.IsGenerated(relPath, s.generatedRules),
+			Path:     relPath,
+			AbsPath:  absPath,
+			Status:   "modified",
+			FileType: detectFileType(absPath),
+			Content:  string(data),
+			FileHash: fileHash(data),
+			Comments: []Comment{},
 		}
 
-		if vc != nil {
-			if _, git := vc.(*vcs.GitVCS); git {
-				if err := vcs.CheckWorkingTreeFilters(root, relPath); err != nil {
-					return nil, err
-				}
-			}
-			hunks, diffErr := vc.FileDiffUnified(relPath, baseRef, root, false)
-			if diffErr != nil {
-				fmt.Fprintf(os.Stderr, "Warning: diff failed for %s: %v\n", relPath, diffErr)
-			} else {
-				fe.DiffHunks = hunks
+		if vc != nil && isRepositoryPath(relPath) {
+			if fe.DiffHunks, err = documentDiffHunks(vc, root, baseRef, relPath); err != nil {
+				return nil, err
 			}
 		}
 
@@ -1133,16 +1158,32 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 	return s, nil
 }
 
+// documentDiffHunks is the Git diff of a file opened by name. A failed diff
+// leaves the file reviewable without one; a content filter refuses it.
+func documentDiffHunks(vc vcs.VCS, root, baseRef, path string) ([]vcs.DiffHunk, error) {
+	if _, git := vc.(*vcs.GitVCS); git {
+		if err := vcs.CheckWorkingTreeFilters(root, path); err != nil {
+			return nil, err
+		}
+	}
+	hunks, err := vc.FileDiffUnified(path, baseRef, root, false)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: diff failed for %s: %v\n", path, err)
+		return nil, nil
+	}
+	return hunks, nil
+}
+
 // captureBaselineAndPersist captures the R1 baseline (idempotent so resumed
 // sessions are unaffected) and best-effort writes the sidecar to disk.
 //
 // Skips the sidecar write when the identity would fall back to RepoRoot —
-// this path runs before applySessionOverrides has a chance to assign
+// this path runs before ApplySessionOverrides has a chance to assign
 // ReviewDir / OutputDir. The first WriteFiles or round-complete will
 // re-emit the sidecar at the canonical centralized path.
 //
 // Pre-SetSession only — caller is the constructor and no concurrent readers
-// exist. See plan v4 §Lock discipline.
+// exist.
 func (s *Session) captureBaselineAndPersist() {
 	s.captureRoundSnapshot(s.ReviewRound)
 	if s.ReviewDir == "" && s.OutputDir == "" {
@@ -1284,18 +1325,6 @@ func detectFileType(path string) string {
 	return "code"
 }
 
-// FileByPath returns the FileEntry for a given relative path, or nil.
-func (s *Session) FileByPath(path string) *FileEntry {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	for _, f := range s.Files {
-		if f.Path == path {
-			return f
-		}
-	}
-	return nil
-}
-
 // extractAnchor returns the joined text of lines[startLine..endLine] (1-indexed)
 // from the given content. Returns empty string if lines are out of range.
 func extractAnchor(content string, startLine, endLine int) string {
@@ -1420,36 +1449,31 @@ func (s *Session) addLivePin(filePath, author string, c Comment) (Comment, bool)
 		s.Files = append(s.Files, fe)
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	// Compute next PinNumber as max(existing PinNumbers across the session) + 1.
-	// Pin numbers are GLOBAL within a review (REVISION). Gap semantics: deleting
-	// a non-top pin leaves the gap empty — the next add gets max+1, NOT the
-	// gap. Example: pins 1,2,3 → delete 2 → next add is 4. This preserves
-	// stable identifiers for users referring to "pin #N" after a delete.
-	//
-	// Caveat: deleting the top pin and immediately adding another DOES reuse
-	// that number (4 → delete 4 → add gets 4 again). That's acceptable for the
-	// live-mode workflow today; tightening it would require a persisted
-	// session-scoped counter (HunkyardJSON.NextPinNumber).
-	//
-	// O(N×M) scan is fine at this scale: live sessions are bounded to a
-	// handful of routes with <50 pins total. Profile before caching.
-	nextNum := 1
-	for _, file := range s.Files {
-		for _, existing := range file.Comments {
-			if existing.PinNumber >= nextNum {
-				nextNum = existing.PinNumber + 1
-			}
-		}
-	}
 	c.ID = RandomCommentID()
 	c.Author = author
-	c.PinNumber = nextNum
+	c.PinNumber = s.nextPinNumberLocked()
 	c.CreatedAt = now
 	c.UpdatedAt = now
 	c.ReviewRound = s.ReviewRound
 	fe.Comments = append(fe.Comments, c)
 	s.scheduleWrite()
 	return c, true
+}
+
+// nextPinNumberLocked returns one more than the highest pin number in the
+// review. A gap left by a deleted pin is never filled, so "pin #N" keeps its
+// meaning, and a pin that can still be restored holds its number.
+func (s *Session) nextPinNumberLocked() int {
+	highest := 0
+	for _, file := range s.Files {
+		for _, c := range file.Comments {
+			highest = max(highest, c.PinNumber)
+		}
+	}
+	for _, rec := range s.deletedRecords {
+		highest = max(highest, rec.comment.PinNumber)
+	}
+	return highest + 1
 }
 
 // AddReviewComment adds a review-level comment (not tied to any file).
@@ -1518,6 +1542,7 @@ func (s *Session) DeleteReviewComment(id string) bool {
 	defer s.mu.Unlock()
 	for i, c := range s.reviewComments {
 		if c.ID == id {
+			s.deletedRecords = append(s.deletedRecords, deletedRecord{commentID: id, comment: c, index: i})
 			s.reviewComments = append(s.reviewComments[:i], s.reviewComments[i+1:]...)
 			s.scheduleWrite()
 			return true
@@ -1632,6 +1657,7 @@ func (s *Session) DeleteReviewCommentReply(commentID, replyID string) bool {
 		if c.ID == commentID {
 			for j, r := range c.Replies {
 				if r.ID == replyID {
+					s.deletedRecords = append(s.deletedRecords, deletedRecord{commentID: commentID, replyID: replyID, reply: r, index: j})
 					s.reviewComments[i].Replies = append(s.reviewComments[i].Replies[:j], s.reviewComments[i].Replies[j+1:]...)
 					s.reviewComments[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 					s.scheduleWrite()
@@ -1642,12 +1668,6 @@ func (s *Session) DeleteReviewCommentReply(commentID, replyID string) bool {
 		}
 	}
 	return false
-}
-
-// UpdateComment updates a comment in a specific file.
-func (s *Session) UpdateComment(filePath, id, body string) (Comment, bool) {
-	c, ok, _ := s.UpdateCommentWithAnchor(filePath, id, body, nil)
-	return c, ok
 }
 
 // UpdateCommentWithAnchor updates a comment's body and optionally its DOMAnchor.
@@ -1776,27 +1796,24 @@ func (s *Session) DeleteComment(filePath, id string) bool {
 		return false
 	}
 	c := f.Comments[i]
-	if c.GitHubID != 0 {
-		s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: c.GitHubID})
-	}
+	s.deletedRecords = append(s.deletedRecords, deletedRecord{
+		filePath: f.Path, commentID: id, comment: c, index: i,
+		queuedRemoteDelete: s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: c.GitHubID}),
+	})
 	f.Comments = append(f.Comments[:i], f.Comments[i+1:]...)
 	s.trackDeletedComment(f.Path, id)
 	s.scheduleWrite()
 	return true
 }
 
-// appendPendingRemoteDelete queues a provider comment without duplicates.
-// Caller must hold s.mu.
-func (s *Session) appendPendingRemoteDelete(ref RemoteRef) {
-	if ref.CommentID == 0 || ref.Forge == "" {
-		return
-	}
-	for _, existing := range s.pendingRemoteDeletes {
-		if existing == ref {
-			return
-		}
+// appendPendingRemoteDelete queues a provider comment without duplicates and
+// returns what it queued, or a zero ref. Caller must hold s.mu.
+func (s *Session) appendPendingRemoteDelete(ref RemoteRef) RemoteRef {
+	if ref.CommentID == 0 || ref.Forge == "" || slices.Contains(s.pendingRemoteDeletes, ref) {
+		return RemoteRef{}
 	}
 	s.pendingRemoteDeletes = append(s.pendingRemoteDeletes, ref)
+	return ref
 }
 
 // trackDeletedComment records a file comment ID as deleted so the merge logic
@@ -1905,9 +1922,10 @@ func (s *Session) DeleteReply(filePath, commentID, replyID string) bool {
 	}
 	for j, r := range f.Comments[i].Replies {
 		if r.ID == replyID {
-			if r.GitHubID != 0 {
-				s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: r.GitHubID})
-			}
+			s.deletedRecords = append(s.deletedRecords, deletedRecord{
+				filePath: f.Path, commentID: commentID, replyID: replyID, reply: r, index: j,
+				queuedRemoteDelete: s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: r.GitHubID}),
+			})
 			f.Comments[i].Replies = append(f.Comments[i].Replies[:j], f.Comments[i].Replies[j+1:]...)
 			f.Comments[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 			s.scheduleWrite()
@@ -2137,20 +2155,21 @@ func (s *Session) EnsureFileEntry(path string) bool {
 	}
 
 	fe := &FileEntry{
-		Path:      path,
-		AbsPath:   absPath,
-		Status:    status,
-		FileType:  detectFileType(path),
-		Content:   string(data),
-		FileHash:  fileHash(data),
-		Comments:  []Comment{},
-		Generated: vcs.IsGenerated(path, s.generatedRules),
+		Path:     path,
+		AbsPath:  absPath,
+		Status:   status,
+		FileType: detectFileType(path),
+		Content:  string(data),
+		FileHash: fileHash(data),
+		Comments: []Comment{},
 	}
 
-	// Generate diff hunks
-	if status == "added" || status == "untracked" {
+	switch {
+	case fe.FileType == "binary":
+		// Its bytes have no lines to count.
+	case status == "added" || status == "untracked":
 		fe.DiffHunks = vcs.FileDiffUnifiedNewFile(fe.Content)
-	} else if status != "deleted" && v != nil {
+	case status != "deleted" && v != nil:
 		if hunks, err := v.FileDiffUnified(path, baseRef, repoRoot, false); err == nil {
 			fe.DiffHunks = hunks
 		}
@@ -2185,13 +2204,6 @@ func (s *Session) GetPendingEdits() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.pendingEdits
-}
-
-// GetLastRoundEdits returns the edit count from the last round.
-func (s *Session) GetLastRoundEdits() int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.lastRoundEdits
 }
 
 // IsAwaitingFirstReview returns true if no review cycle has completed yet.
@@ -2239,12 +2251,6 @@ func (s *Session) isWaitingForAgent() bool {
 	return s.waitingForAgent
 }
 
-// SignalRoundComplete prepares the session for a new round by clearing current
-// comments and sending a signal to the watcher goroutine. The ReviewRound counter
-// is NOT incremented here — it is deferred to the watcher's handleRoundComplete*
-// handler, which increments it only after comments have been carried forward from
-// the review file. This prevents a TOCTOU race where GetSessionInfo could observe the
-// new round number before carry-forward is complete, returning empty comments.
 // pendingWriteState reports an unwritten change in memory, and whether
 // review.json is exactly as this daemon last read or wrote it.
 func (s *Session) pendingWriteState() (pending, fileUnchanged bool) {
@@ -2261,29 +2267,15 @@ func (s *Session) pendingWriteState() (pending, fileUnchanged bool) {
 	return true, info.ModTime().Equal(lastMtime)
 }
 
-// addPendingCommentsToChangedFile saves comments still waiting for their
-// debounced write into a review.json another writer changed, leaving every
-// other edit in that file alone: only comments the file does not have yet
-// are added.
-func (s *Session) addPendingCommentsToChangedFile() {
+// mergePendingIntoChangedFile saves changes still waiting for their debounced
+// write into a review.json another writer changed. It adds them to that file
+// instead of rewriting it from memory, which would drop the other edits.
+func (s *Session) mergePendingIntoChangedFile() error {
 	hunkyardPath := s.hunkyardJSONPath()
 	if hunkyardPath == "" {
-		return
+		return nil
 	}
-	type pendingFile struct {
-		status   string
-		comments []Comment
-	}
-	s.mu.RLock()
-	files := map[string]pendingFile{}
-	for _, f := range s.Files {
-		if len(f.Comments) > 0 {
-			files[f.Path] = pendingFile{status: f.Status, comments: cloneCommentsWithReplies(f.Comments)}
-		}
-	}
-	reviewLevel := cloneCommentsWithReplies(s.reviewComments)
-	s.mu.RUnlock()
-	_ = WithReviewLock(hunkyardPath, func() error {
+	return WithReviewLock(hunkyardPath, func() error {
 		cj, err := readHunkyardJSONFromDisk(hunkyardPath)
 		if err != nil {
 			return err
@@ -2291,61 +2283,107 @@ func (s *Session) addPendingCommentsToChangedFile() {
 		if cj.Files == nil {
 			cj.Files = map[string]HunkyardJSONFile{}
 		}
-		changed := false
-		for path, pf := range files {
-			file := cj.Files[path]
-			have := map[string]bool{}
-			for _, c := range file.Comments {
-				have[c.ID] = true
+		snap := s.snapshotForWrite(hunkyardPath)
+		s.mu.RLock()
+		written := s.lastWritten
+		s.mu.RUnlock()
+		if written == nil {
+			written = newWrittenState(HunkyardJSON{})
+		}
+		for _, f := range snap.files {
+			if len(f.comments) == 0 {
+				continue
 			}
-			for _, c := range pf.comments {
-				if !have[c.ID] {
-					file.Comments = append(file.Comments, c)
-					changed = true
-				}
+			file := cj.Files[f.path]
+			written.mergeChanges(&file.Comments, f.comments, nil)
+			if len(file.Comments) == 0 {
+				continue
 			}
 			if file.Status == "" {
-				file.Status = pf.status
+				file.Status = f.status
 			}
-			cj.Files[path] = file
+			cj.Files[f.path] = file
 		}
-		haveReview := map[string]bool{}
-		for _, c := range cj.ReviewComments {
-			haveReview[c.ID] = true
+		written.mergeChanges(&cj.ReviewComments, snap.reviewComments, nil)
+		// Deleted review-level comments leave no tombstone, unlike a file's.
+		inMemory := map[string]struct{}{}
+		for _, c := range snap.reviewComments {
+			inMemory[c.ID] = struct{}{}
 		}
-		for _, c := range reviewLevel {
-			if !haveReview[c.ID] {
-				cj.ReviewComments = append(cj.ReviewComments, c)
-				changed = true
-			}
+		cj.ReviewComments = slices.DeleteFunc(cj.ReviewComments, func(c Comment) bool {
+			_, kept := inMemory[c.ID]
+			_, wasWritten := written.comments[c.ID]
+			return !kept && wasWritten
+		})
+		applyDeletedCommentIDs(&cj, snap.deletedCommentIDs)
+		cj.takeDaemonState(snap)
+		if err := saveHunkyardJSONToDisk(hunkyardPath, cj); err != nil {
+			return err
 		}
-		if !changed {
-			return nil
+		// A later change in memory is measured from what this save took from
+		// it, not from the merged file, whose other edits memory lacks.
+		saved := HunkyardJSON{Files: map[string]HunkyardJSONFile{}, ReviewComments: snap.reviewComments}
+		for _, f := range snap.files {
+			saved.Files[f.path] = HunkyardJSONFile{Comments: f.comments}
 		}
-		return saveHunkyardJSONToDisk(hunkyardPath, cj)
+		written = newWrittenState(saved)
+		s.mu.Lock()
+		s.lastWritten = written
+		s.mu.Unlock()
+		return nil
 	})
 }
 
-func (s *Session) SignalRoundComplete() {
-	// Save what the reviewer did in the last debounce window first: the
-	// pending write is cancelled below and the comments cleared. A review
-	// file another writer changed since this daemon last touched it is not
-	// rewritten from memory, which would overwrite that writer's edits; only
-	// the comments it lacks are added.
-	if pending, unchanged := s.pendingWriteState(); pending {
-		if unchanged {
-			_ = s.SyncWriteFiles()
-		} else {
-			s.addPendingCommentsToChangedFile()
+// savePendingChanges writes changes still waiting for their debounced write,
+// or checks that the stored review is readable when there are none.
+func (s *Session) savePendingChanges() error {
+	pending, unchanged := s.pendingWriteState()
+	switch {
+	case !pending:
+		// The next round reads the comments back from this file.
+		path := s.hunkyardJSONPath()
+		if path == "" {
+			return nil
 		}
+		_, err := readHunkyardJSONFromDisk(path)
+		return err
+	case unchanged:
+		return s.SyncWriteFiles()
+	default:
+		return s.mergePendingIntoChangedFile()
 	}
-	s.mu.Lock()
+}
+
+// SignalRoundComplete prepares the session for a new round by clearing current
+// comments and sending a signal to the watcher goroutine. The ReviewRound counter
+// is NOT incremented here — it is deferred to the watcher's handleRoundComplete*
+// handler, which increments it only after comments have been carried forward from
+// the review file. This prevents a TOCTOU race where GetSessionInfo could observe the
+// new round number before carry-forward is complete, returning empty comments.
+//
+// When the last change cannot be saved it returns the error and starts no
+// round: the comments stay in memory for another attempt.
+func (s *Session) SignalRoundComplete() error {
+	// The debounced write is cancelled and the comments cleared below, so save
+	// first, and again when the reviewer changed something meanwhile.
+	for {
+		s.mu.RLock()
+		saved := s.changeSeq
+		s.mu.RUnlock()
+		if err := s.savePendingChanges(); err != nil {
+			return fmt.Errorf("saving the review before the next round: %w", err)
+		}
+		s.mu.Lock()
+		if s.changeSeq == saved {
+			break
+		}
+		s.mu.Unlock()
+	}
 	if s.writeTimer != nil {
 		s.writeTimer.Stop()
 	}
 	s.writeGen++
 	s.pendingWrite = false
-	s.lastRoundEdits = s.pendingEdits
 	s.pendingEdits = 0
 	s.waitingForAgent = false
 	// Clear comments on all files.
@@ -2354,10 +2392,12 @@ func (s *Session) SignalRoundComplete() {
 		f.Comments = []Comment{}
 	}
 	s.mu.Unlock()
+	s.ForgetDeletedComments()
 	select {
 	case s.roundComplete <- struct{}{}:
 	default:
 	}
+	return nil
 }
 
 // ClearAllComments removes all comments from all files and resets comment IDs and review round.
@@ -2365,6 +2405,7 @@ func (s *Session) SignalRoundComplete() {
 // It also removes the review file entry from s.Files and deletes the review file from disk
 // (centralized storage under ~/.hunkyard/reviews/).
 func (s *Session) ClearAllComments() {
+	s.ForgetDeletedComments()
 	// Hold writeMu for the duration so any in-flight debounced write must
 	// finish (and observe the new writeGen) before we proceed. Without this,
 	// a WriteFiles() call that passed the gen check a moment ago could
@@ -2406,7 +2447,6 @@ func (s *Session) ClearAllComments() {
 	// Cleanup also resets the watcher's round state. A detected fixture edit
 	// must not suppress the next markdown PreviousContent snapshot.
 	s.pendingEdits = 0
-	s.lastRoundEdits = 0
 	hunkyardPath := s.hunkyardJSONPath()
 	s.mu.Unlock()
 	// Full-folder cleanup; idempotent on missing folder.
@@ -2438,6 +2478,7 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	if v == nil {
 		return fmt.Errorf("no VCS available")
 	}
+	loaded := s.beginTreeLoad(v)
 
 	// Compute merge-base with the new branch (try both local and remote ref)
 	mb, err := v.MergeBase(branch)
@@ -2462,7 +2503,6 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	repoRoot := s.RepoRoot
 	currentBranch := s.Branch
 	ignorePatterns := s.IgnorePatterns
-	generatedRules := s.generatedRules
 
 	s.mu.Unlock()
 
@@ -2514,13 +2554,12 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	for i, fc := range changes {
 		absPath := filepath.Join(repoRoot, fc.Path)
 		fe := &FileEntry{
-			Path:      fc.Path,
-			OldPath:   fc.OldPath,
-			AbsPath:   absPath,
-			Status:    fc.Status,
-			FileType:  detectFileType(fc.Path),
-			Comments:  []Comment{},
-			Generated: vcs.IsGenerated(fc.Path, generatedRules),
+			Path:     fc.Path,
+			OldPath:  fc.OldPath,
+			AbsPath:  absPath,
+			Status:   fc.Status,
+			FileType: detectFileType(fc.Path),
+			Comments: []Comment{},
 		}
 		if i >= eagerCount {
 			populateLazyFile(fe, fc, numstats, true)
@@ -2534,6 +2573,8 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 			}
 		}
 		switch {
+		case fe.FileType == "binary":
+			// Its bytes have no lines to count.
 		case batched != nil:
 			fe.DiffHunks = batched[fc.Path]
 		case fc.Status != "added" && fc.Status != "untracked":
@@ -2570,6 +2611,7 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 		}
 	}
 	s.Files = newFiles
+	s.setLoadedTreeLocked(loaded)
 	commentFiles := make(map[string]HunkyardJSONFile, len(commentsByPath))
 	for path, comments := range commentsByPath {
 		commentFiles[path] = HunkyardJSONFile{Comments: comments}
@@ -2588,17 +2630,67 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	// missing paths become orphaned phantom entries.
 	s.restoreOrphanedComments()
 
-	s.mu.Lock()
-	s.stale = false
-	s.mu.Unlock()
 	s.notify(SSEEvent{Type: "base-changed"})
 	return nil
 }
 
+// treeReading identifies the state of the working tree at one moment.
+type treeReading struct {
+	fingerprint string
+	head        string
+}
+
+// beginTreeLoad has the cached changes read again and returns the state of the
+// tree, or nil outside git mode, where no watcher compares trees. Call it
+// before reading any file, so a change made during the load still differs from
+// the returned state.
+func (s *Session) beginTreeLoad(vc vcs.VCS) *treeReading {
+	s.mu.RLock()
+	mode, root := s.Mode, s.RepoRoot
+	s.mu.RUnlock()
+	if vc == nil || mode != "git" {
+		return nil
+	}
+	s.invalidateWorkingTreeSnapshot()
+	return &treeReading{fingerprint: vc.WorkingTreeFingerprint(), head: snapshotKey(vc, root, "").head}
+}
+
+// beginFocusLoad is beginTreeLoad for a focus switch. A commit range does not
+// show the working tree, so it has no reading.
+func (s *Session) beginFocusLoad(f Focus, vc vcs.VCS) *treeReading {
+	if f.Kind != FocusWorkingTree {
+		return nil
+	}
+	return s.beginTreeLoad(vc)
+}
+
+// setLoadedTreeLocked records that the review now shows the tree as read. A
+// nil reading changes nothing.
+func (s *Session) setLoadedTreeLocked(loaded *treeReading) {
+	if loaded == nil {
+		return
+	}
+	s.stale = false
+	s.loadedTree = loaded
+}
+
+func (s *Session) takeLoadedTree() *treeReading {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	loaded := s.loadedTree
+	s.loadedTree = nil
+	return loaded
+}
+
 // markStale records a working-tree change outside an agent round and tells
-// the page, which offers Refresh rather than redrawing.
+// the page, which offers Refresh rather than redrawing. A load that finished
+// since the watcher last looked wins: the next tick compares against it.
 func (s *Session) markStale() {
 	s.mu.Lock()
+	if s.loadedTree != nil {
+		s.mu.Unlock()
+		return
+	}
 	s.stale = true
 	s.mu.Unlock()
 	s.notify(SSEEvent{Type: "review-stale"})
@@ -2606,8 +2698,7 @@ func (s *Session) markStale() {
 
 // reportLoadHunkyardJSONLockViolation surfaces a post-SetSession loadHunkyardJSON
 // call. In production it logs to stderr and returns so the daemon stays up;
-// in dev/CI (HUNKYARD_DEBUG set) it panics so the regression fails loudly. See
-// plan v4 §Lock discipline.
+// in dev/CI (HUNKYARD_DEBUG set) it panics so the regression fails loudly.
 func reportLoadHunkyardJSONLockViolation() {
 	const msg = "BUG: Session.loadHunkyardJSON called post-SetSession; ignoring (see plan v4 §Lock discipline)"
 	if os.Getenv("HUNKYARD_DEBUG") != "" {
@@ -2619,9 +2710,9 @@ func reportLoadHunkyardJSONLockViolation() {
 // loadHunkyardJSON loads comments and review state from an existing review file.
 //
 // Lock contract: PRE-SETSESSION ONLY. Safe to call only from the constructor
-// path (NewSessionFromFiles, applySessionOverrides, etc.) before any goroutine
+// path (NewSessionFromFiles, ApplySessionOverrides, etc.) before any goroutine
 // reads s.RoundSnapshots / s.reviewComments / etc. Runtime callers that hold
-// s.mu.Lock() must use loadHunkyardJSONLocked instead. See plan v4 §Lock discipline.
+// s.mu.Lock() must use loadHunkyardJSONLocked instead.
 //
 // Acquires s.mu.Lock() defensively: even pre-SetSession, a prior mutation
 // (e.g. AddReviewComment in a test) may have armed scheduleWrite's debounced
@@ -2680,7 +2771,7 @@ func (s *Session) loadHunkyardJSONLocked() {
 	identityOnEntry := s.ReviewDir != "" || s.OutputDir != ""
 
 	// MIGRATION-REMOVAL: trigger v3->v4 folder migration on read.
-	if err := ensureReviewFolder(identity); err != nil {
+	if err := openReviewFolder(identity); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: review folder migration: %v\n", err)
 	}
 
@@ -2801,7 +2892,22 @@ func (s *Session) restoreOrphanedComments() {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	inMemory := map[string]struct{}{}
+	for _, f := range s.Files {
+		for _, c := range f.Comments {
+			inMemory[c.ID] = struct{}{}
+		}
+	}
+	var restored []Comment
+	for _, f := range cj.Files {
+		for _, c := range f.Comments {
+			if _, ok := inMemory[c.ID]; !ok {
+				restored = append(restored, c)
+			}
+		}
+	}
 	s.appendOrphanedFiles(cj.Files)
+	s.lastWritten = s.lastWritten.withLoaded(restored)
 }
 
 // appendOrphanedFiles merges comments onto matching FileEntry objects and creates
@@ -3244,7 +3350,7 @@ func (s *Session) GetSessionInfo() SessionInfo {
 			CommentCount: visibleCount,
 			Lazy:         f.Lazy,
 			Orphaned:     f.Orphaned,
-			Generated:    f.Generated,
+			Generated:    vcs.IsGenerated(f.Path, s.generatedRules),
 		}
 		if f.Lazy {
 			// Use pre-computed stats from git diff --numstat

@@ -10,31 +10,11 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
-  function extractPathname(rawUrl) {
-    if (!rawUrl || typeof rawUrl !== 'string') return '/';
-    try {
-      const u = new URL(rawUrl);
-      return u.pathname || '/';
-    } catch (_) {
-      return '/';
-    }
-  }
-
   function normaliseRoute(p) {
     if (!p) return '/';
     if (p === '/') return '/';
     if (p.endsWith('/')) return p.slice(0, -1);
     return p;
-  }
-
-  function isSameOrigin(a, b) {
-    try {
-      const ua = new URL(a);
-      const ub = new URL(b);
-      return ua.protocol === ub.protocol && ua.hostname === ub.hostname && ua.port === ub.port;
-    } catch (_) {
-      return false;
-    }
   }
 
   function groupCommentsByRoute(comments) {
@@ -47,5 +27,5 @@
     return m;
   }
 
-  return { extractPathname, normaliseRoute, isSameOrigin, groupCommentsByRoute };
+  return { normaliseRoute, groupCommentsByRoute };
 });

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,10 @@ import (
 // back. Its presence tells the CLI and the agent's waiter "paused", not
 // "crashed".
 const pausedMarkerName = "paused.json"
+
+// pausedPointerSuffix ends the name of the file in the sessions folder that
+// says where a paused review's folder is.
+const pausedPointerSuffix = ".paused"
 
 // PausedMarker records when a review paused and where it was listening.
 type PausedMarker struct {
@@ -72,7 +77,7 @@ func pausedPointerPath(key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, key+".paused"), nil
+	return filepath.Join(dir, key+pausedPointerSuffix), nil
 }
 
 // RecordPausedReview remembers where key's paused review lives.
@@ -104,6 +109,41 @@ func PausedReviewDir(key string) (string, bool) {
 	return dir, paused
 }
 
+// pausedReviewKeys is the key of every review that may be paused: those a
+// pointer names and every folder in the reviews folder, where reviews paused
+// before pointers existed have only their marker.
+func pausedReviewKeys() ([]string, error) {
+	sessionsDir, err := daemon.SessionsDir()
+	if err != nil {
+		return nil, err
+	}
+	reviewsDir, err := daemon.ReviewsDir()
+	if err != nil {
+		return nil, err
+	}
+	pointers, err := os.ReadDir(sessionsDir)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	folders, err := readReviewsDir(reviewsDir)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	keys := []string{}
+	for _, entry := range pointers {
+		if key, ok := strings.CutSuffix(entry.Name(), pausedPointerSuffix); ok && daemon.ValidSessionKey(key) {
+			keys = append(keys, key)
+		}
+	}
+	for _, entry := range folders {
+		if entry.IsDir() && daemon.ValidSessionKey(entry.Name()) {
+			keys = append(keys, entry.Name())
+		}
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys), nil
+}
+
 // ForgetPausedReview clears key's pause: the marker in reviewDir and the
 // pointer to it.
 func ForgetPausedReview(key, reviewDir string) error {
@@ -120,7 +160,7 @@ func ForgetAllPausedReviews() error {
 	if dir, err := daemon.SessionsDir(); err == nil {
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
-			key, ok := strings.CutSuffix(e.Name(), ".paused")
+			key, ok := strings.CutSuffix(e.Name(), pausedPointerSuffix)
 			if !ok {
 				continue
 			}

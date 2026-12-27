@@ -91,28 +91,33 @@ func pathSurfacesFor(paths []string, cwd string) []string {
 }
 
 // injectEditRules adds rules for the edited files that this session has
-// not seen yet, and returns the line announcing the packs among them. It
-// never denies an edit.
+// not seen yet, and announces them in response. It never denies an edit.
 //
 //nolint:gocyclo // Scope, status, session and limit filters apply together to each rule.
-func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string) {
-	session := textField(payload["session_id"])
-	repo, _ := RepositoryKey(textField(payload["cwd"]))
+func (s *Store) injectEditRules(response, payload map[string]any) map[string]any {
+	session := hookContextID(payload)
+	cwd := textField(payload["cwd"])
+	repo, _ := RepositoryKey(cwd)
 	s.traceIdentity(session, repo)
 	ranked := s.deliveryMode() == deliveryRanked
 	restored := ""
-	if ranked {
-		if recovered := s.recoverCompaction(payload, session, repo); len(recovered) > 0 {
-			restored = selectionText(recovered)
-			if index := s.packIndex(); index != "" {
+	var delivery Selection
+	if ranked && textField(payload["agent_id"]) == "" {
+		if delivery.restored = s.recoverCompaction(payload, session, repo); len(delivery.restored) > 0 {
+			restored = selectionText(delivery.restored)
+			s.announce(response, rulesRestored, len(delivery.restored), textField(payload["session_id"]), "")
+			delivery.EstimatedTokens = estimatedTokens(restored)
+			if index := s.packIndex(repo, cwd); index != "" {
 				restored += "\n" + index
 			}
 		}
 	}
-	cwd := textField(payload["cwd"])
 	paths := editedPaths(textField(payload["tool_name"]), record(payload["tool_input"]))
 	if len(paths) == 0 {
-		return editContextOutput(restored, ""), ""
+		if len(delivery.restored) > 0 {
+			s.recordDelivery("edit", delivery, s.deliveryMode())
+		}
+		return editContextOutput(restored, "")
 	}
 	surfaces := pathSurfacesFor(paths, cwd)
 	files := make([]editedFile, 0, len(paths))
@@ -125,7 +130,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	}
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
-		return editContextOutput(restored, ""), ""
+		return editContextOutput(restored, "")
 	}
 	placed := s.loadPackRegistry().placements()
 	state := s.loadSession(session)
@@ -135,7 +140,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	}
 	var candidates []rule
 	var heldPackRules []string
-	for _, r := range s.reachableRules(current.Rules.rules, cwd) {
+	for _, r := range s.deliverableRules(current.Rules.rules, cwd, repo) {
 		scope := record(r["scope"])
 		inScope := scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repo
 		active := r["status"] == "active" || r["status"] == "core"
@@ -176,19 +181,29 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 			sample.Fresh = append(sample.Fresh, textField(r["id"]))
 		}
 	}
-	s.queueGradingSample(sample, len(state.Exposures))
-	if len(selected) == 0 {
-		s.recordDelivery("edit", Selection{}, s.deliveryMode())
-		return editContextOutput(restored, ""), ""
+	sample, sampled := s.prepareGradingSample(sample, len(state.Exposures))
+	toolUseID := textField(payload["tool_use_id"])
+	awaitResult := sampled && s.confirmEdits && session != "" && toolUseID != ""
+	if sampled && !awaitResult {
+		s.queueGradingSample(sample)
 	}
 	reasons := map[string]string{}
 	for _, r := range selected {
 		reasons[textField(r["id"])] = "editing " + editedPathFor(r, paths, cwd)
 	}
-	_ = s.updateSession(session, func(state *sessionState) {
-		state.noteExposures(selected, "edit")
-		state.noteLoads(reasons)
-	})
+	if awaitResult || len(selected) > 0 {
+		_ = s.updateSession(session, func(state *sessionState) {
+			state.noteExposures(selected, "edit")
+			state.noteLoads(reasons)
+			if awaitResult {
+				state.stageGradingSample(digest(toolUseID), sample)
+			}
+		})
+	}
+	if len(selected) == 0 {
+		s.recordDelivery("edit", delivery, s.deliveryMode())
+		return editContextOutput(restored, "")
+	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "Preferences for %s:\n", strings.Join(slices.Compact(paths), ", "))
 	for _, r := range selected {
@@ -197,8 +212,13 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	if waiting := len(candidates) - len(selected); waiting > 0 {
 		fmt.Fprintf(&text, "%d more preferences for these files load with the next edits.\n", waiting)
 	}
-	s.recordDelivery("edit", Selection{rules: selected, OmittedCount: len(candidates) - len(selected), EstimatedTokens: estimatedTokens(text.String())}, s.deliveryMode())
-	return editContextOutput(restored, text.String()), s.announcePacks(selected, session+strings.Join(paths, ","))
+	delivery.rules, delivery.OmittedCount = selected, len(candidates)-len(selected)
+	delivery.EstimatedTokens += estimatedTokens(text.String())
+	s.recordDelivery("edit", delivery, s.deliveryMode())
+	if restored == "" {
+		s.announce(response, rulesLoaded, len(selected), textField(payload["session_id"]), strings.Join(paths, ","))
+	}
+	return editContextOutput(restored, text.String())
 }
 
 // editContextOutput is the PreToolUse context: rules restored after a

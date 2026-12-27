@@ -2,11 +2,9 @@ package preferences
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -23,13 +21,20 @@ type Inventory struct {
 	Surfaces     []string               `json:"surfaces"`
 	CoreLoad     []CoreLoad             `json:"core_load"`
 	Packs        []InventoryPack        `json:"packs"`
+	Performance  []PerformanceItem      `json:"performance"`
 }
 
 // RuleGrades sums a rule's graded evidence over every kind of file.
 type RuleGrades struct {
-	Useful    float64 `json:"useful"`
-	NotUseful float64 `json:"not_useful"`
-	Ignored   float64 `json:"ignored"`
+	Useful    float64    `json:"useful"`
+	NotUseful float64    `json:"not_useful"`
+	Ignored   float64    `json:"ignored"`
+	Ranks     []RuleRank `json:"ranks,omitempty"`
+}
+
+type RuleRank struct {
+	Language string  `json:"language"`
+	Score    float64 `json:"score"`
 }
 
 // String is the evidence as the Yards show it.
@@ -42,13 +47,22 @@ func (g RuleGrades) String() string {
 }
 
 // grades sums the rule's evidence, or is nil when it has none.
-func (scores ruleScores) grades(id string) *RuleGrades {
+func (scores ruleScores) grades(id string, placements map[string]packPlacement, now time.Time) *RuleGrades {
 	if len(scores[id]) == 0 {
 		return nil
 	}
 	total := &RuleGrades{}
-	for _, score := range scores[id] {
+	placement, placed := placements[id]
+	for _, bucket := range slices.Sorted(maps.Keys(scores[id])) {
+		score := scores[id][bucket]
 		total.Useful, total.NotUseful, total.Ignored = total.Useful+score.Useful, total.NotUseful+score.NotUseful, total.Ignored+score.Ignored
+		if placed && (placement.file.Tier == "" || placement.file.Tier == packTierEdit) {
+			language := bucket
+			if bucket == anyBucket {
+				language = "all files"
+			}
+			total.Ranks = append(total.Ranks, RuleRank{Language: language, Score: scores.rank(id, bucket, placement, now)})
+		}
 	}
 	return total
 }
@@ -91,8 +105,17 @@ type InventoryRule struct {
 	// NotDelivered says why a pack rule does not reach sessions in the
 	// repository the inventory was read in: muted, pack_not_active_here or
 	// displaced_by_personal.
-	NotDelivered  string       `json:"not_delivered,omitempty"`
-	Graded        *RuleGrades  `json:"graded,omitempty"` // what graded edits say about a pack rule
+	NotDelivered string      `json:"not_delivered,omitempty"`
+	Graded       *RuleGrades `json:"graded,omitempty"` // what graded edits say about a pack rule
+	// SentSessions is how many sessions received the rule in the last week,
+	// and SentTokens about what that cost.
+	SentSessions int `json:"sent_sessions,omitempty"`
+	SentTokens   int `json:"sent_tokens,omitempty"`
+	// SaidAgain counts last week's observations of the rule since it was
+	// made or last changed; SaidAgainSent those from a session that
+	// received it.
+	SaidAgain     int          `json:"said_again,omitempty"`
+	SaidAgainSent int          `json:"said_again_sent,omitempty"`
 	Observations  int          `json:"observations"`
 	Sessions      int          `json:"sessions"`
 	Repositories  int          `json:"repositories"`
@@ -163,25 +186,32 @@ func (s *Store) Inventory(cwd string) (Inventory, error) {
 	for _, g := range s.loadGuards() {
 		guardIDs[g.RuleID] = append(guardIDs[g.RuleID], g.ID)
 	}
-	packs, scores := s.loadPackRegistry().Packs, s.loadRuleScores()
+	registry, scores := s.loadPackRegistry(), s.loadRuleScores()
+	placements, now := registry.placements(), s.config.Clock()
 	undelivered, err := s.undeliveredPackRules(rules, cwd)
 	if err != nil {
 		return Inventory{}, err
 	}
-	inventory.Packs = s.inventoryPacks(undelivered, s.packDeliveries(rules))
+	use := s.recentUse()
 	repositories := []string{}
 	for _, r := range rules {
 		item := inventoryRule(r, sortedUnique(guardIDs[textField(r["id"])]))
-		if entry, installed := packs[item.Pack]; installed {
+		if entry, installed := registry.Packs[item.Pack]; installed {
 			item.PackTitle = packDisplayName(item.Pack, entry)
 		}
-		item.Graded = scores.grades(item.ID)
+		item.Graded = scores.grades(item.ID, placements, now)
 		item.NotDelivered = undelivered[item.ID].reason
+		item.SentSessions = len(use.sends[item.ID])
+		item.SentTokens = item.SentSessions * estimatedTokens(personaBullet(r))
+		item.SaidAgain, item.SaidAgainSent = use.saidAgain(r)
 		inventory.Rules = append(inventory.Rules, item)
 		if item.RepoKey != "" {
 			repositories = append(repositories, item.RepoKey)
 		}
 	}
+	packs := registry.entries(rules)
+	inventory.Packs = inventoryPacks(packs, undelivered, packDeliveries(inventory.Rules))
+	inventory.Performance = s.performance(inventory.Rules, packs, scores, use)
 	for _, o := range pending {
 		if slices.Contains(processed, o.ID) {
 			continue
@@ -205,11 +235,11 @@ func (s *Store) Inventory(cwd string) (Inventory, error) {
 	return inventory, nil
 }
 
-// inventoryPacks lists the installed packs with what they delivered and how
+// inventoryPacks lists entries, the installed packs, with what they delivered and how
 // many of their rules personal rules displace.
-func (s *Store) inventoryPacks(undelivered map[string]undelivered, deliveries map[string]packDelivery) []InventoryPack {
+func inventoryPacks(entries []packEntry, undelivered map[string]undelivered, deliveries map[string]packDelivery) []InventoryPack {
 	packs := []InventoryPack{}
-	for _, entry := range s.listPacks() {
+	for _, entry := range entries {
 		delivered := deliveries[entry.Name]
 		pack := InventoryPack{
 			Name:      entry.Name,
@@ -309,41 +339,15 @@ type packDelivery struct {
 	rules, tokens int
 }
 
-// packDeliveries sums, per pack, the rules of rules that sessions updated in
-// the last week received, and their estimated tokens.
-func (s *Store) packDeliveries(rules []rule) map[string]packDelivery {
-	byID := map[string]rule{}
-	for _, r := range rules {
-		if importedDefault(r) {
-			byID[textField(r["id"])] = r
-		}
-	}
-	entries, err := os.ReadDir(s.dataPath("sessions"))
-	if err != nil || len(byID) == 0 {
-		return nil
-	}
-	since := s.config.Clock().Add(-7 * 24 * time.Hour)
+// packDeliveries sums, per pack, what sessions received of its rules.
+func packDeliveries(rules []InventoryRule) map[string]packDelivery {
 	deliveries := map[string]packDelivery{}
-	for _, entry := range entries {
-		if !entry.Type().IsRegular() || filepath.Ext(entry.Name()) != ".json" {
-			continue
-		}
-		var state sessionState
-		data, err := regularFile(s.dataPath("sessions", entry.Name()))
-		if err != nil || json.Unmarshal(data, &state) != nil {
-			continue
-		}
-		if updated, err := time.Parse(time.RFC3339, state.UpdatedAt); err != nil || updated.Before(since) {
-			continue
-		}
-		for _, id := range sortedUnique(state.InjectedRuleIDs) {
-			if r, known := byID[id]; known {
-				pack := textField(r["pack"])
-				delivery := deliveries[pack]
-				delivery.rules++
-				delivery.tokens += estimatedTokens(personaBullet(r))
-				deliveries[pack] = delivery
-			}
+	for _, r := range rules {
+		if r.Pack != "" {
+			delivery := deliveries[r.Pack]
+			delivery.rules += r.SentSessions
+			delivery.tokens += r.SentTokens
+			deliveries[r.Pack] = delivery
 		}
 	}
 	return deliveries

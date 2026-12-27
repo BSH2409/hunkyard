@@ -68,11 +68,17 @@ export function settled(started: RunNow | null, schedule: Schedule, now: number)
   return started.isSeen || now - started.at > START_GRACE_MS ? null : started
 }
 
+/** Failures the machine caused, which the jobs retry once the network or machine is back. */
+const RETRIED_FAILURES = ['offline', 'suspended']
+
 function part(label: string, timing: JobTiming): string {
   if (timing.state === 'off' || timing.state === 'idle') {
     return ''
   }
-  return `${label} ${timing.failed && timing.state !== 'running' ? 'failed' : timing.next}`
+  if (!timing.failed || timing.state === 'running') {
+    return `${label} ${timing.next}`
+  }
+  return `${label} ${RETRIED_FAILURES.includes(timing.failed) ? 'retrying' : 'failed'}`
 }
 
 /** The status line's tail, as `maint in 9h · polish in 2d`; '' when neither job has anything to say. */

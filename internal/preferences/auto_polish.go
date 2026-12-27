@@ -24,8 +24,8 @@ const (
 // 3 × polishBatchRules rules.
 var autoPolishMaxCalls = 3
 
-// autoPolishLookPath finds the adviser's CLI; tests replace it.
-var autoPolishLookPath = exec.LookPath
+// maintenanceAdviserLookPath finds the adviser's CLI; tests replace it.
+var maintenanceAdviserLookPath = exec.LookPath
 
 // autoPolishRequest is what maintain --auto asked of auto polish: run now
 // whatever the interval (--polish-now), and review every scope rather than
@@ -42,9 +42,9 @@ func (s *Store) runMaintenanceAndPolish(ctx context.Context, global config.Confi
 		return result, err
 	}
 	switch status := result["status"]; status {
-	case "success", "no_work", "already_complete":
+	case "success", "no_work", "already_complete", "skipped":
 		result["polish"] = s.runAutoPolish(ctx, global.PreferencesMaintenance.Polish, global.PreferencesAdviser, request)
-		if grading := s.gradeWaitingSamples(ctx); grading != nil {
+		if grading := s.gradeWaitingSamples(ctx, global.PreferencesAdviser); grading != nil {
 			result["grading"] = grading
 		}
 	default:
@@ -83,12 +83,16 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 	if !request.now && !previous.due(now) {
 		return map[string]any{"status": "skipped", "reason": "not_due", "next_polish_at": previous.NextPolishAt}
 	}
+	if !networkUp() {
+		return map[string]any{"status": "skipped", "reason": errorOffline, "next_polish_at": previous.NextPolishAt}
+	}
 	// Whatever happens, the next run is an interval away: a broken CLI is
-	// tried again tomorrow, not every hour.
+	// tried again tomorrow, not every hour. A run that went offline or
+	// slept is tried again soon instead.
 	run := previous
 	run.LastPolishAt, run.NextPolishAt = now.Format(time.RFC3339), now.Add(setting.Every()).Format(time.RFC3339)
 	run.Outcome, run.ErrorClass, run.Adviser, run.Counts = "", "", "", autoPolishCounts{}
-	adviser, err := ResolveAdviser(adviserSetting, config.AdviserPolish, autoPolishLookPath)
+	adviser, err := ResolveAdviser(adviserSetting, config.AdviserPolish, maintenanceAdviserLookPath)
 	if err != nil {
 		return s.finishAutoPolish(run, start, "skipped", "no_adviser")
 	}
@@ -121,6 +125,10 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 	// Rules changed from now on are the next run's, except the ones this
 	// run changed itself.
 	run.ChangedSince, run.OwnChanges = now.Format(time.RFC3339), s.updateStamps(touched)
+	failure = machineFailure(failure, start)
+	if retryableFailure(failure) {
+		run.NextPolishAt = s.config.Clock().UTC().Add(jobRetryDelay).Format(time.RFC3339)
+	}
 	if failure != "" {
 		if len(touched) > 0 || run.Counts.Left > 0 {
 			s.recordAutoPolishActivity(activityPolished, run.detail())
@@ -211,6 +219,8 @@ func autoPolishErrorClass(ctx context.Context, err error) string {
 	switch refusal.Code {
 	case "adviser_timeout":
 		return "timeout"
+	case "adviser_offline":
+		return errorOffline
 	case "not_logged_in":
 		return "auth_failed"
 	case "no_decision":

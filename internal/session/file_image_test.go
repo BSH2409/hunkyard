@@ -46,7 +46,7 @@ func TestImageBytes(t *testing.T) {
 	gitT(t, root, "rm", "-q", "gone.png")
 	gitT(t, root, "mv", "old.png", "moved.png")
 
-	s, err := NewSessionFromGit(nil)
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

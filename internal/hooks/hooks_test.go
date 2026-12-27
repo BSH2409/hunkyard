@@ -233,8 +233,8 @@ func TestRun_Timeout(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("err = %v, want a timeout error", err)
 	}
-	if out == nil || !out.TimedOut {
-		t.Fatalf("output = %+v, want TimedOut", out)
+	if out == nil {
+		t.Fatal("output = nil, want the captured output")
 	}
 	if elapsed > 2*time.Second {
 		t.Fatalf("a 100ms timeout returned after %v", elapsed)

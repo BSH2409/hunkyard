@@ -43,8 +43,8 @@
       n.className = 'hunkyard-live-redirect-notice';
       n.innerHTML =
         'Live mode can\'t follow you to <code>' + escape(url) + '</code>. ' +
-        '<button type="button" class="hunkyard-live-redirect-open">Open in real browser</button>' +
-        '<button type="button" class="hunkyard-live-redirect-dismiss">Dismiss</button>';
+        '<button type="button" class="btn btn-sm hunkyard-live-redirect-open">Open in real browser</button>' +
+        '<button type="button" class="btn btn-sm hunkyard-live-redirect-dismiss">Dismiss</button>';
       n.querySelector('.hunkyard-live-redirect-open').addEventListener('click', function () {
         window.open(url, '_blank', 'noopener');
       });

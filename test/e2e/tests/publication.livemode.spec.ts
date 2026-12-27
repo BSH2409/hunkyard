@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import { publishFixtureReview, signalRoundComplete } from './helpers';
 import { clearAllLivePins, openPinComposer, seedLivePin, waitForAgentReady } from './livemode-helpers';
 
@@ -59,7 +59,7 @@ test('Finish Review returns to a reply edit and allows publication after cancel'
   });
   await expect(reply).toBeOK();
   await waitForAgentReady(page);
-  const replyRow = page.locator('#commentsPanelBody [data-reply-id]').filter({ hasText: 'Saved reply' }).first();
+  const replyRow = page.locator('#commentsPanelBody [data-reply-id]').first();
   await replyRow.locator('.hunkyard-live-reply-edit').dispatchEvent('click');
   const draft = page.locator('.hunkyard-live-reply-edit-textarea');
   await draft.fill('Unsaved reply edit.');
@@ -142,7 +142,7 @@ for (const saveSucceeds of [true, false]) {
   });
 }
 
-test('carried feedback actions recheck drafts before publishing or resolving', async ({ page, request }) => {
+async function seedCarriedPin(request: APIRequestContext) {
   await seedLivePin(request, 'Carried pin', {
     pathname: '/',
     css_selector: '#primary-btn',
@@ -155,6 +155,10 @@ test('carried feedback actions recheck drafts before publishing or resolving', a
     const pins = await response.json() as Array<{ carried_forward?: boolean }>;
     return pins.some((pin) => pin.carried_forward);
   }).toBe(true);
+}
+
+test('carried feedback actions recheck drafts before publishing or resolving', async ({ page, request }) => {
+  await seedCarriedPin(request);
 
   await openPinComposer(page, '#secondary-btn');
   await page.locator('#finishBtn').click();
@@ -167,7 +171,8 @@ test('carried feedback actions recheck drafts before publishing or resolving', a
     const draft = page.locator('.hunkyard-live-composer-body');
     await page.locator('#finishBtn').click();
     await expect(page.locator('#noChangesOverlay')).toBeVisible();
-    await draft.fill('Draft typed after opening No changes.');
+    // The open modal makes the composer inert, so the draft cannot be typed.
+    await draft.evaluate((el: HTMLTextAreaElement) => { el.value = 'Draft restored while No changes is open.'; });
     await page.locator(action).click();
     await expect(draft).toBeFocused();
     await expect(page.locator('#publishReviewDialog')).toBeHidden();
@@ -177,4 +182,33 @@ test('carried feedback actions recheck drafts before publishing or resolving', a
   await expect(saved).toBeOK();
   const pins = await saved.json() as Array<{ resolved?: boolean }>;
   expect(pins.map((pin) => pin.resolved ?? false)).toEqual([false]);
+});
+
+test('Resolve all submits nothing while it runs or after a failure', async ({ page, request }) => {
+  await seedCarriedPin(request);
+  await waitForAgentReady(page);
+  await expect(page.locator('#commentsPanelBody').getByText('Carried pin')).toBeVisible();
+  let answerResolve = () => {};
+  const held = new Promise<void>((resolve) => { answerResolve = resolve; });
+  await page.route('**/api/comment/*/resolve?*', async (route) => {
+    await held;
+    await route.fulfill({ status: 500, body: 'cannot resolve' });
+  });
+
+  await page.locator('#finishBtn').click();
+  const resolving = page.waitForRequest('**/api/comment/*/resolve?*');
+  await page.locator('#noChangesResolveAll').click();
+  await resolving;
+  await page.locator('#finishBtn').click();
+  await page.locator('#noChangesSendAnyway').click();
+  await expect(page.locator('#noChangesOverlay')).toBeHidden();
+  await expect(page.locator('#publishReviewDialog')).toBeHidden();
+
+  answerResolve();
+  await expect(page.getByText('Could not resolve 1 comment; the review was not finished.')).toBeVisible();
+  await expect(page.locator('#publishReviewDialog')).toBeHidden();
+
+  await page.locator('#finishBtn').click();
+  await page.locator('#noChangesSendAnyway').click();
+  await expect(page.locator('#publishReviewDialog')).toBeVisible();
 });

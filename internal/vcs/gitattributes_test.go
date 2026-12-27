@@ -33,7 +33,7 @@ func TestParseGeneratedRules_CommentsAndBlanks(t *testing.T) {
 	if len(rules) != 1 {
 		t.Fatalf("expected 1 rule, got %d", len(rules))
 	}
-	if rules[0].pattern != "*.pb.go" || rules[0].negate {
+	if !rules[0].re.MatchString("api.pb.go") || rules[0].re.MatchString("api.go") || rules[0].negate {
 		t.Fatalf("unexpected rule: %+v", rules[0])
 	}
 }

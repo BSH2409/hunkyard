@@ -3,42 +3,14 @@ package yardtui
 import (
 	"strings"
 	"testing"
-)
 
-func TestFitHints(t *testing.T) {
-	leading := []keyHint{{"a", "accept"}, {"e", "edit"}, {"x", "retire"}}
-	trailing := []keyHint{{"1", "inbox"}, {"r", "reload"}, {"?", "help"}, {"q", "quit"}}
-	tests := []struct {
-		width       int
-		left, right string
-	}{
-		{100, "a accept   e edit   x retire", "1 inbox   r reload   ? help   q quit"},
-		{60, "a accept   e edit   x retire", "1 inbox   ? help   q quit"},
-		{50, "a accept   e edit   x retire", "? help   q quit"},
-		{46, "a accept   e edit   x retire", "? help   q quit"},
-		{45, "a accept   e edit   …", "? help   q quit"},
-		{30, "a accept   …", "? help   q quit"},
-		{29, "…", "? help   q quit"},
-		{5, "…", "? help   q quit"},
-	}
-	for _, tc := range tests {
-		left, right := fitHints(leading, trailing, tc.width)
-		if got := joinHints(left); got != tc.left {
-			t.Errorf("fitHints(width %d) left = %q, want %q", tc.width, got, tc.left)
-		}
-		if got := joinHints(right); got != tc.right {
-			t.Errorf("fitHints(width %d) right = %q, want %q", tc.width, got, tc.right)
-		}
-	}
-	if left, right := fitHints([]keyHint{{"enter", "confirm"}, {"esc", "cancel"}}, nil, 10); joinHints(left) != "…" || len(right) != 0 {
-		t.Errorf("fitHints without pinned hints = %q, %q; want …", joinHints(left), joinHints(right))
-	}
-}
+	"github.com/BSH2409/hunkyard/internal/termui"
+)
 
 func TestViewFooter(t *testing.T) {
 	tests := []struct {
 		name       string
-		keys       []Key
+		keys       []termui.Key
 		width      int
 		prefix     string // the plain footer starts with it
 		suffix     string // and ends with it
@@ -47,8 +19,8 @@ func TestViewFooter(t *testing.T) {
 	}{
 		{
 			name: "item keys left, global keys right", keys: keys("2"), width: 212,
-			prefix: " enter actions   a accept   g rescope", suffix: "n new rule   P polish   M model   1 inbox   ? help   q quit ",
-			bold: []string{"enter", "a", "space", "/"}, dim: []string{"n new rule   P polish   M model   1 inbox"},
+			prefix: " enter actions   a accept   g rescope", suffix: "n new rule   P polish   M model   ←→ tabs   ? help   q quit ",
+			bold: []string{"enter", "a", "space", "/"}, dim: []string{"n new rule   P polish   M model   ←→ tabs"},
 		},
 		{
 			name: "a message replaces the item keys", keys: keys("2 j j a"), width: 120,
@@ -70,16 +42,16 @@ func TestViewFooter(t *testing.T) {
 			m, _ := press(NewModel(fixtureInventory()), tc.keys)
 			raw := m.View(tc.width, 30)[29]
 			footer := stripANSI(raw)
-			if !strings.HasPrefix(footer, tc.prefix) || !strings.HasSuffix(footer, tc.suffix) || textWidth(footer) > tc.width {
+			if !strings.HasPrefix(footer, tc.prefix) || !strings.HasSuffix(footer, tc.suffix) || termui.TextWidth(footer) > tc.width {
 				t.Errorf("footer = %q, want prefix %q and suffix %q", footer, tc.prefix, tc.suffix)
 			}
 			for _, key := range tc.bold {
-				if !strings.Contains(raw, ansiBold+key+ansiReset) {
+				if !strings.Contains(raw, termui.AttrBold+key+termui.AttrReset) {
 					t.Errorf("key %q is not bold: %q", key, raw)
 				}
 			}
 			for _, text := range tc.dim {
-				if !strings.Contains(raw, ansiDim+text) {
+				if !strings.Contains(raw, termui.AttrDim+text) {
 					t.Errorf("%q is not dim: %q", text, raw)
 				}
 			}

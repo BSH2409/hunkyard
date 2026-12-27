@@ -83,6 +83,7 @@ Install the workflow for your CLI:
 ```sh
 hunkyard install --global codex    # Codex CLI
 hunkyard install --global claude   # Claude CLI
+hunkyard doctor                    # or set everything up from one menu
 ```
 
 Then use **`$hunkyard` in Codex** or **`/hunkyard` in Claude** to start the review loop. You may need a new CLI session after installation. Existing integration files are preserved unless you supply `--force`.
@@ -127,6 +128,7 @@ Read a plan as a document, comment on a table row, and keep the feedback attache
 - Check the impact pill for tracked files that mention changed symbols, grouped into callers and tests. These are text matches, not a call graph.
 - Order files **By risk** using sensitive paths, change size, test coverage, and open rule findings.
 - Let the agent ask you a question with `hunkyard ask`. Your answers return with the next published review.
+- In a live review, follow the agent's checklist of screens and mark each one reviewed.
 
 [Review tools and annotation commands →](docs/guide.md#review-tools)
 
@@ -155,7 +157,7 @@ Your coding agent still uses its model provider as usual. Optional automatic pre
 | Review rounds, idle pause, inbox, and insights | [Full guide](docs/guide.md) |
 | Codex and Claude setup | [Integrations](integrations/README.md) |
 | Live app review and HTML preview | [Live mode](docs/live-mode.md) |
-| How the host receives and processes feedback | [Local review protocol](integrations/shared/review-workflow.md) |
+| How the host receives and processes feedback | [Local review protocol](integrations/shared/references/review-workflow.md) |
 | Building, testing, and contributing | [Development](docs/guide.md#development) · [Contributing](CONTRIBUTING.md) |
 
 [MIT license](LICENSE)

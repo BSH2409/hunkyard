@@ -138,7 +138,7 @@ func attachmentPathFor(reviewPath, filename string) (path, mime string, err erro
 	return filepath.Join(ReviewPathsFor(reviewPath).Attachments, filename), mime, nil
 }
 
-// stripAttachmentReferences removes local attachments/<file> markdown
+// StripAttachmentReferences removes local attachments/<file> markdown
 // image refs from body and returns the rewritten body plus the number
 // stripped. External and absolute URLs are left intact. Used on the GitHub
 // push path: pasted images live only inside the local hunkyard review folder,
@@ -166,15 +166,8 @@ func StripAttachmentReferences(body string) (string, int) {
 	return out, count
 }
 
-// bodyRewriter processes a comment body before it leaves hunkyard en route to
-// GitHub. nil is interpreted as "leave the body alone"; this is convenient
-// for unit tests that don't care about attachment handling.
-type bodyRewriter func(body string) string
-
-// stripBodyRewriter removes local attachment refs from a body and appends
-// a "view in Hunkyard" notice. Pasted images live only inside the local review
-// folder, so the GitHub comment gets a notice instead of the bytes.
-// StripBodyRewriter removes local attachment refs from a body before GitHub push.
+// StripBodyRewriter removes local attachment refs from a body before GitHub
+// push; pasted images exist only in the local review folder.
 func StripBodyRewriter(body string) string {
 	out, _ := StripAttachmentReferences(body)
 	return out

@@ -11,7 +11,7 @@ import (
 
 func TestRuleVerdictEndpoint(t *testing.T) {
 	s, sess := annotationServer(t)
-	sess.SetRuleChecker(func(lines []preferences.AddedLine) []preferences.DiffFinding {
+	sess.SetRuleChecker(func([]preferences.ChangedFile) []preferences.DiffFinding {
 		return []preferences.DiffFinding{{RuleID: "rule_x", Directive: "Avoid b.", Path: "server.go", Line: 2, Message: "b added"}}
 	})
 	sess.RunRuleChecks()

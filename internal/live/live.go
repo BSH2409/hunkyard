@@ -37,7 +37,6 @@ const (
 
 type smokeResult struct {
 	kind                 smokeKind
-	fatal                bool
 	message              string
 	hasCSPFrameAncestors bool
 	frameworkNotes       []string
@@ -81,7 +80,6 @@ func runSmokeTest(origin, cookies string) smokeResult {
 	if err != nil {
 		return smokeResult{
 			kind:    smokeConnRefused,
-			fatal:   true,
 			message: fmt.Sprintf("is your dev server running at %s? (%v)", origin, err),
 		}
 	}
@@ -99,7 +97,6 @@ func runSmokeTest(origin, cookies string) smokeResult {
 	if err != nil {
 		return smokeResult{
 			kind:    smokeConnRefused,
-			fatal:   true,
 			message: fmt.Sprintf("is your dev server running at %s? (%v)", origin, err),
 		}
 	}
@@ -111,7 +108,6 @@ func runSmokeTest(origin, cookies string) smokeResult {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return smokeResult{
 			kind:                 smokeNon2xx,
-			fatal:                false,
 			message:              fmt.Sprintf("upstream returned %d; live mode may not work as expected", resp.StatusCode),
 			hasCSPFrameAncestors: hasCSP,
 		}
@@ -121,7 +117,6 @@ func runSmokeTest(origin, cookies string) smokeResult {
 	if !strings.Contains(ct, "text/html") {
 		return smokeResult{
 			kind:    smokeNonHTML,
-			fatal:   true,
 			message: fmt.Sprintf("live mode needs HTML; this URL returns %q. Did you mean a different URL?", ct),
 		}
 	}
@@ -135,7 +130,6 @@ func runSmokeTest(origin, cookies string) smokeResult {
 	if !strings.Contains(strings.ToLower(string(body)), "</body>") {
 		return smokeResult{
 			kind:                 smokeMissingBody,
-			fatal:                false,
 			message:              "couldn't find a </body> injection target; live-mode agent may not boot",
 			hasCSPFrameAncestors: hasCSP,
 			frameworkNotes:       notes,

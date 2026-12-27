@@ -104,6 +104,9 @@ func (s *Session) loadFilesFor(paths []string) {
 // removed, and new ones are added. Findings off the diff or on files outside
 // the review are dropped.
 func (s *Session) ReplaceMachineComments(source, sourceRef string, incoming []MachineComment) ReplaceResult {
+	// An agent may have cleared the review a moment ago. Noticing that later
+	// would delete these findings too.
+	s.mergeExternalHunkyardJSON()
 	paths := make([]string, 0, len(incoming))
 	for _, m := range incoming {
 		paths = append(paths, m.Path)

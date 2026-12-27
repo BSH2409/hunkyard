@@ -61,4 +61,14 @@ test.describe('Table of Contents — Single File Mode', () => {
     await expect(page.locator('.loading')).toBeHidden({ timeout: 10_000 });
     await expect(toc).toHaveClass(/toc-hidden/);
   });
+
+  test('closed contents panel holds no focusable control', async ({ page }) => {
+    await loadPage(page);
+    const close = page.locator('.toc-close');
+    await expect(close).toBeHidden();
+    await page.locator('#tocToggle').click();
+    await expect(close).toBeVisible();
+    await close.click();
+    await expect(close).toBeHidden();
+  });
 });

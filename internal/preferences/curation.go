@@ -3,7 +3,6 @@ package preferences
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"time"
@@ -116,10 +115,7 @@ func (s *Store) pruneCurationGenerations(currentID string) error {
 		return older[i].name > older[j].name
 	})
 	for _, f := range older[min(len(older), curationGenerationsKept-1):] {
-		if _, err := s.loadGeneration(filepath.Join(root, f.name), f.name); err != nil {
-			return err
-		}
-		if err := os.RemoveAll(filepath.Join(root, f.name)); err != nil {
+		if err := s.removeGeneration(f.name); err != nil {
 			return err
 		}
 	}

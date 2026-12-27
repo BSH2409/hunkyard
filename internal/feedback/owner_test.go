@@ -96,8 +96,14 @@ func TestOwnerIdentityUsesHostSession(t *testing.T) {
 	if first.Kind != "codex" || first.Key == second.Key || strings.Contains(first.Key, "thread-one") {
 		t.Fatal("host session identity is missing, shared, or stored raw")
 	}
+	t.Setenv("CODEX_THREAD_ID", "")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "synthetic-session")
+	detected := CurrentIdentity()
 	t.Setenv("HUNKYARD_OWNER_ID", "claude:synthetic-session")
 	claude := CurrentIdentity()
+	if detected != claude {
+		t.Fatal("Claude Code's own session variable names another owner than the explicit one")
+	}
 	if claude.Kind != "claude" || claude.Key == second.Key || strings.Contains(claude.Key, "synthetic-session") {
 		t.Fatal("explicit Claude owner identity was not isolated")
 	}

@@ -10,17 +10,19 @@ import (
 	"github.com/BSH2409/hunkyard/internal/daemon"
 )
 
-type staleReview struct {
-	key        string
-	path       string
-	branch     string
-	reviewType string
-	origin     string
-	age        time.Duration
-	comments   int
+// StaleReview describes a review past the retention cutoff.
+type StaleReview struct {
+	Key        string
+	Path       string
+	Branch     string
+	ReviewType string
+	Origin     string
+	Age        time.Duration
+	Comments   int
 }
 
-func findStaleReviews(revDir string, days int) []staleReview {
+// FindStaleReviews lists review identities older than days and skips live sessions.
+func FindStaleReviews(revDir string, days int) []StaleReview {
 	entries, err := os.ReadDir(revDir)
 	if err != nil {
 		return nil
@@ -29,11 +31,12 @@ func findStaleReviews(revDir string, days int) []staleReview {
 	cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
 	activeSessions := buildActiveSessionSet()
 
-	var stale []staleReview
+	var stale []StaleReview
 	for _, de := range entries {
 		name := de.Name()
 
 		if de.IsDir() {
+			// Early v4 folders could keep the legacy .json suffix.
 			key := strings.TrimSuffix(name, ".json")
 			if activeSessions[key] {
 				continue
@@ -44,6 +47,7 @@ func findStaleReviews(revDir string, days int) []staleReview {
 			continue
 		}
 
+		// Legacy v3 flat reviews also expire.
 		if !strings.HasSuffix(name, ".json") {
 			continue
 		}
@@ -58,7 +62,7 @@ func findStaleReviews(revDir string, days int) []staleReview {
 	return stale
 }
 
-func checkStaleReviewFolder(revDir string, de os.DirEntry, key string, cutoff time.Time) (staleReview, bool) {
+func checkStaleReviewFolder(revDir string, de os.DirEntry, key string, cutoff time.Time) (StaleReview, bool) {
 	folder := filepath.Join(revDir, de.Name())
 	reviewPath := filepath.Join(folder, "review.json")
 
@@ -87,16 +91,16 @@ func checkStaleReviewFolder(revDir string, de os.DirEntry, key string, cutoff ti
 			}
 		}
 		if !updatedAt.Before(cutoff) {
-			return staleReview{}, false
+			return StaleReview{}, false
 		}
-		return staleReview{
-			key:        key,
-			path:       folder,
-			branch:     branch,
-			reviewType: reviewType,
-			origin:     origin,
-			age:        time.Since(updatedAt),
-			comments:   commentCount,
+		return StaleReview{
+			Key:        key,
+			Path:       folder,
+			Branch:     branch,
+			ReviewType: reviewType,
+			Origin:     origin,
+			Age:        time.Since(updatedAt),
+			Comments:   commentCount,
 		}, true
 	}
 
@@ -105,19 +109,19 @@ func checkStaleReviewFolder(revDir string, de os.DirEntry, key string, cutoff ti
 	_, snapErr := os.Stat(filepath.Join(folder, "snapshots.json"))
 	_, pausedErr := os.Stat(filepath.Join(folder, "paused.json"))
 	if snapErr != nil && pausedErr != nil {
-		return staleReview{}, false
+		return StaleReview{}, false
 	}
 	info, err := de.Info()
 	if err != nil {
-		return staleReview{}, false
+		return StaleReview{}, false
 	}
 	if !info.ModTime().Before(cutoff) {
-		return staleReview{}, false
+		return StaleReview{}, false
 	}
-	return staleReview{
-		key:  key,
-		path: folder,
-		age:  time.Since(info.ModTime()),
+	return StaleReview{
+		Key:  key,
+		Path: folder,
+		Age:  time.Since(info.ModTime()),
 	}, true
 }
 
@@ -145,11 +149,11 @@ func buildActiveSessionSet() map[string]bool {
 	return active
 }
 
-func checkStaleReview(revDir string, de os.DirEntry, key string, cutoff time.Time) (staleReview, bool) {
+func checkStaleReview(revDir string, de os.DirEntry, key string, cutoff time.Time) (StaleReview, bool) {
 	path := filepath.Join(revDir, de.Name())
 	info, err := de.Info()
 	if err != nil {
-		return staleReview{}, false
+		return StaleReview{}, false
 	}
 
 	var updatedAt time.Time
@@ -173,30 +177,13 @@ func checkStaleReview(revDir string, de os.DirEntry, key string, cutoff time.Tim
 	}
 
 	if !updatedAt.Before(cutoff) {
-		return staleReview{}, false
+		return StaleReview{}, false
 	}
-	return staleReview{
-		key:      key,
-		path:     path,
-		branch:   branch,
-		age:      time.Since(updatedAt),
-		comments: commentCount,
+	return StaleReview{
+		Key:      key,
+		Path:     path,
+		Branch:   branch,
+		Age:      time.Since(updatedAt),
+		Comments: commentCount,
 	}, true
-}
-
-func deleteStaleReviews(stale []staleReview) int {
-	sessDir, _ := daemon.SessionsDir()
-	deleted := 0
-	for _, s := range stale {
-		if !removeStaleReviewPath(s.path) {
-			continue
-		}
-		deleted++
-		if sessDir != "" {
-			os.Remove(filepath.Join(sessDir, s.key+".json"))
-			os.Remove(filepath.Join(sessDir, s.key+".lock"))
-			os.Remove(filepath.Join(sessDir, s.key+".log"))
-		}
-	}
-	return deleted
 }

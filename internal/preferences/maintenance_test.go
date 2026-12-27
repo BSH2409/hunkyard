@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -101,7 +100,7 @@ func TestMaintenanceValidationQuarantineAndLock(t *testing.T) {
 	}
 }
 
-func TestMaintenanceMirrorFailureAndMigrationMetadata(t *testing.T) {
+func TestMaintenanceKeepsMigrationMetadata(t *testing.T) {
 	s := testStore(t)
 	if _, err := s.Capture(captureInput()); err != nil {
 		t.Fatal(err)
@@ -119,29 +118,8 @@ func TestMaintenanceMirrorFailureAndMigrationMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ensureDirectory(filepath.Join(s.config.Root, "persona")); err != nil {
-		t.Fatal(err)
-	}
-	manual := filepath.Join(s.config.Root, "persona", "core.md")
-	if err := os.WriteFile(manual, []byte("manual guidance"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.maintain("due", ignoredProposal(t, batch)); err == nil {
-		t.Fatal("mirror failure stamped success")
-	}
-	state = readJSONFile(s.dataPath("state.json"))
-	if state["last_success_local_date"] != nil || !sameValue(state["migrations"], migration) {
-		t.Fatal("failed maintenance changed completion or migration state")
-	}
-	current, err := s.loadCurrent()
-	if err != nil || current == nil {
-		t.Fatal("mirror failure lost published generation", err)
-	}
-	if err := os.Remove(manual); err != nil {
-		t.Fatal(err)
-	}
-	if result, err := s.maintain("due", nil); err != nil || result["status"] != "success" || result["generation_id"] != current.ID {
-		t.Fatal("mirror retry reapplied proposal", result, err)
+	if result, err := s.maintain("due", ignoredProposal(t, batch)); err != nil || result["status"] != "success" {
+		t.Fatal("maintenance failed", result, err)
 	}
 	state = readJSONFile(s.dataPath("state.json"))
 	if !sameValue(state["migrations"], migration) || state["last_success_local_date"] != "2026-08-19" {

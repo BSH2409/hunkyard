@@ -26,6 +26,22 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
+  var OPEN_FORM_FIELDS = ['_replyOpen', '_replyDraft', '_editOpen', '_editDraft', '_replyEdits'];
+
+  // Open reply and edit forms live on the comment objects, so every reload
+  // carries them over or it would close them and lose their text.
+  function carryOpenForms(previous, loaded) {
+    var byId = {};
+    (previous || []).forEach(function (c) { if (c && c.id) byId[c.id] = c; });
+    loaded.forEach(function (c) {
+      var old = byId[c.id];
+      if (!old) return;
+      OPEN_FORM_FIELDS.forEach(function (key) {
+        if (old[key] !== undefined) c[key] = old[key];
+      });
+    });
+  }
+
   // create — returns { loadAllComments }.
   //
   // deps:
@@ -69,14 +85,6 @@
               // (?path=). path is the iframe route for panel grouping.
               c.file_path = p;
               c.path = (c.dom_anchor && c.dom_anchor.pathname) || p;
-              // Stamp _createdInRound from the persisted review_round so
-              // the drift guard in handlePinResolutionResult survives
-              // reloads (initial boot, SSE refresh,
-              // refreshCommentsForRoute). Without this, navigating away
-              // and back triggers a resolution scan whose results land
-              // before route data settles, marking the just-created pin
-              // as drifted.
-              c._createdInRound = c.review_round || state.currentRound || 1;
               return c;
             });
           })
@@ -84,28 +92,22 @@
             if (typeof console !== 'undefined' && console.warn) {
               console.warn('[live-mode] failed to load comments for', p, e);
             }
-            return [];
+            return null;
           });
       }));
-      // Open reply and edit composers live on the comment objects; carry
-      // them over so an agent reply or SSE refresh never closes one.
-      var previous = {};
-      (state.comments || []).forEach(function (c) { if (c && c.id) previous[c.id] = c; });
-      state.comments = results.reduce(
-        function (acc, arr) { return acc.concat(arr); },
-        []
-      );
-      state.comments.forEach(function (c) {
-        var old = previous[c.id];
-        if (!old) return;
-        ['_replyOpen', '_replyDraft', '_editOpen', '_editDraft'].forEach(function (key) {
-          if (old[key] !== undefined) c[key] = old[key];
-        });
-      });
+      // A page whose request failed keeps the comments shown now, with any
+      // open form, until a request succeeds.
+      var loaded = results.reduce(function (acc, list, i) {
+        return acc.concat(list || (state.comments || []).filter(function (c) {
+          return (c.file_path || c.path) === files[i];
+        }));
+      }, []);
+      carryOpenForms(state.comments, loaded);
+      state.comments = loaded;
     }
 
     return { loadAllComments: loadAllComments };
   }
 
-  return { create: create };
+  return { create: create, carryOpenForms: carryOpenForms };
 });

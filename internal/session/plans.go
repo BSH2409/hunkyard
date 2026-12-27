@@ -145,12 +145,14 @@ func appendPlanDaemonFlags(args []string, f PlanDaemonFlags) []string {
 	return args
 }
 
-// ApplyPlanOverrides configures a session for plan mode.
+// ApplyPlanOverrides configures a session for plan mode. The plan is stored
+// outside the repository it was started in, so the session has no VCS.
 func ApplyPlanOverrides(s *Session, planDir, slug string) {
 	s.Mode = "plan"
 	s.PlanDir = planDir
 	s.OutputDir = planDir
 	s.RepoRoot = planDir
+	s.VCS = nil
 	for _, f := range s.Files {
 		f.Path = slug + ".md"
 	}

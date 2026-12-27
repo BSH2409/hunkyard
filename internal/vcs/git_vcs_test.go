@@ -24,14 +24,6 @@ func TestGitVCS_HasStagingArea(t *testing.T) {
 	}
 }
 
-func TestGitVCS_SkipDirNames(t *testing.T) {
-	g := &GitVCS{}
-	dirs := g.SkipDirNames()
-	if len(dirs) != 1 || dirs[0] != ".git" {
-		t.Errorf("SkipDirNames() = %v, want [.git]", dirs)
-	}
-}
-
 func TestDetectVCS_GitOverride(t *testing.T) {
 	vcs := DetectVCS("git")
 	if vcs == nil || vcs.Name() != "git" {

@@ -211,3 +211,36 @@ test('capturePin captures a panel that also scrolls sideways at its full width a
   assert.deepEqual(shot.marker_rect, { x: 1300, y: 100, width: 200, height: 40 });
   assert.equal(panel.scrollLeft, 300, 'sideways scroll restored');
 });
+
+test('capturePin paints the colour behind a target that has none of its own', async () => {
+  const cases = [
+    { name: 'the browser default', styles: {}, want: ['rgb(255, 255, 255)'] },
+    { name: 'a dark colour scheme', styles: { root: { colorScheme: 'dark' } }, want: ['rgb(18, 18, 18)'] },
+    { name: 'the body colour', styles: { body: { backgroundColor: 'rgb(1, 2, 3)' } }, want: ['rgb(255, 255, 255)', 'rgb(1, 2, 3)'] },
+    { name: 'the page colour behind a scrolling panel', styles: { root: { backgroundColor: 'rgb(4, 5, 6)' } }, panel: {}, want: ['rgb(255, 255, 255)', 'rgb(4, 5, 6)'] },
+    { name: 'a see-through panel, whose own colour the capture has', styles: {}, panel: { backgroundColor: 'rgba(0, 0, 0, 0.5)' }, want: ['rgb(255, 255, 255)'] },
+  ];
+  for (const c of cases) {
+    const { element, deps } = fakeEnv();
+    if (c.panel) {
+      element.parentElement = el({ parentElement: deps.doc.body, scrollHeight: 2000, clientHeight: 600, scrollWidth: 1280, clientLeft: 0, clientTop: 0, scrollLeft: 0, scrollTop: 0,
+        getAttribute: () => null, setAttribute() {}, removeAttribute() {}, style: { setProperty() {}, removeProperty() {} },
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 600 }) });
+    }
+    const painted = [];
+    const make = deps.makeCanvas;
+    deps.makeCanvas = (width, height) => {
+      const canvas = make(width, height);
+      const ctx = canvas.getContext();
+      ctx.fillRect = (...rect) => painted.push([ctx.fillStyle, ...rect]);
+      return canvas;
+    };
+    deps.drawMarker = () => {};
+    deps.win.matchMedia = () => ({ matches: false });
+    deps.win.getComputedStyle = e => Object.assign({ overflowY: 'visible', backgroundColor: 'rgba(0, 0, 0, 0)', colorScheme: 'normal' },
+      e === deps.doc.documentElement ? c.styles.root : e === deps.doc.body ? c.styles.body : c.panel && e === element.parentElement ? { overflowY: 'auto', ...c.panel } : {});
+    const shot = await capturePin(element, deps);
+    assert.equal(shot.ok, true, shot.reason);
+    assert.deepEqual(painted, c.want.map(color => [color, 0, 0, 1280, 2000]), c.name);
+  }
+});

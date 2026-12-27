@@ -9,10 +9,8 @@ import (
 )
 
 const (
-	lockOffsetLow  uint32 = 0
-	lockOffsetHigh uint32 = 0
-	lockLenLow     uint32 = 1
-	lockLenHigh    uint32 = 0
+	lockLenLow  uint32 = 1
+	lockLenHigh uint32 = 0
 )
 
 func flockExclusive(f *os.File) error {
@@ -23,4 +21,11 @@ func flockExclusive(f *os.File) error {
 func funlock(f *os.File) error {
 	ol := new(windows.Overlapped)
 	return windows.UnlockFileEx(windows.Handle(f.Fd()), 0, lockLenLow, lockLenHigh, ol)
+}
+
+// releaseReviewLock keeps the lock file: opening a file fails on Windows while
+// another process deletes it.
+func releaseReviewLock(f *os.File) {
+	_ = funlock(f)
+	f.Close()
 }

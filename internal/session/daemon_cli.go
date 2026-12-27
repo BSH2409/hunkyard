@@ -148,30 +148,30 @@ func backgroundCleanup(keep string) {
 	if err == nil {
 		global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 		days := global.StaleReviewDaysOrDefault()
-		stale := findStaleReviews(revDir, days)
+		stale := FindStaleReviews(revDir, days)
 		deleteStaleReviewsSilent(revDir, stale, keep, days)
 	}
 	daemon.CleanOrphanedSessions()
 }
 
-func deleteStaleReviewsSilent(revDir string, stale []staleReview, keep string, days int) {
+func deleteStaleReviewsSilent(revDir string, stale []StaleReview, keep string, days int) {
 	sessDir, _ := daemon.SessionsDir()
 	cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
 	for _, s := range stale {
-		if s.key == keep {
+		if s.Key == keep {
 			continue
 		}
-		_ = daemon.WithSessionLock(s.key, func() {
+		_ = daemon.WithSessionLock(s.Key, func() {
 			if sessDir != "" {
-				if _, err := os.Stat(filepath.Join(sessDir, s.key+".json")); err == nil {
+				if _, err := os.Stat(filepath.Join(sessDir, s.Key+".json")); err == nil {
 					return // a daemon started on it since the scan
 				}
 			}
-			if !stillStale(revDir, s, cutoff) || !removeStaleReviewPath(s.path) {
+			if !stillStale(revDir, s, cutoff) || !removeStaleReviewPath(s.Path) {
 				return
 			}
 			if sessDir != "" {
-				os.Remove(filepath.Join(sessDir, s.key+".log"))
+				os.Remove(filepath.Join(sessDir, s.Key+".log"))
 			}
 		})
 	}
@@ -179,17 +179,17 @@ func deleteStaleReviewsSilent(revDir string, stale []staleReview, keep string, d
 
 // stillStale repeats the staleness check for one review after the lock is
 // held, since a resume may have written it after the scan.
-func stillStale(revDir string, s staleReview, cutoff time.Time) bool {
-	info, err := os.Lstat(s.path)
+func stillStale(revDir string, s StaleReview, cutoff time.Time) bool {
+	info, err := os.Lstat(s.Path)
 	if err != nil {
 		return false
 	}
 	de := fs.FileInfoToDirEntry(info)
 	if info.IsDir() {
-		_, ok := checkStaleReviewFolder(revDir, de, s.key, cutoff)
+		_, ok := checkStaleReviewFolder(revDir, de, s.Key, cutoff)
 		return ok
 	}
-	_, ok := checkStaleReview(revDir, de, s.key, cutoff)
+	_, ok := checkStaleReview(revDir, de, s.Key, cutoff)
 	return ok
 }
 

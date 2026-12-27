@@ -198,13 +198,10 @@
   }
 
   return {
-    isScrollableBox,
-    isDocumentScrollRoot,
     findScrollContainer,
     findScrollContainerChain,
     isMostlyVisible,
     isMostlyVisibleInChain,
-    scrollWithinContainer,
     scrollIntoNearestContainer,
     detectUnsafeDocumentScroll,
   };

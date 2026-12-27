@@ -24,6 +24,18 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
+  // Marker boxes are 22px; stacked and clustered ones are spaced 24px apart.
+  const MARKER_SIZE = 22;
+
+  // A marker sits above its element so the first letters stay readable. At the
+  // top of the viewport it goes beside the element, or failing that against the
+  // edge; an element scrolled past the top takes its marker with it.
+  function markerCorner(rect) {
+    if (rect.top < 0 || rect.top >= MARKER_SIZE) return { x: rect.left, y: rect.top - MARKER_SIZE };
+    if (rect.left >= MARKER_SIZE) return { x: rect.left - MARKER_SIZE, y: rect.top };
+    return { x: rect.left, y: 0 };
+  }
+
   function createOverlay(doc) {
     const root = doc.createElement('div');
     root.setAttribute('id', 'hunkyard-marker-root');
@@ -132,10 +144,11 @@
       const index = markersPerTarget.get(m.target) || 0;
       markersPerTarget.set(m.target, index + 1);
       const direction = win && r.left > win.innerWidth / 2 ? -1 : 1;
-      const room = !win ? Infinity : direction < 0 ? r.left : win.innerWidth - r.left - 22;
+      const corner = markerCorner(r);
+      const room = !win ? Infinity : direction < 0 ? corner.x : win.innerWidth - corner.x - MARKER_SIZE;
       const columns = Number.isFinite(room) ? Math.max(1, Math.floor(room / 24) + 1) : Infinity;
-      const x = r.left + (index % columns) * 24 * direction;
-      const y = r.top + Math.floor(index / columns) * 24;
+      const x = corner.x + (index % columns) * 24 * direction;
+      const y = corner.y + Math.floor(index / columns) * 24;
       m.el.style.display = '';
       m.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       if (canCluster && x + 24 > 0 && x < win.innerWidth && y + 24 > 0 && y < win.innerHeight) {
@@ -236,15 +249,14 @@
     });
   }
 
-  // While the reviewer is picking an element, markers are dimmed and let the
-  // pointer through so the element underneath can be picked. Set inline so it
+  // While the reviewer is picking an element, markers let the pointer
+  // through so the element underneath can be picked. Set inline so it
   // holds before the marker stylesheet has loaded.
   function setMarkersPassThrough(markersById, on) {
     if (!markersById || !markersById.forEach) return;
     markersById.forEach(m => {
       if (!m || !m.el || !m.el.style) return;
       m.el.style.pointerEvents = on ? 'none' : 'auto';
-      m.el.style.opacity = on ? '0.45' : '';
     });
   }
 

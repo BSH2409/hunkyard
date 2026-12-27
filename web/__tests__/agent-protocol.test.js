@@ -144,11 +144,6 @@ test('pin-resolution-result rejects bad rect', () => {
   assert.equal(r.reason, 'pin-resolution-result.rect');
 });
 
-test('viewport-applied validates with width/height', () => {
-  assert.deepEqual(validateMessage({ type: 'viewport-applied', width: 1280, height: 800 }), { ok: true });
-  assert.equal(validateMessage({ type: 'viewport-applied', width: 'wide', height: 800 }).ok, false);
-});
-
 test('request-resolution validates with no payload', () => {
   assert.deepEqual(validateMessage({ type: 'request-resolution' }), { ok: true });
 });
@@ -173,13 +168,6 @@ test('selection accepts optional reanchor_for', () => {
 
   sel.reanchor_for = 7;
   assert.equal(validateMessage(sel).ok, false);
-});
-
-test('set-viewport requires positive integer width and height', () => {
-  assert.equal(validateMessage({ type: 'set-viewport', width: 1280, height: 800 }).ok, true);
-  assert.equal(validateMessage({ type: 'set-viewport', width: 0, height: 800 }).ok, false);
-  assert.equal(validateMessage({ type: 'set-viewport', width: 1280 }).ok, false);
-  assert.equal(validateMessage({ type: 'set-viewport', width: '1280', height: 800 }).ok, false);
 });
 
 test('flash-marker requires pin_id string', () => {

@@ -42,16 +42,6 @@ function loadDiffRenderer() {
   };
   const sandbox = {
     window: {
-      hunkyard: {
-        commentCardHelpers: {
-          escapeHtml: (s) =>
-            String(s)
-              .replace(/&/g, '&amp;')
-              .replace(/</g, '&lt;')
-              .replace(/>/g, '&gt;')
-              .replace(/"/g, '&quot;'),
-        },
-      },
       DiffMatchPatch: mockDMP,
     },
     document: {},

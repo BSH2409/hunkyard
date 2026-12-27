@@ -72,7 +72,7 @@ export const selectedRule = (inventory: Inventory, view: ViewState): InventoryRu
 
 export const selectedPack = (inventory: Inventory, view: ViewState): InventoryPack | undefined => inventory.packs[view.packCursor]
 
-export const selectedSuggestion = (inventory: Inventory, view: ViewState): Suggestion | undefined => inventory.suggestions[view.inboxCursor]
+export const selectedSuggestion = (inventory: Inventory, view: ViewState): Suggestion | undefined => inventory.suggestions[view.suggestionCursor]
 
 export const ruleById = (inventory: Inventory, id: string): InventoryRule | undefined => inventory.rules.find(rule => rule.id === id)
 

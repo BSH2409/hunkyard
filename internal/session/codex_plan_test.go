@@ -81,7 +81,6 @@ func TestProposedPlanFromCodexEventFallsBackToTranscript(t *testing.T) {
 func TestProposedPlanFromCodexEventUsesTaggedPlanOutsidePlanMode(t *testing.T) {
 	visible := "<proposed_plan>\n- should run\n</proposed_plan>"
 	got, ok := proposedPlanFromCodexEvent(codexStopHookEvent{
-		PermissionMode:       "default",
 		LastAssistantMessage: &visible,
 	})
 	if !ok {
@@ -120,12 +119,7 @@ func TestRunCodexPlanHookReviewsTaggedPlanWhenStopHookActive(t *testing.T) {
 		gotContent = string(content)
 	}
 
-	visible := "<proposed_plan>\n- revised plan\n</proposed_plan>"
-	runCodexPlanHookWithInput(t, codexStopHookEvent{
-		SessionID:            "codex-session",
-		StopHookActive:       true,
-		LastAssistantMessage: &visible,
-	})
+	runCodexPlanHookWithRawInput(t, `{"session_id":"codex-session","stop_hook_active":true,"last_assistant_message":"<proposed_plan>\n- revised plan\n</proposed_plan>"}`)
 
 	if gotSessionID != "codex-session" {
 		t.Fatalf("session id = %q, want codex-session", gotSessionID)
@@ -160,11 +154,7 @@ func TestRunCodexPlanHookSkipsStopHookActiveWithoutTaggedPlan(t *testing.T) {
 		called = true
 	}
 
-	visible := "ordinary assistant message"
-	runCodexPlanHookWithInput(t, codexStopHookEvent{
-		StopHookActive:       true,
-		LastAssistantMessage: &visible,
-	})
+	runCodexPlanHookWithRawInput(t, `{"stop_hook_active":true,"last_assistant_message":"ordinary assistant message"}`)
 
 	if called {
 		t.Fatal("did not expect review hook to run without a tagged proposed plan")
@@ -179,7 +169,6 @@ func TestProposedPlanFromCodexEventFallsBackToTranscriptWhenStopHookActive(t *te
 	)
 	visible := "ordinary assistant message"
 	plan, ok := proposedPlanFromCodexEvent(codexStopHookEvent{
-		StopHookActive:       true,
 		LastAssistantMessage: &visible,
 		TranscriptPath:       &transcript,
 		TurnID:               "turn-1",
@@ -200,7 +189,6 @@ func TestProposedPlanFromCodexEventDoesNotReuseSameTurnStaleTranscriptPlan(t *te
 	)
 	visible := "ordinary assistant message"
 	if plan, ok := proposedPlanFromCodexEvent(codexStopHookEvent{
-		StopHookActive:       true,
 		LastAssistantMessage: &visible,
 		TranscriptPath:       &transcript,
 		TurnID:               "turn-1",

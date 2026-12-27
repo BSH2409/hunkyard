@@ -26,7 +26,6 @@ func TestUntrackedDirectorySymlinkDiscovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	scans := map[string]func() ([]FileChange, error){
-		"normal":  func() ([]FileChange, error) { return untrackedFilesInDir(root) },
 		"full":    func() ([]FileChange, error) { return untrackedFilesFullScanInDir(root) },
 		"listing": func() ([]FileChange, error) { return workingTreeListing(root, nil) },
 		"selected": func() ([]FileChange, error) {

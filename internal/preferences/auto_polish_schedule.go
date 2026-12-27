@@ -153,8 +153,10 @@ func (s *Store) autoPolishCheck(p config.PreferencesMaintenance) (status, detail
 	next := autoPolishNext(p, run, s.config.Clock())
 	switch {
 	case !p.Polish.Enabled():
-		if tip := s.AutoPolishTip(p); tip != "" {
-			return "info", tip
+		if current, err := s.loadCurrent(); err == nil {
+			if tip := s.AutoPolishTip(p, generationRules(current)); tip != "" {
+				return "info", tip
+			}
 		}
 		return "ok", "auto polish is off"
 	case run.failed():

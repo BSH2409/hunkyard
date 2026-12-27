@@ -70,27 +70,6 @@ func TestRequireFlagValue(t *testing.T) {
 	}
 }
 
-func TestMustGetwd(t *testing.T) {
-	wd, err := MustGetwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if wd == "" {
-		t.Fatal("expected non-empty cwd")
-	}
-	if wd != os.Getenv("PWD") && wd != mustGetwdFallback() {
-		// PWD may be unset in some shells; resolved path should still exist.
-		if _, statErr := os.Stat(wd); statErr != nil {
-			t.Fatalf("cwd %q not stat-able: %v", wd, statErr)
-		}
-	}
-}
-
-func mustGetwdFallback() string {
-	wd, _ := os.Getwd()
-	return wd
-}
-
 func TestReorderFlagsFirst(t *testing.T) {
 	boolFlags := map[string]bool{
 		"no-open":                       true,

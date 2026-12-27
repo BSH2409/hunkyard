@@ -190,27 +190,54 @@ func TestUsageSummarySeparatesReadsFromDelivery(t *testing.T) {
 	fixedClock(t, "2026-12-05")
 	writeGzDay(t, "events-2026-11-20.jsonl.gz", "{\"kind\":\"hook\"}\n")
 	writeDay(t, "events-2026-12-05.jsonl", `{"kind":"delivery","trigger":"prompt","rules":0,"tokens":0}
-{"kind":"delivery","trigger":"edit","rules":3,"tokens":50,"omitted":8,"by_pack":{"shared-testing":{"rules":3,"tokens":40}}}
+{"kind":"delivery","trigger":"edit","rules":3,"restored":2,"tokens":50,"omitted":8,"by_pack":{"shared-testing":{"rules":3,"tokens":40}}}
 {"kind":"delivery","trigger":"pack_show","rules":2,"tokens":35,"by_pack":{"shared-testing":{"rules":2,"tokens":30}}}
 {"kind":"delivery","trigger":"pack_show","rules":2,"tokens":35,"session":"012345abcdef","pack_read_scope":"topic","pack_topic":"test-strategy","by_pack":{"shared-testing":{"rules":2,"tokens":30}}}
 {"kind":"pack_hint","packs":{"shared-testing":1}}
+{"kind":"pack_hint_decision","outcome":"blocked","blocked_candidates":{"pack_missing":2}}
+{"kind":"pack_hint_decision","outcome":"no_match"}
 bad json
 `)
 	summary, err := Summarize(1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.From != "2026-12-05" || summary.To != summary.From || !reflect.DeepEqual(summary.Counts, map[string]int{"delivery": 4, "pack_hint": 1}) {
+	if summary.From != "2026-12-05" || summary.To != summary.From || !reflect.DeepEqual(summary.Counts, map[string]int{"delivery": 4, "pack_hint": 1, "pack_hint_decision": 2}) {
 		t.Fatalf("wrong window: %+v", summary)
+	}
+	if summary.PackHintDecisions["blocked"] != 1 || summary.PackHintDecisions["no_match"] != 1 || summary.PackHintBlocks["pack_missing"] != 2 {
+		t.Fatalf("hint decisions or candidate blocks missing: %+v", summary)
 	}
 	if got := summary.Delivery["prompt"]; got.Events != 1 || got.WithRules != 0 {
 		t.Fatalf("empty prompt: %+v", got)
 	}
-	if got := summary.Delivery["edit"]; got.WithOmissions != 1 || got.OmittedRules != 8 || got.EstimatedTokens != 50 {
+	if got := summary.Delivery["edit"]; got.WithOmissions != 1 || got.OmittedRules != 8 || got.Rules != 3 || got.RestoredRules != 2 || got.EstimatedTokens != 50 {
 		t.Fatalf("edit delivery: %+v", got)
 	}
 	if got := summary.Packs["shared-testing"]; got.Suggested != 1 || got.Deliveries != 3 || got.Rules != 7 || got.EstimatedTokens != 100 ||
 		got.Reads != 2 || got.TopicReads != 1 || got.UnknownScopeReads != 1 || got.AttributedReads != 1 || got.Topics["test-strategy"] != 1 {
 		t.Fatalf("pack usage: %+v", got)
+	}
+}
+
+func TestUsageSummaryLifecycleOutcomes(t *testing.T) {
+	setup(t, "0")
+	fixedClock(t, "2026-12-05")
+	writeDay(t, "events-2026-12-05.jsonl", `{"kind":"tool_result","category":"edit","outcome":"succeeded"}
+{"kind":"tool_result","category":"verification","outcome":"failed"}
+{"kind":"model_request","outcome":"completed","token_usage":{"input_tokens":12,"output_tokens":3}}
+{"kind":"model_request","outcome":"failed","token_usage":{"input_tokens":2}}
+{"kind":"model_request","outcome":"cancelled"}
+`)
+	summary, err := Summarize(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.ToolResults["edit"]["succeeded"] != 1 || summary.ToolResults["verification"]["failed"] != 1 {
+		t.Fatalf("tool results: %+v", summary.ToolResults)
+	}
+	model := summary.ModelRequests
+	if model == nil || model.WithTokenUsage != 2 || model.Outcomes["cancelled"] != 1 || model.Tokens["input_tokens"] != 14 || model.Tokens["output_tokens"] != 3 {
+		t.Fatalf("model usage: %+v", model)
 	}
 }

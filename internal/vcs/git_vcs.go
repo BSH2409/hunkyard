@@ -2,9 +2,6 @@ package vcs
 
 import (
 	"context"
-	"os"
-	"os/exec"
-	"strings"
 )
 
 // GitVCS implements VCS for git repositories. Each method delegates to the
@@ -83,14 +80,6 @@ func (g *GitVCS) FileDiffForCommit(path, sha, dir string, ignoreWhitespace bool)
 	return FileDiffForCommit(path, sha, dir, ignoreWhitespace)
 }
 
-func (g *GitVCS) FileDiffUnifiedNewFile(path string) ([]DiffHunk, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	return FileDiffUnifiedNewFile(string(data)), nil
-}
-
 func (g *GitVCS) CommitLog(baseRef, headRef, dir string) ([]CommitInfo, error) {
 	return CommitLog(baseRef, headRef, dir)
 }
@@ -105,19 +94,6 @@ func (g *GitVCS) WorkingTreeFingerprint() string {
 		return fingerprintWithStats(root, out)
 	}
 	return WorkingTreeFingerprint()
-}
-
-func (g *GitVCS) UntrackedFiles(dir string) ([]FileChange, error) {
-	if len(g.paths) > 0 {
-		if dir == "" {
-			var err error
-			if dir, err = g.RepoRoot(); err != nil {
-				return nil, err
-			}
-		}
-		return workingTreeListing(dir, g.paths)
-	}
-	return untrackedFilesInDir(dir)
 }
 
 func (g *GitVCS) ListRepoFiles(dir string) ([]string, error) {
@@ -138,14 +114,6 @@ func (g *GitVCS) DiffNumstat(baseRef, dir string) (map[string]NumstatEntry, erro
 
 func (g *GitVCS) DiffNumstatBetweenSHAs(baseSHA, headSHA, dir string) (map[string]NumstatEntry, error) {
 	return DiffNumstatBetweenSHAs(baseSHA, headSHA, dir)
-}
-
-func (g *GitVCS) UserName() string {
-	out, err := exec.Command("git", "config", "user.name").Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
 }
 
 // FileContentAtRef returns the content of a file at the given git ref.
@@ -186,5 +154,3 @@ func (g *GitVCS) FileStatusInRepo(path, baseRef, repoRoot string) string {
 }
 
 func (g *GitVCS) HasStagingArea() bool { return true }
-
-func (g *GitVCS) SkipDirNames() []string { return []string{".git"} }

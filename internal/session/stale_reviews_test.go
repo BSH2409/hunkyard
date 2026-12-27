@@ -62,15 +62,15 @@ func TestFindStaleReviews(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stale := findStaleReviews(dir, 7)
+	stale := FindStaleReviews(dir, 7)
 	if len(stale) != 1 {
 		t.Fatalf("expected 1 stale review, got %d", len(stale))
 	}
-	if stale[0].branch != "old-branch" {
-		t.Errorf("branch = %q, want %q", stale[0].branch, "old-branch")
+	if stale[0].Branch != "old-branch" {
+		t.Errorf("branch = %q, want %q", stale[0].Branch, "old-branch")
 	}
-	if stale[0].comments != 1 {
-		t.Errorf("comments = %d, want 1", stale[0].comments)
+	if stale[0].Comments != 1 {
+		t.Errorf("comments = %d, want 1", stale[0].Comments)
 	}
 }
 
@@ -89,7 +89,7 @@ func TestFindStaleReviews_LargeDayThresholdDoesNotOverflow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if stale := findStaleReviews(dir, 36500); len(stale) != 0 {
+	if stale := FindStaleReviews(dir, 36500); len(stale) != 0 {
 		t.Fatalf("30-day-old review should not be stale with a 36,500-day threshold: %+v", stale)
 	}
 }
@@ -136,18 +136,18 @@ func TestFindStaleReviews_FolderForm(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stale := findStaleReviews(dir, 7)
+	stale := FindStaleReviews(dir, 7)
 	if len(stale) != 1 {
 		t.Fatalf("expected 1 stale review, got %d (%+v)", len(stale), stale)
 	}
-	if stale[0].branch != "old-branch" {
-		t.Errorf("branch = %q", stale[0].branch)
+	if stale[0].Branch != "old-branch" {
+		t.Errorf("branch = %q", stale[0].Branch)
 	}
-	if stale[0].comments != 1 {
-		t.Errorf("comments = %d", stale[0].comments)
+	if stale[0].Comments != 1 {
+		t.Errorf("comments = %d", stale[0].Comments)
 	}
-	if stale[0].path != staleFolder {
-		t.Errorf("path = %q, want folder identity %q", stale[0].path, staleFolder)
+	if stale[0].Path != staleFolder {
+		t.Errorf("path = %q, want folder identity %q", stale[0].Path, staleFolder)
 	}
 }
 
@@ -167,34 +167,12 @@ func TestFindStaleReviews_OrphanSnapshotsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stale := findStaleReviews(dir, 7)
+	stale := FindStaleReviews(dir, 7)
 	if len(stale) != 1 {
 		t.Fatalf("expected orphan folder collected, got %d entries: %+v", len(stale), stale)
 	}
-	if stale[0].path != orphan {
-		t.Errorf("path = %q, want orphan folder %q", stale[0].path, orphan)
-	}
-}
-
-func TestDeleteStaleReviews_FolderForm(t *testing.T) {
-	dir := t.TempDir()
-	folder := filepath.Join(dir, "key1")
-	if err := os.MkdirAll(folder, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(folder, "review.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(folder, "snapshots.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	deleted := deleteStaleReviews([]staleReview{{key: "key1", path: folder}})
-	if deleted != 1 {
-		t.Errorf("deleted = %d, want 1", deleted)
-	}
-	if _, err := os.Stat(folder); !os.IsNotExist(err) {
-		t.Errorf("folder not removed: err=%v", err)
+	if stale[0].Path != orphan {
+		t.Errorf("path = %q, want orphan folder %q", stale[0].Path, orphan)
 	}
 }
 
@@ -212,23 +190,6 @@ func TestCleanupOnApproval_RemovesFolderForm(t *testing.T) {
 
 	if _, err := os.Stat(identity); !os.IsNotExist(err) {
 		t.Errorf("folder not removed: err=%v", err)
-	}
-}
-
-func TestDeleteStaleReviews(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "test.json")
-	if err := os.WriteFile(path, []byte("{}"), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	stale := []staleReview{{key: "test", path: path}}
-	deleted := deleteStaleReviews(stale)
-	if deleted != 1 {
-		t.Errorf("deleted = %d, want 1", deleted)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Error("stale review file should be deleted")
 	}
 }
 

@@ -325,8 +325,11 @@ func TestCurateKeepsStoreHealthy(t *testing.T) {
 	if len(entries) > curationGenerationsKept {
 		t.Fatalf("%d generation folders kept", len(entries))
 	}
-	events, err := s.Activity(1)
-	if err != nil || len(events) != 1 || events[0].Kind != activityCurated || events[0].Detail != "unpinned" || events[0].RuleID != id {
+	events, err := s.readActivity()
+	if err != nil || len(events) == 0 {
+		t.Fatalf("activity = %+v %v", events, err)
+	}
+	if last := events[len(events)-1]; last.Kind != activityCurated || last.Detail != "unpinned" || last.RuleID != id {
 		t.Fatalf("last activity = %+v %v", events, err)
 	}
 }

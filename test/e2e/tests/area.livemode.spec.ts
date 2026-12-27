@@ -30,7 +30,6 @@ test('draws an area over elements and whitespace and reopens its captured eviden
   await expect(attachment.locator('.hunkyard-live-evidence-eye svg')).toBeVisible();
   await expect(attachment.locator('.hunkyard-live-thumbnail-crop')).toHaveCSS('aspect-ratio', '274 / 155');
   await expect(attachment).toHaveCSS('height', '120px');
-  await page.getByRole('button', { name: 'Expand all', exact: true }).click();
   await page.getByRole('button', { name: 'Collapse all', exact: true }).click();
   await expect(attachment).toBeHidden();
   await page.getByRole('button', { name: 'Expand all', exact: true }).click();

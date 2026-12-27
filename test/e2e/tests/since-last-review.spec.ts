@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
-import { clearAllComments, loadPage, goSection, fileHeader, publishFixtureReview, sessionCwd, signalRoundComplete } from './helpers';
+import { clearAllComments, loadPage, goSection, fileHeader, jsSection, publishFixtureReview, sessionCwd, signalRoundComplete } from './helpers';
 
 const MARKER = '// since-last-review marker';
 
@@ -39,6 +39,10 @@ test('since last review shows only what changed after publishing', async ({ page
     const added = body.hunks.flatMap((h: { Lines: { Type: string; Content: string }[] }) => h.Lines).filter((l: { Type: string }) => l.Type === 'add');
     expect(added.map((l: { Content: string }) => l.Content)).toEqual([MARKER]);
     await expect((await goSection(page)).getByText(MARKER)).toBeVisible();
+    await expect(fileHeader(page, 'server.go').locator('.file-header-stats')).toHaveText('+1');
+    await expect(page.locator('#fileTreeStats')).toHaveText('+1');
+    await expect(await jsSection(page)).toContainText('No changes since your last review.');
+    await expect(fileHeader(page, 'handler.js').locator('.file-header-stats')).toHaveCount(0);
     await page.locator('#sinceToggle .toggle-btn[data-since="all"]').click();
     await expect(page.locator('#sinceToggle .toggle-btn[data-since="all"]')).toHaveAttribute('aria-pressed', 'true');
   } finally {
@@ -64,4 +68,16 @@ test('a viewed file that changes afterwards is un-viewed and badged', async ({ p
   } finally {
     await restore();
   }
+});
+
+test('without a published review the toggle goes back to the full diff it shows', async ({ page, request }) => {
+  await clearAllComments(request);
+  await page.route(url => url.pathname === '/api/file/diff' && url.searchParams.has('since'), async route => {
+    const response = await route.fetch({ url: route.request().url().replace('&since=published', '') });
+    await route.fulfill({ response, json: { ...await response.json(), since_unavailable: true } });
+  });
+  await loadPage(page);
+  await page.locator('#sinceToggle .toggle-btn[data-since="published"]').click();
+  await expect(page.getByText('No review published yet. Showing the full diff.')).toBeVisible();
+  await expect(page.locator('#sinceToggle .toggle-btn[data-since="all"]')).toHaveAttribute('aria-pressed', 'true');
 });

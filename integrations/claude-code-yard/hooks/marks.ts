@@ -34,12 +34,12 @@ export function rowIds(view: ViewState, inventory: Inventory): string[] {
   return inventory.suggestions.map(suggestion => suggestion.key)
 }
 
-export const cursorOf = (view: ViewState) => (view.tab === 'rules' ? view.ruleCursor : view.tab === 'packs' ? view.packCursor : view.inboxCursor)
+export const cursorOf = (view: ViewState) => (view.tab === 'rules' ? view.ruleCursor : view.tab === 'packs' ? view.packCursor : view.suggestionCursor)
 
 export function withCursor(view: ViewState, cursor: number): ViewState {
   if (view.tab === 'rules') return { ...view, ruleCursor: cursor }
   if (view.tab === 'packs') return { ...view, packCursor: cursor }
-  return { ...view, inboxCursor: cursor, member: 0 }
+  return { ...view, suggestionCursor: cursor, member: 0 }
 }
 
 /** What the selected row marks, or undefined without one. */
@@ -75,7 +75,7 @@ export function prunedMarks(view: ViewState, inventory: Inventory): ViewState {
   return {
     ...view,
     range: null,
-    marks: { inbox: view.marks.inbox.filter(key => keys.has(key)), rules: view.marks.rules.filter(id => ids.has(id)), packs: [] },
+    marks: { suggestions: view.marks.suggestions.filter(key => keys.has(key)), rules: view.marks.rules.filter(id => ids.has(id)), packs: [] },
   }
 }
 
@@ -91,9 +91,9 @@ export function markedInOrder(view: ViewState, inventory: Inventory): string[] {
 }
 
 export const markedSuggestion = (view: ViewState, inventory: Inventory, key: string): Suggestion | undefined =>
-  view.tab === 'inbox' ? inventory.suggestions.find(suggestion => suggestion.key === key) : undefined
+  view.tab === 'suggestions' ? inventory.suggestions.find(suggestion => suggestion.key === key) : undefined
 
-/** The rule a marked item is about: the rule itself on Rules, a stale candidate's rule on the Inbox. */
+/** The rule a marked item is about: the rule itself on Rules, a stale candidate's rule on Suggestions. */
 export function markedRule(view: ViewState, inventory: Inventory, id: string): InventoryRule | undefined {
   if (view.tab === 'rules') return ruleById(inventory, id)
   const suggestion = markedSuggestion(view, inventory, id)

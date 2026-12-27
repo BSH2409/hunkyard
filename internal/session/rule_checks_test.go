@@ -8,9 +8,18 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
+func addedBy(files []preferences.ChangedFile) []preferences.AddedLine {
+	var lines []preferences.AddedLine
+	for _, f := range files {
+		lines = append(lines, f.Added...)
+	}
+	return lines
+}
+
 // consoleChecker flags every added line containing "c" as violating rule_c.
 func consoleChecker(calls *[][]preferences.AddedLine) RuleChecker {
-	return func(lines []preferences.AddedLine) []preferences.DiffFinding {
+	return func(files []preferences.ChangedFile) []preferences.DiffFinding {
+		lines := addedBy(files)
 		*calls = append(*calls, lines)
 		var out []preferences.DiffFinding
 		for _, l := range lines {
@@ -115,9 +124,9 @@ func TestSetRuleVerdict(t *testing.T) {
 }
 
 // ruleOnC flags every added line "c" as violating rule_c.
-func ruleOnC(lines []preferences.AddedLine) []preferences.DiffFinding {
+func ruleOnC(files []preferences.ChangedFile) []preferences.DiffFinding {
 	var calls [][]preferences.AddedLine
-	return consoleChecker(&calls)(lines)
+	return consoleChecker(&calls)(files)
 }
 
 func TestDismissedFindingFollowsItsLine(t *testing.T) {

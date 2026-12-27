@@ -111,7 +111,7 @@ func TestPreferencesCLIStateAndSafeFailureCodes(t *testing.T) {
 		}
 		return result
 	}
-	if run(0, "Always prefer focused tests", "capture")["action"] != "created" {
+	if saved := run(0, "Always prefer focused tests", "capture"); saved["action"] != "created" || saved["instruction"] == nil {
 		t.Fatal("stdin feedback lost")
 	}
 	run(2, "", "capture", "--explicit")
@@ -130,10 +130,6 @@ func TestPreferencesCLIStateAndSafeFailureCodes(t *testing.T) {
 	}
 	run(0, "", "retire", textField(rules[0]["id"]))
 	run(0, "", "audit")
-	if err := os.WriteFile(filepath.Join(root, "persona", "core.md"), []byte("manual guidance"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	run(5, "", "audit")
 	s, err := Open(Config{Root: root})
 	if err != nil {
 		t.Fatal(err)

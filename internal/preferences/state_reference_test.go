@@ -68,7 +68,7 @@ func TestStateReferenceParity(t *testing.T) {
 				case "upsert":
 					result, err = c.upsertExplicit(record(input["observation"]), textField(input["directive"]), record(input["scope"]), stringValues(input["surfaces"]))
 				case "confirm":
-					result, err = c.confirm(id, record(input["observation"]))
+					result, err = confirmRule(c, id, record(input["observation"]))
 				case "retire":
 					result, err = c.retire(id)
 				case "actions":

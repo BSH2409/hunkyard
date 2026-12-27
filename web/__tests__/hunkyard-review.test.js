@@ -15,7 +15,6 @@ function makeNode() {
     appendChild(child) { this.childNodes.push(child); child.parentNode = this; return child; },
     removeChild(child) { this.childNodes.splice(this.childNodes.indexOf(child), 1); child.parentNode = null; },
     get firstChild() { return this.childNodes[0] || null; },
-    focus() {},
   };
   return node;
 }
@@ -25,8 +24,6 @@ function makeReviewContext() {
   form.querySelector = () => null;
   const dialog = makeNode();
   dialog.querySelector = () => form;
-  dialog.showModal = () => {};
-  dialog.close = () => {};
   const elements = {
     publishReviewDialog: dialog,
     publishSummary: Object.assign(makeNode(), { value: '' }),
@@ -39,8 +36,8 @@ function makeReviewContext() {
     publishSkills: makeNode(),
   };
   const context = {
-    window: {},
-    document: { getElementById: id => elements[id], activeElement: null, createElement: () => makeNode() },
+    window: { hunkyard: { shared: { openModal() {}, closeModal() {} } } },
+    document: { getElementById: id => elements[id], createElement: () => makeNode() },
     crypto: { randomUUID: () => 'request-checklist' },
     FormData: class { get() { return 'comment'; } },
   };
@@ -50,12 +47,12 @@ function makeReviewContext() {
 
 test('publication retries keep their identity until the review data changes', async () => {
   const form = new EventTarget(); form.querySelector = () => null;
-  const dialog = new EventTarget(); dialog.querySelector = () => form; dialog.showModal = () => {}; dialog.close = () => {};
+  const dialog = new EventTarget(); dialog.querySelector = () => form;
   const summary = { value: 'Please check this boundary.' };
   const elements = { publishReviewDialog: dialog, publishSummary: summary, publishReviewSubmit: {}, publishReviewCancel: new EventTarget() };
   summary.focus = () => {};
   let nextID = 0;
-  const context = { window: {}, document: { getElementById: id => elements[id], activeElement: null }, crypto: { randomUUID: () => `request-${++nextID}` }, FormData: class { get() { return 'comment'; } } };
+  const context = { window: { hunkyard: { shared: { openModal() {}, closeModal() {} } } }, document: { getElementById: id => elements[id], activeElement: null }, crypto: { randomUUID: () => `request-${++nextID}` }, FormData: class { get() { return 'comment'; } } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../hunkyard-review.js'), 'utf8'), context);
   const publisher = context.window.hunkyardReview;
   let draft = 'human revision one';
@@ -72,12 +69,12 @@ test('publication retries keep their identity until the review data changes', as
 
 test('publishing works on a plain-HTTP LAN address, where crypto.randomUUID is missing', async () => {
   const form = new EventTarget(); form.querySelector = () => null;
-  const dialog = new EventTarget(); dialog.querySelector = () => form; dialog.showModal = () => {}; dialog.close = () => {};
+  const dialog = new EventTarget(); dialog.querySelector = () => form;
   const summary = { value: '', focus: () => {} };
   const elements = { publishReviewDialog: dialog, publishSummary: summary, publishReviewSubmit: {}, publishReviewCancel: new EventTarget() };
   let counter = 0;
   const crypto = { getRandomValues: (bytes) => { for (let i = 0; i < bytes.length; i++) bytes[i] = (counter++ * 37) & 255; return bytes; } };
-  const context = { window: {}, document: { getElementById: id => elements[id], activeElement: null }, crypto, Uint8Array, FormData: class { get() { return 'approve'; } } };
+  const context = { window: { hunkyard: { shared: { openModal() {}, closeModal() {} } } }, document: { getElementById: id => elements[id], activeElement: null }, crypto, Uint8Array, FormData: class { get() { return 'approve'; } } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../hunkyard-review.js'), 'utf8'), context);
   const pending = context.window.hunkyardReview.prepare(() => null);
   form.dispatchEvent(new Event('submit', { cancelable: true }));

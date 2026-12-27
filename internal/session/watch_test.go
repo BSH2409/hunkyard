@@ -17,7 +17,6 @@ func TestWatchFileMtimes_ClearAllCommentsPreservesNextRoundDiff(t *testing.T) {
 	s := newTestSession(t)
 	s.Mode = "files"
 	s.pollInterval = testPollInterval
-	s.lastRoundEdits = 2
 	for _, f := range s.Files {
 		f.FileHash = fileHash([]byte(f.Content))
 	}
@@ -51,9 +50,6 @@ func TestWatchFileMtimes_ClearAllCommentsPreservesNextRoundDiff(t *testing.T) {
 	writeFileNewMtime(t, s.Files[0].AbsPath, previous)
 	waitForEvent("edit-detected")
 	s.ClearAllComments()
-	if edits := s.GetLastRoundEdits(); edits != 0 {
-		t.Fatalf("last round edits after cleanup = %d; want 0", edits)
-	}
 	current := "# Plan\n\nNext round edit\n"
 	writeFileNewMtime(t, s.Files[0].AbsPath, current)
 	waitForEvent("edit-detected")
@@ -1833,7 +1829,7 @@ func TestFinishRoundComplete_InvokesOnRoundReady(t *testing.T) {
 		calls++
 		got = round
 	})
-	s.finishRoundComplete(0)
+	s.finishRoundComplete()
 	if calls != 1 {
 		t.Fatalf("onRoundReady calls = %d, want 1", calls)
 	}
@@ -1843,7 +1839,7 @@ func TestFinishRoundComplete_InvokesOnRoundReady(t *testing.T) {
 
 	// Nil callback must not panic.
 	s2 := &Session{ReviewRound: 1}
-	s2.finishRoundComplete(0)
+	s2.finishRoundComplete()
 }
 
 func TestOnLiveRoundStart_OnlyForLiveAndPreviewReviews(t *testing.T) {

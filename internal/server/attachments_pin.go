@@ -44,7 +44,14 @@ func (s *Server) validatePinScreenshot(shot *session.PinScreenshot, status, reas
 	return nil
 }
 
-// removeAttachment deletes an attachment of this review; a missing file is fine.
+// removePinAttachments deletes the screenshots of a deleted pin that can no
+// longer be restored.
+func (s *Server) removePinAttachments(deleted session.Comment) {
+	for _, shot := range deleted.PinShots() {
+		s.removeAttachment(shot.File)
+	}
+}
+
 // removeAttachment deletes a pin screenshot that was replaced or whose pin
 // was deleted, unless a published batch still points the agent at it (or the
 // publications cannot be read); review cleanup removes those.

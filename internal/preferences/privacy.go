@@ -3,6 +3,7 @@ package preferences
 import (
 	"regexp"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -16,7 +17,7 @@ var sensitivePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bpassword\s*=`),
 	regexp.MustCompile(`(?i)\bauthorization\s*:`),
 	regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s/@:]+:[^\s@/]+@`),
-	regexp.MustCompile(`(?i)\b(?:sk|pk|rk|ghp|github_pat|xox[abprs])-?[a-z0-9_-]{12,}\b`),
+	regexp.MustCompile(`(?i)\b(?:[spr]k[-_]|(?:ghp|github_pat|xox[abprs])-?)[a-z0-9_-]{12,}\b`),
 	regexp.MustCompile(`(?i)\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|token|credential)\s*[:=]\s*["']?[A-Za-z0-9+/_=-]{20,}`),
 }
 var environmentAssignment = regexp.MustCompile(`(?:^|\s)(?:export\s+)?[A-Z][A-Z0-9_]{2,}\s*=`)
@@ -36,7 +37,23 @@ func validUTF8(text string) string {
 
 func normalize(text string) string { return strings.Join(strings.Fields(validUTF8(text)), " ") }
 
+// cleanTexts holds the results of texts sanitize left as they were. Saving a
+// rule checks every stored rule several times, and a stored text is always
+// clean; a text that was redacted or refused is never kept.
+var cleanTexts sync.Map
+
 func sanitize(text string) privacyResult {
+	if clean, ok := cleanTexts.Load(text); ok {
+		return clean.(privacyResult)
+	}
+	result := redact(text)
+	if result.Accepted && result.Excerpt == text {
+		cleanTexts.Store(text, result)
+	}
+	return result
+}
+
+func redact(text string) privacyResult {
 	text = validUTF8(text)
 	normalized := normalize(text)
 	result := privacyResult{Fingerprint: digest(normalized)}

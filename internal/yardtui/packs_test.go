@@ -5,8 +5,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // packInventory is fixtureInventory with r-imported in the Backend pack, a
@@ -20,6 +22,9 @@ func packInventory() preferences.Inventory {
 		if rule.ID == "r-imported" {
 			inventory.Rules[i].Pack, inventory.Rules[i].PackTitle, inventory.Rules[i].Layer = "shared-backend", "🧱 Backend", "team_pack"
 			inventory.Rules[i].NotDelivered = "displaced_by_personal"
+			inventory.Rules[i].Graded = &preferences.RuleGrades{
+				Useful: 3.5, NotUseful: 2, Ignored: 1, Ranks: []preferences.RuleRank{{Language: "go", Score: 0.6871}},
+			}
 		}
 	}
 	muted := fixtureRule("r-muted", "superseded", "global", "", "api")
@@ -50,14 +55,14 @@ func TestViewPacksTab(t *testing.T) {
 			t.Errorf("packs tab lacks %q:\n%s", want, screen)
 		}
 	}
-	if row := stripANSI(render(packRow(packInventory().Packs[0]), false)); row != "on         🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere · 3 sent · 45 tokens" {
+	if row := stripANSI(termui.Render(packRow(packInventory().Packs[0]), false)); row != "on         🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere · 3 sent · 45 tokens" {
 		t.Errorf("pack row = %q", row)
 	}
 	empty, _ := press(NewModel(fixtureInventory()), keys("3"))
 	if screen := strings.Join(plainScreen(empty.View(100, 20)), "\n"); !strings.Contains(screen, "No packs installed.") {
 		t.Errorf("an empty packs tab:\n%s", screen)
 	}
-	if empty, _ = empty.Update(Key{Rune: 'd'}); empty.message != "No packs are installed." {
+	if empty, _ = empty.Update(termui.Key{Rune: 'd'}); empty.message != "No packs are installed." {
 		t.Errorf("d with no packs says %q", empty.message)
 	}
 }
@@ -65,7 +70,7 @@ func TestViewPacksTab(t *testing.T) {
 func TestPackActions(t *testing.T) {
 	tests := []struct {
 		name        string
-		keys        []Key
+		keys        []termui.Key
 		wantEffect  *Effect
 		wantMessage string
 	}{
@@ -88,15 +93,45 @@ func TestPackActions(t *testing.T) {
 	}
 }
 
+func TestPackDividerWithEmoji(t *testing.T) {
+	inventory := packInventory()
+	inventory.Packs[1].Emoji = "#️⃣"
+	m, _ := press(NewModel(inventory), keys("3"))
+	emojiCells := strings.NewReplacer("🧱", "xx", "#️⃣", "xx")
+	for _, ln := range plainScreen(m.View(262, 15)) {
+		prefix, _, found := strings.Cut(ln, "│")
+		if !found {
+			continue
+		}
+		if column := utf8.RuneCountInString(emojiCells.Replace(prefix)); column != 130 {
+			t.Errorf("divider at column %d, want 130: %q", column, ln)
+		}
+	}
+}
+
+func TestPackMenuStaysVisibleAfterEnter(t *testing.T) {
+	m, _ := press(NewModel(packInventory()), keys("3 enter"))
+	for _, height := range []int{3, 4, 5, 12, 30} {
+		screen := strings.Join(plainScreen(m.View(80, height)), "\n")
+		if !strings.Contains(screen, "▸ Disable") {
+			t.Errorf("no selected action at height %d:\n%s", height, screen)
+		}
+	}
+	_, effect := m.Update(termui.Key{Name: "enter"})
+	if effect == nil || effect.Kind != effectDisablePack || effect.Pack != "shared-backend" {
+		t.Fatalf("selected action = %+v", effect)
+	}
+}
+
 func TestPackRuleDetailAndMenu(t *testing.T) {
 	m, _ := press(NewModel(packInventory()), keys("2 j j j j j j"))
 	screen := strings.Join(plainScreen(m.View(140, 34)), "\n")
-	for _, want := range []string{"layer     team pack", "not sent  a personal rule hides it", "🧱 Backend", "z mute"} {
+	for _, want := range []string{"graded    mattered 3.5 · did not 2 · ignored 1", "base rank go 0.687", "layer     team pack", "not sent  a personal rule hides it", "🧱 Backend", "z mute"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("pack rule detail lacks %q:\n%s", want, screen)
 		}
 	}
-	m, _ = m.Update(Key{Name: "enter"})
+	m, _ = m.Update(termui.Key{Name: "enter"})
 	if rows := menuRows(m); !slices.Contains(rows, "Mute [z]") || !slices.Contains(rows, readOnlyMessage) {
 		t.Fatalf("pack rule menu = %q", rows)
 	}
@@ -116,7 +151,7 @@ func TestPackAndLayerFilters(t *testing.T) {
 	}
 	tests := []struct {
 		name    string
-		keys    []Key
+		keys    []termui.Key
 		want    []string
 		summary string
 	}{

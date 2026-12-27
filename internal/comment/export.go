@@ -2,10 +2,6 @@ package comment
 
 import "github.com/BSH2409/hunkyard/internal/session"
 
-func CheckCommentCLIAllowed(hunkyardPath, form string) error {
-	return checkCommentCLIAllowed(hunkyardPath, form)
-}
-
 func AddCommentToHunkyardJSONScoped(filePath string, startLine, endLine int, body, author, outputDir string, scope session.InheritedScope) error {
 	return addCommentToHunkyardJSONScoped(filePath, startLine, endLine, body, author, outputDir, scope)
 }

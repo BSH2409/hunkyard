@@ -166,7 +166,7 @@ test('rejects sensitive or malformed recordings', async ({ request }) => {
 
 test('protects an active capture and an untitled recording draft from publication', async ({ page }) => {
   const frame = await openRecordingFixture(page);
-  const approve = page.getByRole('button', { name: 'Approve', exact: true });
+  const approve = page.getByRole('button', { name: 'Review changes', exact: true });
   const stop = page.getByRole('button', { name: 'Stop recording', exact: true });
   await page.getByRole('button', { name: 'Record steps', exact: true }).click();
   await approve.click();

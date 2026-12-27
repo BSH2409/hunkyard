@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/daemon"
+	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
@@ -28,8 +29,8 @@ func TestFindReviewFileByCommentID_AmbiguousAcrossFolderAndFlat(t *testing.T) {
 	commentID := "c_dup_xyz"
 	cj := HunkyardJSON{
 		Branch: "main",
-		Files: map[string]HunkyardJSONFile{
-			"a.go": {Comments: []Comment{{ID: commentID, Body: "x"}}},
+		Files: map[string]session.HunkyardJSONFile{
+			"a.go": {Comments: []session.Comment{{ID: commentID, Body: "x"}}},
 		},
 	}
 	data, _ := json.Marshal(cj)
@@ -116,7 +117,7 @@ func TestFindReviewFileByBranch_MalformedJSONSkipped(t *testing.T) {
 	}
 	want := writeFolderReviewFixture(t, "good", "feature-x")
 
-	got, err := FindReviewFileByBranch("feature-x", "")
+	got, err := findReviewFileByBranch("feature-x", "")
 	if err != nil {
 		t.Fatalf("scan should succeed despite corrupt sibling: %v", err)
 	}

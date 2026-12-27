@@ -12,7 +12,7 @@ const draw = (sequence: string[], columns: number, rows: number) => {
 describe('the Packs tab', () => {
   test('one row per pack: on or off, its name, version, rules, muted, reach and last week', () => {
     const text = shown(draw(keys('3'), 100, 30))
-    expect(text).toContain(' Yard   Inbox 4   Rules 9  [Packs 3]')
+    expect(text).toContain(' Yard   Suggestions 4   Rules 9  [Packs 3]')
     expect(text).toContain('❯   on         🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere · 3 sent · 45 tokens')
     expect(text).toContain('    off        shared-tidy  v0.3.0 · 0 rules · /work · 0 sent · 0 tokens')
     expect(text).toContain('    on         repo-milo-0123456789ab  2 rules · everywhere · 0 sent · 0 tokens')
@@ -108,6 +108,16 @@ describe('a pack rule', () => {
       expect(text).toContain(want)
     }
     expect(shown(draw(keys('2 t t t t end'), 60, 40))).toContain('z unmute')
+  })
+
+  test('its detail shows graded evidence and language ranking scores', () => {
+    const inventory = packFixture()
+    const rule = inventory.rules.find(rule => rule.id === 'r-imported')!
+    rule.graded = { useful: 3.5, not_useful: 2, ignored: 1, ranks: [{ language: 'go', score: 0.6871 }] }
+    const text = shown(linesOf(press(inventory, keys('2 j j j j j j')).view, inventory, 100, 40))
+    expect(text).toContain('graded    mattered 3.5 · did not 2 · ignored 1')
+    expect(text).toContain('base rank go 0.687')
+    expect(shown(draw(keys('2 j j j j j j'), 100, 40))).not.toContain('graded')
   })
 
   test('its menu offers Mute under the read-only note', () => {

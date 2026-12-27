@@ -217,7 +217,7 @@ func refuseUnreadableStore(release ReleaseManifest, storeFormat int, root string
 	}
 	fmt.Fprintf(stderr, "Hunkyard %s cannot read this preference store (format %d).\n", release.Version, storeFormat)
 	if backup := newestBackup(root, release.ReadsStoreFormats); backup != "" {
-		storeDir, _ := preferences.StoreDir(root)
+		storeDir, _ := preferences.StoreDirOfFormat(root, release.StoreFormat)
 		fmt.Fprintf(stderr, "To go back, restore %s over %s, then install the release:\n  %s\n", backup, storeDir, installScriptCommand(release.Version))
 	} else {
 		fmt.Fprintln(stderr, "No backup of an older store format exists to restore.")

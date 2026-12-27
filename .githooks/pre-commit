@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -e
 
+# git points its variables at this repository, and a test's own `git init`
+# would then act on it instead of the test's folder.
+unset $(git rev-parse --local-env-vars)
+
 # Prevent Go toolchain from scanning sibling worktrees that share the same
 # module path (wt creates hunkyard-mono/hunkyard.<branch> directories side by side).
 export GOWORK=off

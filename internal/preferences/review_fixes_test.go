@@ -13,20 +13,20 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-func TestParseGitInvocationHeredocMessage(t *testing.T) {
+func TestGitActionsHeredocMessage(t *testing.T) {
 	command := "git commit -m \"$(cat <<'EOF'\nRefs #12: fix the guard\n\nBody line.\nEOF\n)\""
-	action, ok := parseGitInvocation(command)
+	action, ok := firstGitAction(command)
 	if !ok || action.Message != "Refs #12: fix the guard\n\nBody line." {
 		t.Fatalf("heredoc message not extracted: %q %v", action.Message, ok)
 	}
-	if action, _ := parseGitInvocation(`git commit -m "$(generate-message)"`); action.Message != "" {
+	if action, _ := firstGitAction(`git commit -m "$(generate-message)"`); action.Message != "" {
 		t.Fatalf("unknown substitution must skip format checks: %q", action.Message)
 	}
 }
 
-func TestParseGitInvocationShellWrappers(t *testing.T) {
+func TestGitActionsShellWrappers(t *testing.T) {
 	for _, command := range []string{`sh -c 'git commit -m x'`, `bash -lc "git commit -m x"`, `env git commit -m x`, `/usr/bin/env FOO=1 git commit -m x`} {
-		if action, ok := parseGitInvocation(command); !ok || action.Verb != "commit" {
+		if action, ok := firstGitAction(command); !ok || action.Verb != "commit" {
 			t.Errorf("wrapped commit missed: %q", command)
 		}
 	}

@@ -119,7 +119,7 @@ func WriteFile(t *testing.T, path, content string) {
 // spawned daemon) and call the network.
 func RunWithTempHome(m *testing.M) int {
 	PinGoEnvBeforeHomeChange()
-	for _, key := range []string{"HUNKYARD_OWNER_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CONFIG_DIR"} {
+	for _, key := range []string{"HUNKYARD_OWNER_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CONFIG_DIR"} {
 		os.Unsetenv(key)
 	}
 	os.Setenv("HUNKYARD_NO_INTEGRATION_CHECK", "1")

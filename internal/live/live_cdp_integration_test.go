@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/BSH2409/hunkyard/internal/config"
 )
 
 func TestLiveCDPIntegration_FetchCookiesFromChrome(t *testing.T) {
@@ -76,7 +78,7 @@ func TestLiveCDPIntegration_FetchCookiesFromChrome(t *testing.T) {
 		t.Fatalf("got %q, want session=integration-secret", got)
 	}
 
-	merged, err := resolveLiveCookiesWithCDP(ctx, []string{"session=manual"}, "", cdpBase, Config{}, "", originURL)
+	merged, err := resolveLiveCookiesWithCDP(ctx, []string{"session=manual"}, "", cdpBase, config.Config{}, "", originURL)
 	if err != nil {
 		t.Fatalf("resolveLiveCookiesWithCDP: %v", err)
 	}
@@ -213,14 +215,11 @@ func TestLiveCDPIntegration_SmokeUsesFetchedCookies(t *testing.T) {
 		t.Fatalf("cdpSetCookie: %v", err)
 	}
 
-	cookies, err := resolveLiveCookiesWithCDP(ctx, nil, "", cdpBase, Config{}, "", originURL)
+	cookies, err := resolveLiveCookiesWithCDP(ctx, nil, "", cdpBase, config.Config{}, "", originURL)
 	if err != nil {
 		t.Fatalf("resolveLiveCookiesWithCDP: %v", err)
 	}
 	result := runSmokeTest(originURL, cookies)
-	if result.fatal {
-		t.Fatalf("smoke failed: %+v", result)
-	}
 	if result.kind != smokeOK {
 		t.Fatalf("kind = %v, want smokeOK", result.kind)
 	}

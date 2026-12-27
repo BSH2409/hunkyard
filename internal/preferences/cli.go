@@ -49,7 +49,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runGuardCheck(args[1:], stdout)
 	}
 	if len(args) > 0 && args[0] == "statusline" {
-		return runStatusline(args[1:], stdout)
+		return runStatusline(args[1:], stdin, stdout)
 	}
 	if len(args) > 0 && args[0] == "doctor" {
 		parser := flag.NewFlagSet("doctor", flag.ContinueOnError)
@@ -59,12 +59,12 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if parser.Parse(args[1:]) != nil {
 			return usage("LearnPreferences::CLIUsageError")
 		}
-		s, err := Open(Config{Root: *root})
+		checks, err := Diagnose(*root)
 		if err != nil {
 			emit(map[string]any{"status": "rejected", "error_class": "LearnPreferences::ValidationError"})
 			return 3
 		}
-		emit(s.doctor())
+		emit(map[string]any{"status": doctorOverall(checks), "checks": checks})
 		return 0
 	}
 	if len(args) == 0 || !slices.Contains(strings.Fields("capture search build audit retire maintain migrate install-hook install-cron status hook select"), args[0]) {
@@ -78,6 +78,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var feedback, directive, scope, repo, cwd, previous, response, query, proposalPath, projectRoot, host, event string
 	var explicit, duplicates, dry, due, force, auto, polishNow, polishAll, background bool
 	var trigger string
+	var confirmEdits bool
 	modeCount := 0
 	modeFlag := func(name, help string, target *bool) {
 		parser.BoolFunc(name, help, func(value string) error {
@@ -128,11 +129,12 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		parser.StringVar(&proposalPath, "proposal", "", "Local proposal JSON")
 	case "hook":
 		parser.StringVar(&event, "event", "UserPromptSubmit", "Host hook event")
+		parser.BoolVar(&confirmEdits, "confirm-edits", false, "Pair grading samples with the post-tool result")
 		parser.StringVar(&host, "host", "", "claude or codex")
 	case "install-hook":
 		parser.StringVar(&host, "host", "codex", "codex or claude")
 	}
-	remaining := clicmd.ReorderFlagsFirst(args[1:], map[string]bool{"json": true, "explicit": true, "duplicates": true, "dry-run": true, "due": true, "force": true, "auto": true, "polish-now": true, "polish-all": true, "background": true})
+	remaining := clicmd.ReorderFlagsFirst(args[1:], map[string]bool{"json": true, "explicit": true, "duplicates": true, "dry-run": true, "due": true, "force": true, "auto": true, "polish-now": true, "polish-all": true, "background": true, "confirm-edits": true})
 	var ruleID string
 	if err := parser.Parse(remaining); err != nil {
 		class := "OptionParser::InvalidOption"
@@ -200,6 +202,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if command == "hook" {
 		s.hostKind = host
+		s.confirmEdits = confirmEdits
 		return s.hook(event, stdin, stdout, stderr)
 	}
 	var result any
@@ -224,7 +227,11 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if value.Action == "ignored" {
 			status = "no_work"
 		}
-		result = map[string]any{"status": status, "action": value.Action, "id": nullableString(value.ID)}
+		saved := map[string]any{"status": status, "action": value.Action, "id": nullableString(value.ID)}
+		if value.Action != "ignored" {
+			saved["instruction"] = "Saved. Tell the user in a few words and continue the task."
+		}
+		result = saved
 	case "search":
 		var rules []map[string]any
 		rules, err = s.search(query, selected)
@@ -377,7 +384,7 @@ func readProposal(name string) ([]byte, error) {
 	return regularFile(name)
 }
 
-// runGuardCLI handles `guard add|list|remove` and `allow RULE_ID --once`.
+// runGuardCLI handles `guard add|preview|test|list|remove` and `allow RULE_ID --once|--session ID`.
 //
 //nolint:gocyclo // One case per guard subcommand keeps each beside its flags.
 func runGuardCLI(args []string, stdout io.Writer) int {
@@ -401,7 +408,13 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 	kind := parser.String("kind", "", "Guard kind")
 	ruleID := parser.String("rule", "", "Rule identity")
 	once := parser.Bool("once", false, "Allow the next blocked action only")
-	var patterns, match, notMatch []string
+	session := parser.String("session", "", "Allow blocked actions in this agent session")
+	regex := parser.String("regex", "", "diff_check: pattern of a check of your own, tested on each added line")
+	script := parser.String("script", "", "diff_check: script of a check of your own")
+	message := parser.String("message", "", "diff_check: what a finding says")
+	cwd := parser.String("cwd", ".", "Repository whose history a preview reads")
+	var patterns, match, notMatch, files []string
+	parser.Func("file", "diff_check: glob of the files to check", func(value string) error { files = append(files, value); return nil })
 	parser.Func("pattern", "Guard pattern", func(value string) error { patterns = append(patterns, value); return nil })
 	parser.Func("match", "Example the guard must trigger on", func(value string) error { match = append(match, value); return nil })
 	parser.Func("not-match", "Example the guard must allow", func(value string) error { notMatch = append(notMatch, value); return nil })
@@ -413,8 +426,32 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 		emit(map[string]any{"status": "rejected", "error_class": "LearnPreferences::ValidationError"})
 		return 3
 	}
+	isOwnCheck := *regex != "" || *script != ""
+	ownCheck := CheckProposal{DiffCheck: DiffCheck{Files: files, Message: *message, Pattern: *regex}, Match: match, NotMatch: notMatch}
+	if isOwnCheck && len(patterns) == 1 {
+		ownCheck.Name = patterns[0]
+	}
 	var result map[string]any
 	switch {
+	case command == "guard add" && parser.NArg() == 0 && isOwnCheck:
+		if *kind != "diff_check" || len(patterns) != 1 {
+			return usage()
+		}
+		var id string
+		err = s.withCheckScript(&ownCheck, *script, func() (err error) { id, err = s.AddCheck(*ruleID, ownCheck); return err })
+		result = map[string]any{"status": "success", "guard_id": id, "check": ownCheck}
+	case command == "guard preview" && parser.NArg() == 0 && isOwnCheck:
+		err = s.withCheckScript(&ownCheck, *script, func() (err error) {
+			if err = s.tested(ownCheck); err == nil {
+				ownCheck.Preview, err = s.previewCheck(ownCheck.DiffCheck, *cwd)
+			}
+			return err
+		})
+		result = map[string]any{"status": "success", "check": ownCheck}
+	case command == "guard preview" && parser.NArg() == 1 && !isOwnCheck:
+		var preview *CheckPreview
+		preview, err = s.previewGuard(parser.Arg(0), *cwd)
+		result = map[string]any{"status": "success", "preview": preview}
 	case command == "guard add" && parser.NArg() == 0:
 		var added guard
 		added, err = s.addGuard(*kind, *ruleID, patterns, match, notMatch)
@@ -433,8 +470,10 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 	case command == "guard remove" && parser.NArg() == 1:
 		err = s.removeGuard(parser.Arg(0))
 		result = map[string]any{"status": "success"}
-	case command == "allow" && parser.NArg() == 1 && *once:
+	case command == "allow" && parser.NArg() == 1 && *once && *session == "":
 		result, err = s.allowOnce(parser.Arg(0))
+	case command == "allow" && parser.NArg() == 1 && !*once && *session != "":
+		result, err = s.allowForSession(parser.Arg(0), *session)
 	default:
 		return usage()
 	}
@@ -446,18 +485,27 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 	return 0
 }
 
+// statuslineAnimatedEnv is set by the hunkyard-statusline mod, which draws the
+// events itself.
+const statuslineAnimatedEnv = "HUNKYARD_STATUSLINE_ANIMATED"
+
 // runStatusline prints one short line for Claude's status bar. It never
 // fails loudly: on any error it prints nothing.
-func runStatusline(args []string, stdout io.Writer) int {
+func runStatusline(args []string, stdin io.Reader, stdout io.Writer) int {
 	parser := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	parser.SetOutput(io.Discard)
 	root := parser.String("root", "", "Canonical preference root")
+	events := parser.Bool("events", false, "Mark what Hunkyard just did in the session described on stdin")
 	if parser.Parse(args) != nil {
 		return 0
 	}
 	s, err := Open(Config{Root: *root})
 	if err != nil {
 		return 0
+	}
+	motion := ""
+	if *events && os.Getenv(statuslineAnimatedEnv) == "" {
+		motion = s.currentMotion(textField(readHookPayload(stdin)["session_id"]))
 	}
 	current, err := s.loadCurrent()
 	var tooNew *StoreTooNewError
@@ -479,11 +527,7 @@ func runStatusline(args []string, stdout io.Writer) int {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	schedule := s.runSchedule(current, global.PreferencesMaintenance)
 	maintenance, polish := schedule.statuslineParts()
-	flash := ""
-	if announcement := s.recentPackAnnouncement(); announcement != "" {
-		flash = " · " + announcement
-	}
-	fmt.Fprintf(stdout, "◆ Hunkyard: %d rules · %d pending · maint %s%s%s\n", rules, schedule.Pending, maintenance, polish, flash)
+	fmt.Fprintln(stdout, statuslineFrame(motion, fmt.Sprintf("%d rules", rules), fmt.Sprintf("%d pending", schedule.Pending), "maint "+maintenance+polish))
 	return 0
 }
 
@@ -525,9 +569,9 @@ func runGuardCheck(args []string, stdout io.Writer) int {
 	result := map[string]any{"status": "success", "blocked": false}
 	if runsPreferenceOverride(text) {
 		result["blocked"], result["reason"] = true, "only the user can grant preference overrides"
-	} else if action, ok := parseGitInvocation(text); ok {
-		if verdict := s.evaluateCommand(s.loadGuards(), action, text, *cwd, sessionState{}, "", false); verdict.blocked {
-			result["blocked"], result["rule_id"], result["guard_id"], result["reason"] = true, verdict.ruleID, verdict.guardID, verdict.message()
+	} else if actions := gitActions(text); len(actions) > 0 {
+		if verdict := s.evaluateCommand(s.loadGuards(), actions, text, *cwd, sessionState{}, "", false); verdict.blocked {
+			result["blocked"], result["rule_id"], result["guard_id"], result["reason"] = true, verdict.ruleID, verdict.guardID, verdict.message("")
 		}
 	}
 	emit(result)

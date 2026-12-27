@@ -52,9 +52,9 @@ func copyFixtureTree(t *testing.T, source, dest string) {
 
 func TestGenerationReferenceCompatibility(t *testing.T) {
 	s := testStore(t)
-	dir := filepath.Join(s.config.Root, "hunkyard-preferences", "generations", "g-reference")
+	dir := filepath.Join(s.config.Root, "preferences", "generations", "g-reference")
 	copyFixtureTree(t, "testdata/contracts/generations/ruby/g-reference", dir)
-	if err := os.Symlink("generations/g-reference", filepath.Join(s.config.Root, "hunkyard-preferences", "current")); err != nil {
+	if err := os.Symlink("generations/g-reference", filepath.Join(s.config.Root, "preferences", "current")); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.loadCurrent()
@@ -84,11 +84,11 @@ func TestGenerationPublication(t *testing.T) {
 	if current == nil || current.ID != id || strings.Join(current.ProcessedIDs, ",") != "obs_a,obs_b" {
 		t.Fatal("canonical publication failed")
 	}
-	link, err := os.Readlink(filepath.Join(s.config.Root, "hunkyard-preferences", "current"))
+	link, err := os.Readlink(filepath.Join(s.config.Root, "preferences", "current"))
 	if err != nil || link != "generations/"+id {
 		t.Fatalf("current link: %q, %v", link, err)
 	}
-	path := filepath.Join(s.config.Root, "hunkyard-preferences", "generations", id, "rules.yml")
+	path := filepath.Join(s.config.Root, "preferences", "generations", id, "rules.yml")
 	stat, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
@@ -96,14 +96,10 @@ func TestGenerationPublication(t *testing.T) {
 	if stat.Mode().Perm() != 0400 {
 		t.Fatalf("canonical permissions: %o", stat.Mode().Perm())
 	}
-	mirror, err := os.ReadFile(filepath.Join(s.config.Root, "persona", "core.md"))
-	if err != nil || string(mirror) != next.PersonaFiles["core.md"] {
-		t.Fatalf("persona mirror: %v", err)
-	}
 }
 
 func TestGenerationCrashRecovery(t *testing.T) {
-	for _, stage := range []string{"before_flush", "before_rename", "before_swap", "before_mirror"} {
+	for _, stage := range []string{"before_flush", "before_rename", "before_swap"} {
 		t.Run(stage, func(t *testing.T) {
 			s := testStore(t)
 			before := emptyGeneration()
@@ -120,22 +116,15 @@ func TestGenerationCrashRecovery(t *testing.T) {
 				return nil
 			}
 			_, err := s.commitGeneration(next)
-			if stage != "before_mirror" && err == nil {
+			if err == nil {
 				t.Fatal("interruption ignored")
-			}
-			if stage == "before_mirror" && (err != nil || s.mirrorError == nil) {
-				t.Fatalf("published mirror repair state: %v", err)
 			}
 			current, err := s.loadCurrent()
 			if err != nil || current == nil {
 				t.Fatalf("current invalid after interruption: %v", err)
 			}
-			want := "g-before"
-			if stage == "before_mirror" {
-				want = "g-next"
-			}
-			if current.ID != want {
-				t.Fatalf("current = %s, want %s", current.ID, want)
+			if current.ID != "g-before" {
+				t.Fatalf("current = %s, want g-before", current.ID)
 			}
 			if stage == "before_swap" {
 				if _, err := os.Stat(s.dataPath("generations", "g-next")); !os.IsNotExist(err) {
@@ -150,7 +139,7 @@ func TestGenerationPaths(t *testing.T) {
 	for _, target := range []string{"/tmp/outside", "generations/../outside", "generations/x/../../outside", "generations/x/y"} {
 		t.Run(target, func(t *testing.T) {
 			s := testStore(t)
-			root := filepath.Join(s.config.Root, "hunkyard-preferences")
+			root := filepath.Join(s.config.Root, "preferences")
 			if err := os.MkdirAll(root, 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -169,7 +158,7 @@ func TestGenerationPaths(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			path := filepath.Join(s.config.Root, "hunkyard-preferences", "generations", id, "rules.yml")
+			path := filepath.Join(s.config.Root, "preferences", "generations", id, "rules.yml")
 			if err := os.Chmod(path, 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -189,28 +178,6 @@ func TestGenerationPaths(t *testing.T) {
 				t.Fatal("tampered generation accepted")
 			}
 		})
-	}
-}
-
-func TestGenerationMirrorNeverOverwritesManualFiles(t *testing.T) {
-	s := testStore(t)
-	dir := filepath.Join(s.config.Root, "persona")
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, "core.md")
-	if err := os.WriteFile(path, []byte("human content"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.commitGeneration(emptyGeneration()); err != nil {
-		t.Fatal(err)
-	}
-	if s.mirrorError == nil {
-		t.Fatal("mirror repair not reported")
-	}
-	content, err := os.ReadFile(path)
-	if err != nil || string(content) != "human content" {
-		t.Fatal("manual file changed")
 	}
 }
 
@@ -283,67 +250,5 @@ func TestGenerationRejectsSymlinkedParent(t *testing.T) {
 	}
 	if _, err := s.loadCurrent(); err == nil {
 		t.Fatal("load followed symlinked parent")
-	}
-}
-
-func TestGenerationRollbackAndMirrorRepair(t *testing.T) {
-	s := testStore(t)
-	first := emptyGeneration()
-	first.Manifest["generation_id"] = "g-first"
-	if _, err := s.commitGeneration(first); err != nil {
-		t.Fatal(err)
-	}
-	second := emptyGeneration()
-	second.Manifest["generation_id"] = "g-second"
-	second.PersonaFiles["core.md"] += "second generation\n"
-	if _, err := s.commitGeneration(second); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.rollback("g-first"); err != nil {
-		t.Fatal(err)
-	}
-	current, err := s.loadCurrent()
-	if err != nil || current == nil || current.ID != "g-first" {
-		t.Fatalf("rollback: %v", err)
-	}
-	if err := os.Remove(filepath.Join(s.config.Root, "persona", "core.md")); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.repairMirrors(); err != nil {
-		t.Fatal(err)
-	}
-	content, err := os.ReadFile(filepath.Join(s.config.Root, "persona", "core.md"))
-	if err != nil || string(content) != first.PersonaFiles["core.md"] {
-		t.Fatalf("mirror repair: %v", err)
-	}
-	if err := s.rollback("../../outside"); err == nil {
-		t.Fatal("escaping rollback accepted")
-	}
-}
-
-func TestGenerationMirrorValidatesObsoleteFilesBeforeApplying(t *testing.T) {
-	s := testStore(t)
-	first := emptyGeneration()
-	first.Manifest["generation_id"] = "g-first"
-	first.PersonaFiles["ruby.md"] = generatedHeader + "\n- Keep methods focused.\n"
-	if _, err := s.commitGeneration(first); err != nil {
-		t.Fatal(err)
-	}
-	obsolete := filepath.Join(s.config.Root, "persona", "ruby.md")
-	if err := os.WriteFile(obsolete, []byte("manually replaced content"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	next := emptyGeneration()
-	next.Manifest["generation_id"] = "g-next"
-	next.PersonaFiles["core.md"] += "- New guidance.\n"
-	if _, err := s.commitGeneration(next); err != nil {
-		t.Fatal(err)
-	}
-	if s.mirrorError == nil {
-		t.Fatal("manually replaced obsolete file was not reported")
-	}
-	core, err := os.ReadFile(filepath.Join(s.config.Root, "persona", "core.md"))
-	if err != nil || string(core) != first.PersonaFiles["core.md"] {
-		t.Fatal("persona mirror partially applied before validation")
 	}
 }

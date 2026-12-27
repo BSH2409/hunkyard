@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 const testAdviser = "claude · claude-haiku-5-5"
@@ -136,7 +137,7 @@ func TestResolve(t *testing.T) {
 			name: "A starts a call on the selected item", steps: []step{onDuplicate},
 			wantEffects: []Effect{advise("duplicate:1")},
 			check: func(m Model) string {
-				return complaint(m.resolve.phase == resolveRunning && m.inboxCursor == 1 && !m.resolve.all, "phase %d cursor %d", m.resolve.phase, m.inboxCursor)
+				return complaint(m.resolve.phase == resolveRunning && m.suggestionCursor == 1 && !m.resolve.all, "phase %d cursor %d", m.resolve.phase, m.suggestionCursor)
 			},
 		},
 		{
@@ -175,7 +176,7 @@ func TestResolve(t *testing.T) {
 			name: "the next key only dismisses an applied result", steps: []step{onDuplicate, deciding(advice("duplicate:1", "separate"), nil), reloading(inventory, "", nil), pressing("j")},
 			wantEffects: []Effect{advise("duplicate:1"), {Kind: effectSeparate, RuleIDs: []string{"r-dup1", "r-dup2"}}},
 			check: func(m Model) string {
-				return complaint(m.resolve.phase == resolveOff && m.inboxCursor == 1 && m.message == "", "phase %d cursor %d message %q", m.resolve.phase, m.inboxCursor, m.message)
+				return complaint(m.resolve.phase == resolveOff && m.suggestionCursor == 1 && m.message == "", "phase %d cursor %d message %q", m.resolve.phase, m.suggestionCursor, m.message)
 			},
 		},
 		{
@@ -342,7 +343,7 @@ func TestResolveIgnoresStrayInput(t *testing.T) {
 	} {
 		base, _ := played(advisedModel(fixtureInventory()), state.steps...)
 		for _, key := range append(stray, pasted("y")...) {
-			t.Run(fmt.Sprintf("%s %q", state.name, keyName(key)), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s %q", state.name, termui.KeyName(key)), func(t *testing.T) {
 				if m, effect := base.Update(key); effect != nil || !reflect.DeepEqual(m, base) {
 					t.Fatalf("key changed the run: effect %+v, model %s", effect, summary(m))
 				}
@@ -350,12 +351,12 @@ func TestResolveIgnoresStrayInput(t *testing.T) {
 		}
 		t.Run(state.name+" clicks", func(t *testing.T) {
 			f := base.frame(120, 34)
-			for _, r := range f.regions {
-				m, effect := base.Clicked(r.middle(), r.row, 120, 34)
-				if r.row == 33 {
-					want, wantEffect := base.Update(keyFor(r.click.key))
+			for _, r := range f.Regions {
+				m, effect := base.Clicked(middle(r), r.Row, 120, 34)
+				if r.Row == 33 {
+					want, wantEffect := base.Update(termui.KeyNamed(r.Click.Key))
 					if !reflect.DeepEqual(m, want) || !reflect.DeepEqual(effect, wantEffect) {
-						t.Fatalf("footer click on %q did not press its key", r.click.key)
+						t.Fatalf("footer click on %q did not press its key", r.Click.Key)
 					}
 					continue
 				}
@@ -374,8 +375,8 @@ func TestResolveFooterHintsAreClickable(t *testing.T) {
 	m, _ := played(advisedModel(fixtureInventory()), pressing("1 j A"), deciding(advice("duplicate:1", "merge", "rule=r-dup2"), nil))
 	f := m.frame(120, 34)
 	for _, key := range []string{"y", "e", "n", "esc"} {
-		r, ok := regionWith(f, click{kind: clickKey, key: key})
-		if !ok || r.row != 33 {
+		r, ok := regionWith(f, termui.Click{Kind: termui.ClickKey, Key: key})
+		if !ok || r.Row != 33 {
 			t.Fatalf("no footer region for %q", key)
 		}
 	}
@@ -384,7 +385,7 @@ func TestResolveFooterHintsAreClickable(t *testing.T) {
 		t.Fatalf("phase %d after n", shown.resolve.phase)
 	}
 	applied, _ := played(advisedModel(fixtureInventory()), pressing("1 j A"), deciding(advice("duplicate:1", "separate"), nil), reloading(fixtureInventory(), "", nil))
-	if m, effect := applied.Clicked(0, 0, 120, 34); effect != nil || m.resolve.phase != resolveOff || m.tab != tabInbox {
+	if m, effect := applied.Clicked(0, 0, 120, 34); effect != nil || m.resolve.phase != resolveOff || m.tab != tabSuggestions {
 		t.Fatalf("a click on a shown result did more than dismiss it: phase %d tab %d", m.resolve.phase, m.tab)
 	}
 }

@@ -62,15 +62,6 @@ func Plural(n int) string {
 	return "s"
 }
 
-// MustGetwd returns the current working directory or an ExitError.
-func MustGetwd() (string, error) {
-	wd, err := os.Getwd()
-	if err != nil {
-		return "", ExitError{Code: 1, Err: fmt.Errorf("hunkyard: unable to determine current working directory: %w", err)}
-	}
-	return wd, nil
-}
-
 // Usage returns an ExitError for invalid CLI usage.
 func Usage(msg string) error {
 	return ExitError{Code: 1, Err: errors.New(msg)}

@@ -14,9 +14,8 @@ import (
 // GeneratedRule is one parsed line from .gitattributes that mentions
 // linguist-generated. negate=true means "-linguist-generated" (un-mark).
 type GeneratedRule struct {
-	pattern string
-	negate  bool
-	re      *regexp.Regexp
+	negate bool
+	re     *regexp.Regexp
 }
 
 // ParseGeneratedRules reads <repoRoot>/.gitattributes and returns the rules
@@ -84,7 +83,7 @@ func parseGeneratedRuleLine(line string) (GeneratedRule, bool) {
 	if err != nil {
 		return GeneratedRule{}, false
 	}
-	return GeneratedRule{pattern: pattern, negate: negate, re: re}, true
+	return GeneratedRule{negate: negate, re: re}, true
 }
 
 // compileGitattrPattern translates a gitignore-style pattern into a regex

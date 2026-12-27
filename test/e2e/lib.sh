@@ -112,10 +112,6 @@ e2e_kill_ports() {
   fi
 }
 
-e2e_kill_port() {
-  e2e_kill_ports "$1"
-}
-
 # True when a Chromium headless shell is in Playwright's browser cache
 # (PLAYWRIGHT_BROWSERS_PATH, else the per-OS default). Version-agnostic: CI
 # keys that cache on package-lock.json, so a hit is the pinned build.
@@ -170,7 +166,7 @@ e2e_export_fake_home() {
   local fake_home="$1"
   export HOME="$fake_home"
   export CODEX_HOME="$fake_home/.codex"
-  export HUNKYARD_PREFERENCES_HOME="$fake_home/.agents"
+  export HUNKYARD_PREFERENCES_HOME="$fake_home/.hunkyard"
   export CLAUDE_CONFIG_DIR="$fake_home/.claude"
   export HUNKYARD_OWNER_ID="codex:e2e:$fake_home"
   if [ "$E2E_IS_WINDOWS" -eq 1 ]; then

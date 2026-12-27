@@ -76,9 +76,9 @@ test.describe('Settings Panel', () => {
     await expect(settings.locator('.settings-display-label').first()).toHaveText('Theme');
     await expect(settings.locator('.settings-display-group').nth(1).locator('.settings-display-label', { hasText: 'Hide resolved comments' })).toBeVisible();
     await expect(settings.locator('.settings-display-label').filter({ hasText: 'Code font' })).toBeVisible();
-    await expect(settings.locator('.settings-display-label').filter({ hasText: 'Content Width' })).toBeVisible();
+    await expect(settings.locator('.settings-display-label').filter({ hasText: 'Content width' })).toBeVisible();
     // Subprocess agent controls stay absent.
-    await expect(settings.locator('.config-card-title', { hasText: 'Agent Command' })).toHaveCount(0);
+    await expect(settings.locator('.config-card-title', { hasText: 'Agent command' })).toHaveCount(0);
 
     await page.click('.settings-tab[data-tab="shortcuts"]');
     await expect(page.locator('.settings-pane[data-pane="shortcuts"]')).toHaveClass(/active/);
@@ -106,7 +106,6 @@ test.describe('Settings Panel', () => {
     await expect(overlay(page)).toHaveClass(/active/);
     await expect(page.locator('.settings-tab.active')).toHaveText('Shortcuts');
     const pane = page.locator('.settings-pane[data-pane="shortcuts"]');
-    await expect(pane.locator('.shortcuts-section-label')).toHaveText(['General', 'Review']);
     await expect(pane.locator('.shortcuts-group-label')).toHaveText(['Navigation', 'View', 'Comments', 'Review']);
 
     // ? again on the Shortcuts tab closes.
@@ -163,7 +162,7 @@ test.describe('Settings Panel', () => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
     });
     const previousBlock = page.locator('[data-shortcut-id="previous_block"]');
-    const row = previousBlock.locator('xpath=ancestor::tr');
+    const row = previousBlock.locator('xpath=ancestor::div[contains(@class, "shortcuts-row")]');
     const heightBefore = await row.evaluate((element) => element.getBoundingClientRect().height);
     await previousBlock.click();
     const heightWhileEditing = await row.evaluate((element) => element.getBoundingClientRect().height);
@@ -271,26 +270,26 @@ test.describe('Settings Panel', () => {
 
   // Merged from theme.spec.ts: the theme pill sets data-theme (system removes
   // it), moves its indicator, and persists in the hunkyard-settings cookie.
-  test('theme and width pills update <html>, the indicator follows, and the theme persists', async ({ page }) => {
+  test('theme and width controls update <html>, mark the choice, and the theme persists', async ({ page }) => {
     const html = page.locator('html');
-    const indicatorLeft = () => page.locator('#settingsThemeIndicator').evaluate(el => parseFloat(el.style.left));
+    const pressed = page.locator('#settingsThemePill [aria-pressed="true"]');
 
     await page.click('#settingsToggle');
-    // System theme: no data-theme attribute, indicator at 0%.
+    // System theme: no data-theme attribute.
     await expect(html).not.toHaveAttribute('data-theme', /.*/);
-    await expect.poll(indicatorLeft).toBe(0);
+    await expect(pressed).toHaveAttribute('data-settings-theme', 'system');
 
     await page.click('[data-settings-theme="light"]');
     await expect(html).toHaveAttribute('data-theme', 'light');
-    await expect.poll(indicatorLeft).toBeCloseTo(33.333, 1);
+    await expect(pressed).toHaveAttribute('data-settings-theme', 'light');
 
     await page.click('[data-settings-theme="dark"]');
     await expect(html).toHaveAttribute('data-theme', 'dark');
-    await expect.poll(indicatorLeft).toBeCloseTo(66.666, 1);
+    await expect(pressed).toHaveAttribute('data-settings-theme', 'dark');
 
     await page.click('[data-settings-theme="system"]');
     await expect(html).not.toHaveAttribute('data-theme', /.*/);
-    await expect.poll(indicatorLeft).toBe(0);
+    await expect(pressed).toHaveAttribute('data-settings-theme', 'system');
 
     await page.click('[data-settings-width="compact"]');
     await expect(html).toHaveAttribute('data-width', 'compact');

@@ -21,3 +21,4 @@ test-results/
 .agents
 .mcp.json
 .design-exploration/
+__pycache__/

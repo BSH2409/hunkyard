@@ -63,6 +63,24 @@
     return true;
   }
 
+  // backdropOf lists the colours behind target, the lowest first: the
+  // browser's own page colour, then the background of each ancestor. A
+  // capture leaves out all of them.
+  function backdropOf(target, doc, win) {
+    var scheme = win.getComputedStyle(doc.documentElement).colorScheme || '';
+    var dark = /dark/.test(scheme) && (!/light/.test(scheme) || win.matchMedia('(prefers-color-scheme: dark)').matches);
+    var colors = [];
+    for (var node = target.parentElement; node; node = node.parentElement) colors.unshift(backgroundOf(node, win));
+    // The body's colour fills the page when the root sets none.
+    if (target === doc.documentElement) colors.push(backgroundOf(target, win) || backgroundOf(doc.body, win));
+    return [dark ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)'].concat(colors.filter(Boolean));
+  }
+
+  function backgroundOf(node, win) {
+    var color = win.getComputedStyle(node).backgroundColor;
+    return color && color !== 'transparent' && !/^rgba\(.*, 0\)$/.test(color) ? color : '';
+  }
+
   function elementRectIn(target, element, doc, win) {
     var r = element.getBoundingClientRect();
     if (target === doc.documentElement) {
@@ -133,6 +151,7 @@
       if (deps.exclude) options.exclude = deps.exclude;
       var cssRect;
       var cssWidth;
+      var backdrop = backdropOf(deps.area ? doc.documentElement : captureTargetFor(element, doc, win), doc, win);
       var full = await oneAtATime(function () {
         if (deps.area) {
           cssRect = deps.area;
@@ -166,6 +185,10 @@
         var height = Math.round(band.height * scale);
         var out = makeCanvas(width, height);
         var ctx = out.getContext('2d');
+        backdrop.forEach(function (color) {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, width, height);
+        });
         ctx.drawImage(full, 0, band.offsetY, full.width, band.height, 0, 0, width, height);
         var markerRect = {
           x: Math.round(inBand.x * scale),

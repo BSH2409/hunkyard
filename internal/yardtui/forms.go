@@ -5,11 +5,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 type formKind string
@@ -41,14 +41,6 @@ const (
 	stepHost   formStep = "host"
 	stepModel  formStep = "model"
 	stepEffort formStep = "effort"
-)
-
-// A confirmation's answers, in the order the chooser shows them; No is
-// selected first.
-const (
-	confirmYes = iota
-	confirmNo
-	confirmCount
 )
 
 var declinedMessages = map[formKind]string{
@@ -101,15 +93,15 @@ func (f form) choiceCount() int {
 	case stepScope:
 		return len(f.scopes)
 	case stepConfirm:
-		return confirmCount
+		return termui.AnswerCount
 	case stepExampleChoice:
 		return exampleChoiceCount
 	}
 	return len(f.options)
 }
 
-func (m Model) updateForm(key Key) (Model, *Effect) {
-	name := keyName(key)
+func (m Model) updateForm(key termui.Key) (Model, *Effect) {
+	name := termui.KeyName(key)
 	switch {
 	case name == "esc":
 		m.form = form{}
@@ -124,21 +116,16 @@ func (m Model) updateForm(key Key) (Model, *Effect) {
 	case name == " " && m.form.step == stepSurfaces && len(m.form.options) > 0:
 		m.form.checked = toggled(m.form.checked, m.form.options[m.form.choice])
 	default:
-		m.form.choice = movedCursor(m.form.choice, m.form.choiceCount(), name)
+		m.form.choice = termui.MovedCursor(m.form.choice, m.form.choiceCount(), name)
 	}
 	return m, nil
 }
 
-func (m Model) updateEditor(key Key) (Model, *Effect) {
-	switch {
-	case key.Name == "enter":
+func (m Model) updateEditor(key termui.Key) (Model, *Effect) {
+	if key.Name == "enter" {
 		return m.advance()
-	case key.Name == "backspace":
-		runes := []rune(m.form.input)
-		m.form.input = string(runes[:max(0, len(runes)-1)])
-	case key.Name == "" && unicode.IsPrint(key.Rune):
-		m.form.input += string(key.Rune)
 	}
+	m.form.input = termui.EditedInput(m.form.input, key)
 	return m, nil
 }
 
@@ -146,7 +133,7 @@ func (m Model) updateEditor(key Key) (Model, *Effect) {
 // chooser has selected; up, down, left and right move between the two.
 func (m Model) updateConfirm(name string) (Model, *Effect) {
 	switch {
-	case name == "y", name == "enter" && m.form.choice == confirmYes:
+	case name == "y", name == "enter" && m.form.choice == termui.AnswerYes:
 		return m.advance()
 	case name == "n", name == "enter":
 		m.message = declinedMessages[m.form.kind]
@@ -155,11 +142,11 @@ func (m Model) updateConfirm(name string) (Model, *Effect) {
 		}
 		m.form = form{}
 	case name == "left":
-		m.form.choice = confirmYes
+		m.form.choice = termui.AnswerYes
 	case name == "right":
-		m.form.choice = confirmNo
+		m.form.choice = termui.AnswerNo
 	default:
-		m.form.choice = movedCursor(m.form.choice, confirmCount, name)
+		m.form.choice = termui.MovedCursor(m.form.choice, termui.AnswerCount, name)
 	}
 	return m, nil
 }
@@ -170,7 +157,7 @@ func (f form) stepRefusal() string {
 	switch {
 	case f.step == stepText && f.kind != formSearch && strings.TrimSpace(f.input) == "":
 		return "A directive cannot be empty."
-	case f.step == stepText && f.kind != formSearch && utf8.RuneCountInString(collapsed(f.input)) > maxDirectiveRunes:
+	case f.step == stepText && f.kind != formSearch && utf8.RuneCountInString(termui.Collapsed(f.input)) > maxDirectiveRunes:
 		// The engine refuses a longer directive everywhere but a rule added
 		// by hand, so the form refuses it for all of them.
 		return "A directive can be at most " + strconv.Itoa(maxDirectiveRunes) + " characters."
@@ -178,7 +165,7 @@ func (f form) stepRefusal() string {
 		return "Choose at least one surface."
 	case (f.step == stepPrefer || f.step == stepAvoid) && strings.TrimSpace(f.input) == "":
 		return "The " + string(f.step) + " side cannot be empty."
-	case (f.step == stepPrefer || f.step == stepAvoid) && utf8.RuneCountInString(collapsed(f.input)) > preferences.MaxExampleRunes:
+	case (f.step == stepPrefer || f.step == stepAvoid) && utf8.RuneCountInString(termui.Collapsed(f.input)) > preferences.MaxExampleRunes:
 		return "The " + string(f.step) + " side can be at most " + strconv.Itoa(preferences.MaxExampleRunes) + " characters."
 	}
 	return ""
@@ -274,7 +261,7 @@ func (m Model) advanceMerge() (Model, *Effect) {
 			f.choice, f.step = scopeIndex(f.scopes, f.scope), stepScope
 		}
 	case stepScope:
-		f.scope, f.choice, f.step = f.scopes[f.choice], confirmNo, stepConfirm
+		f.scope, f.choice, f.step = f.scopes[f.choice], termui.AnswerNo, stepConfirm
 	case stepConfirm:
 		merge := preferences.RuleMerge{RetainedID: f.retained.ID, Example: f.example}
 		for _, id := range f.members {
@@ -289,7 +276,7 @@ func (m Model) advanceMerge() (Model, *Effect) {
 			merge.ScopeKind, merge.RepoKey = f.scope.kind, f.scope.repoKey
 		}
 		if f.fromMarks {
-			m.selections[tabRules] = selection{}
+			m = m.clearedMarks()
 		}
 		return m.finished(Effect{Kind: effectMerge, Merge: merge})
 	}
@@ -339,7 +326,7 @@ func (m Model) advanceCreate() (Model, *Effect) {
 	case stepScope:
 		f.scope, f.choice, f.step = f.scopes[f.choice], 0, stepSurfaces
 	case stepSurfaces:
-		f.choice, f.step = confirmNo, stepConfirm
+		f.choice, f.step = termui.AnswerNo, stepConfirm
 	case stepConfirm:
 		return m.finished(Effect{Kind: effectCreate, ObservationID: f.observationID, NewRule: preferences.ObservationRule{
 			ObservationID: f.observationID,

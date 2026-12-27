@@ -15,7 +15,7 @@ const ruleRange = (from: number, to: number) => Array.from({ length: to - from +
 
 const marksOf = (view: ViewState) => view.marks[view.tab]
 
-const cursorOf = (view: ViewState) => (view.tab === 'rules' ? view.ruleCursor : view.inboxCursor)
+const cursorOf = (view: ViewState) => (view.tab === 'rules' ? view.ruleCursor : view.suggestionCursor)
 
 describe('marking rows', () => {
   const cases: { name: string; inventory?: Inventory; keys: string[]; marks: string[]; cursor: number }[] = [
@@ -60,12 +60,12 @@ describe('marking rows', () => {
   }
 
   test('a run on an empty list marks nothing', () => {
-    expect(press(EMPTY_INVENTORY, keys('1 shift+down J')).view.marks).toEqual({ inbox: [], rules: [], packs: [] })
+    expect(press(EMPTY_INVENTORY, keys('1 shift+down J')).view.marks).toEqual({ suggestions: [], rules: [], packs: [] })
   })
 
   test('esc clears only the current tab, and without marks it does nothing', () => {
     const { view } = press(fixture(), keys('1 space 2 space esc 1'))
-    expect(view.marks).toEqual({ inbox: ['conflict:1'], rules: [], packs: [] })
+    expect(view.marks).toEqual({ suggestions: ['conflict:1'], rules: [], packs: [] })
     expect(press(fixture(), keys('esc esc'), view).view.message).toBe('ctrl+g does nothing here; press ? for help.')
   })
 
@@ -79,7 +79,7 @@ describe('marking rows', () => {
       rules: inventory.rules.filter(one => one.id !== 'r-dup1'),
     }
     const after = reconcile(view, reloaded)
-    expect(after.marks).toEqual({ inbox: ['stale_candidate:1'], rules: ['r-cand', 'r-dup2'], packs: [] })
+    expect(after.marks).toEqual({ suggestions: ['stale_candidate:1'], rules: ['r-cand', 'r-dup2'], packs: [] })
     expect(after.range).toBeNull()
   })
 })
@@ -121,7 +121,7 @@ describe('the marker column', () => {
 describe('the pane with marks', () => {
   const views: { name: string; keys: string[]; rows: string[]; itemKeys: string }[] = [
     {
-      name: 'the inbox',
+      name: 'the suggestions',
       keys: keys('1 space J'),
       rows: ['  * CONFLICT', '❯ * DUPLICATE', '    PENDING'],
       itemKeys: 'd keep separate  A ask Claude  enter actions  space unmark  ctrl+g clear marks',

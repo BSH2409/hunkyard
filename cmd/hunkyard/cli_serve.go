@@ -69,10 +69,20 @@ func checkStaleIntegrations(sc *server.DaemonCLIConfig, srv *Server, cwd string)
 	srv.SetIntegrationWarnings(warnings, checkMissingIntegrations(cwd, home))
 }
 
-// bindReviewListener binds the review's port. When the port is only the
-// default (5000) and another review holds it, it takes a free port instead:
-// a second review should start, not fail. A port someone chose is kept.
-func bindReviewListener(host string, port int, defaulted bool) (net.Listener, error) {
+// bindReviewListener binds the review's port. A port someone chose is kept.
+// When the port is only the default (5000), the review starts on the first
+// free port the reviewer's browser can reach, or, without such a list, on any
+// free port if the default is taken.
+func bindReviewListener(host string, port int, defaulted, needsCompanion bool) (net.Listener, error) {
+	if defaulted {
+		ports, err := availablePorts()
+		if err != nil {
+			return nil, err
+		}
+		if len(ports) > 0 {
+			return bindAvailablePort(host, port, ports, needsCompanion)
+		}
+	}
 	listener, err := bindListener(host, port)
 	if err != nil && defaulted && port != 0 && addressInUse(err) {
 		return bindListener(host, 0)
@@ -144,7 +154,7 @@ func runServe(args []string) {
 			fmt.Fprintln(os.Stderr, err)
 		}
 	}
-	listener, err := bindReviewListener(sc.Host, sc.Port, sc.PortDefaulted)
+	listener, err := bindReviewListener(sc.Host, sc.Port, sc.PortDefaulted, sc.LiveOrigin != "" || sc.PreviewFile != "")
 	if err != nil {
 		daemonFatal(pipe, "Error starting server: %v", err)
 	}
@@ -184,7 +194,7 @@ func runServe(args []string) {
 	}
 	sessionStartedAt := time.Now().UTC()
 	sessionGeneration := sessionStartedAt.Format(time.RFC3339Nano)
-	srv.ConfigureDaemon(sc.Cfg, cwd, homeDir, sc.ReviewPath, cliArgs, sessionStartedAt)
+	srv.ConfigureDaemon(sc.Cfg, cwd, homeDir, sc.ReviewPath, sessionStartedAt)
 	srv.DisableRemoteFeatures()
 	owner, err := feedback.OpenOwner(filepath.Join(homeDir, ".hunkyard"), key, feedback.CurrentIdentity())
 	if err != nil {
@@ -340,8 +350,12 @@ func runServe(args []string) {
 	if sc.NotifyOnRoundReady {
 		notifyURL = advertisedURL(sc.PublicURL, sc.Host, addr.Port, "")
 	}
-	if ruleChecks || notifyURL != "" {
+	noteOpened := openedReviewRecorder(sess)
+	if ruleChecks || notifyURL != "" || noteOpened != nil {
 		sess.SetOnRoundReady(func(round int) {
+			if noteOpened != nil {
+				noteOpened()
+			}
 			if ruleChecks {
 				sess.RunRuleChecks()
 			}
@@ -351,6 +365,9 @@ func runServe(args []string) {
 		})
 	}
 	srv.SetSession(sess)
+	if noteOpened != nil {
+		go noteOpened()
+	}
 	if ruleChecks {
 		go sess.RunRuleChecks()
 	}
@@ -408,6 +425,8 @@ func runServe(args []string) {
 	if !srv.WaitBackground(30 * time.Second) {
 		log.Printf("Warning: background goroutines did not drain within 30s; proceeding with shutdown")
 	}
+
+	sess.ForgetDeletedComments()
 
 	// Synchronous: a debounce timer armed just before shutdown may be
 	// writing the same file, and two atomic replaces race on Windows.
@@ -482,13 +501,39 @@ func installRuleChecks(sess *session.Session) bool {
 		return false
 	}
 	repoKey, _ := preferences.RepositoryKey(sess.RepoRoot)
-	sess.SetRuleChecker(func(lines []preferences.AddedLine) []preferences.DiffFinding {
-		return store.DiffFindings(repoKey, lines)
+	sess.SetRuleChecker(func(files []preferences.ChangedFile) []preferences.DiffFinding {
+		return store.DiffFindings(repoKey, files)
 	})
 	sess.SetRuleVerdictRecorder(func(ruleID, verdict string) error {
 		return store.RecordRuleVerdict(ruleID, repoKey, verdict)
 	})
 	return true
+}
+
+// openedReviewRecorder returns what notes the changes this review shows, so
+// that a later push of them is not suggested for review. It is nil unless
+// review_suggestions is on.
+func openedReviewRecorder(sess *session.Session) func() {
+	if !preferences.SupportedPlatform || sess.Mode != "git" || !preferences.ReviewSuggestionsOn() {
+		return nil
+	}
+	store, err := preferences.Open(preferences.Config{})
+	if err != nil {
+		log.Printf("Warning: review suggestions are off: %v", err)
+		return nil
+	}
+	repoKey, _ := preferences.RepositoryKey(sess.RepoRoot)
+	return func() {
+		info := sess.GetSessionInfo()
+		opened := map[string]int{}
+		for _, file := range info.Files {
+			opened[file.Path] = file.Additions + file.Deletions
+		}
+		branch := preferences.ReviewedBranch(sess.RepoRoot, info.Focus.RangeSpec, info.Branch)
+		if err := store.NoteOpenedReview(repoKey, branch, opened); err != nil {
+			log.Printf("Warning: could not note the opened review: %v", err)
+		}
+	}
 }
 
 // reviewCLIArgs is what the review records to restart itself: the live

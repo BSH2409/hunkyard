@@ -22,7 +22,7 @@ func mustMkdirAll(path string) string {
 }
 
 // Strip GIT_* from the test process env so production code paths that exec
-// git (e.g. NewSessionFromGit) don't target the parent repo when tests run
+// git (e.g. NewGitSession) don't target the parent repo when tests run
 // inside a git hook (pre-commit's `go test ./...` inherits GIT_DIR /
 // GIT_INDEX_FILE / GIT_WORK_TREE from the commit that triggered it).
 func init() {
@@ -99,19 +99,9 @@ func overwriteWithNewerMtime(t *testing.T, path string, data []byte) {
 	}
 }
 
-// flushWrites stops any pending debounced write timer on the session.
-// Call this before WriteFiles() in tests to prevent the timer from
-// firing concurrently with explicit writes.
-func flushWrites(s *Session) {
-	s.mu.Lock()
-	if s.writeTimer != nil {
-		s.writeTimer.Stop()
-	}
-	s.mu.Unlock()
-}
-
 // quiesceSession cancels any pending debounced write and waits for any
-// in-flight write callback to finish. Use it from t.Cleanup in tests that
+// in-flight write callback to finish. Call it before an explicit WriteFiles()
+// or before reading what the session wrote, and from t.Cleanup in tests that
 // call AddComment so t.TempDir's RemoveAll does not race with a delayed
 // disk write — on Windows that race manifests as "directory is not empty".
 func quiesceSession(t *testing.T, s *Session) {

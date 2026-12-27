@@ -138,6 +138,19 @@
     return coveredUpTo;
   }
 
+  function handleIndentedCodeToken(token, blocks, blockStart) {
+    var codeLines = token.content.replace(/\n$/, '').split('\n');
+    codeLines.forEach(function (line, ci) {
+      blocks.push({
+        startLine: blockStart + 1 + ci, endLine: blockStart + 1 + ci,
+        html: '<code class="hunkyard-code">' + (escapeHtml(line) || '&nbsp;') + '</code>',
+        isEmpty: false,
+        cssClass: 'code-line' + (ci === 0 ? ' code-first' : '') + (ci === codeLines.length - 1 ? ' code-last' : '')
+      });
+    });
+    return blockStart + codeLines.length;
+  }
+
   // Handle a list token (bullet or ordered) — split into per-item blocks.
   function handleListToken(tokens, i, _token, md, blocks, sourceLines, coveredUpTo, blockEnd) {
     var listCloseIdx = findCloseToken(tokens, i);
@@ -318,7 +331,10 @@
     }
 
     if (!preferredWidths.length) return '';
-    var weights = preferredWidths.map(function(length) { return Math.max(4, Math.min(48, length)); });
+    var capped = preferredWidths.map(function(length) { return Math.min(32, length); });
+    // A column narrower than a third of the widest one wraps inside words.
+    var narrowest = Math.max(4, Math.max.apply(null, capped) / 3);
+    var weights = capped.map(function(length) { return Math.max(narrowest, length); });
     var totalWeight = weights.reduce(function(total, weight) { return total + weight; }, 0);
 
     return '<colgroup>' + weights.map(function(weight, index) {
@@ -397,21 +413,32 @@
     return { nextIndex: tableCloseIdx + 1, coveredUpTo: coveredUpTo };
   }
 
-  // Lines between a blockquote's children. A bare `>` line inside an alert
-  // renders as an empty alert piece so the alert's border stays unbroken.
-  function addQuoteGapBlocks(openToken, wrapTokens, md, blocks, sourceLines, coveredUpTo, upTo) {
-    var alert = openToken.meta && openToken.meta.alert;
+  // Lines between a blockquote's children. A line holding only `>` markers
+  // renders as an empty quote piece so the quote's border stays unbroken.
+  function addQuoteGapBlocks(wrapTokens, md, blocks, sourceLines, coveredUpTo, upTo) {
     for (; coveredUpTo < upTo; coveredUpTo++) {
-      if (alert && /^\s*>\s*$/.test(sourceLines[coveredUpTo])) {
+      if (/^\s*(>\s*)+$/.test(sourceLines[coveredUpTo])) {
         blocks.push({
           startLine: coveredUpTo + 1, endLine: coveredUpTo + 1,
           html: md.renderer.render(wrapTokens, md.options, { gfmAlertContinued: true }),
-          isEmpty: false
+          isEmpty: false, cssClass: 'quote-gap'
         });
       } else {
         addGapLineBlocks(blocks, sourceLines, coveredUpTo, coveredUpTo + 1);
       }
     }
+    return coveredUpTo;
+  }
+
+  // Marks the pieces of one split blockquote so they can be drawn as one box.
+  function joinQuotePieces(pieces) {
+    pieces.forEach(function (piece, index) {
+      var classes = ['quote-piece'];
+      if (index === 0) classes.push('quote-first');
+      if (index === pieces.length - 1) classes.push('quote-last');
+      if (piece.cssClass) classes.push(piece.cssClass);
+      piece.cssClass = classes.join(' ');
+    });
   }
 
   // Handle a blockquote token — split into child blocks. Each child is wrapped
@@ -420,6 +447,7 @@
   function handleBlockquoteToken(tokens, i, md, blocks, sourceLines, coveredUpTo, blockStart, blockEnd) {
     var bqCloseIdx = findCloseToken(tokens, i);
     var wrapTokens = [tokens[i], tokens[bqCloseIdx]];
+    var firstPiece = blocks.length;
     var j = i + 1;
     var hasChildren = false;
 
@@ -428,7 +456,7 @@
       var childMap = tokens[j].map;
       var childCloseIdx = j;
       if (tokens[j].nesting === 1) childCloseIdx = findCloseToken(tokens, j);
-      addQuoteGapBlocks(tokens[i], wrapTokens, md, blocks, sourceLines, coveredUpTo, childMap[0]);
+      addQuoteGapBlocks(wrapTokens, md, blocks, sourceLines, coveredUpTo, childMap[0]);
       var childTokens = tokens.slice(j, childCloseIdx + 1);
       var childHtml = md.renderer.render(
         [wrapTokens[0]].concat(childTokens, [wrapTokens[1]]), md.options, { gfmAlertContinued: hasChildren });
@@ -451,8 +479,39 @@
       coveredUpTo = blockEnd;
     }
 
-    coveredUpTo = addGapLineBlocks(blocks, sourceLines, coveredUpTo, blockEnd);
+    coveredUpTo = addQuoteGapBlocks(wrapTokens, md, blocks, sourceLines, coveredUpTo, blockEnd);
+    joinQuotePieces(blocks.slice(firstPiece));
     return { nextIndex: bqCloseIdx + 1, coveredUpTo: coveredUpTo };
+  }
+
+  var COMMENT_OR_DETAILS_TAG = /<!--[\s\S]*?(?:-->|$)|<\/?details(?=[\s/>])[^>]*>/gi;
+
+  // A raw <details> that blank lines split across several blocks cannot wrap
+  // its body in the DOM. Its blocks carry the disclosure's id instead
+  // (detailsOpened on the opening block, detailsIn on the body), and the
+  // opening tag renders open so nothing under review starts out hidden.
+  function groupSplitDetails(blocks) {
+    var openIds = [];
+    blocks.forEach(function (block) {
+      if (openIds.length) block.detailsIn = openIds.slice();
+      if (!block.isHtmlBlock) return;
+      var openedHere = [];
+      Array.from(block.html.matchAll(COMMENT_OR_DETAILS_TAG)).forEach(function (match) {
+        if (match[0].startsWith('<!--')) return;
+        if (match[0].charAt(1) !== '/') openedHere.push(match);
+        else if (openedHere.length) openedHere.pop();
+        else openIds.pop();
+      });
+      if (!openedHere.length) return;
+      block.detailsOpened = openedHere.map(function (_, index) { return block.startLine + ':' + index; });
+      openIds = openIds.concat(block.detailsOpened);
+      // Last tag first, so earlier match positions stay valid.
+      openedHere.reverse().forEach(function (match) {
+        if (/\sopen(?=[\s=/>])/i.test(match[0])) return;
+        var nameEnd = match.index + '<details'.length;
+        block.html = block.html.slice(0, nameEnd) + ' open' + block.html.slice(nameEnd);
+      });
+    });
   }
 
   // ===== buildLineBlocks =====
@@ -476,6 +535,12 @@
       // Code blocks (fence): split into per-line blocks
       if (token.type === 'fence') {
         coveredUpTo = handleFenceToken(token, blocks, sourceLines, coveredUpTo, blockStart, blockEnd);
+        i++;
+        continue;
+      }
+
+      if (token.type === 'code_block') {
+        coveredUpTo = handleIndentedCodeToken(token, blocks, blockStart);
         i++;
         continue;
       }
@@ -518,7 +583,7 @@
 
       blocks.push({
         startLine: blockStart + 1, endLine: blockEnd,
-        html: html, isEmpty: false
+        html: html, isEmpty: false, isHtmlBlock: token.type === 'html_block'
       });
 
       i = closeIdx + 1;
@@ -526,6 +591,7 @@
     }
 
     addGapLineBlocks(blocks, sourceLines, coveredUpTo, totalLines);
+    groupSplitDetails(blocks);
     return blocks;
   }
 
@@ -534,10 +600,6 @@
     buildLineBlocks: buildLineBlocks,
     findCloseToken: findCloseToken,
     addGapLineBlocks: addGapLineBlocks,
-    handleFenceToken: handleFenceToken,
-    handleListToken: handleListToken,
-    handleTableToken: handleTableToken,
-    handleBlockquoteToken: handleBlockquoteToken,
     slugifyHeading: slugifyHeading
   };
   if (typeof window !== 'undefined') {

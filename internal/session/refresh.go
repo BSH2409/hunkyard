@@ -21,6 +21,5 @@ func (s *Session) RefreshWorkingTree() error {
 	if base == "" {
 		return fmt.Errorf("no base branch to refresh against")
 	}
-	s.invalidateWorkingTreeSnapshot()
 	return s.ChangeBaseBranch(base)
 }

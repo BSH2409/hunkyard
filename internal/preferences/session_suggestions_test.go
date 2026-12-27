@@ -186,7 +186,7 @@ func TestAutoPolishIsOffByDefault(t *testing.T) {
 		t.Error("session start would start a run for auto polish while it is off")
 	}
 	var line bytes.Buffer
-	runStatusline([]string{"--root", s.config.Root}, &line)
+	runStatusline([]string{"--root", s.config.Root}, strings.NewReader(""), &line)
 	if strings.Contains(line.String(), "polish") {
 		t.Errorf("statusline %q", line.String())
 	}
@@ -199,21 +199,21 @@ func TestAutoPolishIsOffByDefault(t *testing.T) {
 	if polish := run("maintain", "--auto", "--json", "--polish-now"); polish["status"] != "ran" || len(prompts) != 1 {
 		t.Fatalf("--polish-now while off: %v", polish)
 	}
-	if tip := s.AutoPolishTip(config.PreferencesMaintenance{Host: "claude"}); tip != "" {
+	if tip := s.AutoPolishTip(config.PreferencesMaintenance{Host: "claude"}, inventoryOf(t, s).Rules); tip != "" {
 		t.Errorf("the tip stays after a polish with nothing changed since: %q", tip)
 	}
 }
 
 func TestDoctorOverallIgnoresSuggestions(t *testing.T) {
-	check := func(name, status string) map[string]any { return map[string]any{"name": name, "status": status} }
+	check := func(name, status string) DoctorCheck { return DoctorCheck{Name: name, Status: status} }
 	for _, tc := range []struct {
-		checks []map[string]any
+		checks []DoctorCheck
 		want   string
 	}{
-		{[]map[string]any{check("store", "ok"), check("auto_polish", "info")}, "ok"},
-		{[]map[string]any{check("store", "ok"), check("codex_trust", "warn")}, "ok"},
-		{[]map[string]any{check("auto_polish", "info"), check("cron", "warn")}, "attention"},
-		{[]map[string]any{check("store", "fail")}, "attention"},
+		{[]DoctorCheck{check("store", "ok"), check("auto_polish", "info")}, "ok"},
+		{[]DoctorCheck{check("store", "ok"), check("codex_trust", "warn")}, "ok"},
+		{[]DoctorCheck{check("auto_polish", "info"), check("cron", "warn")}, "attention"},
+		{[]DoctorCheck{check("store", "fail")}, "attention"},
 	} {
 		if got := doctorOverall(tc.checks); got != tc.want {
 			t.Errorf("%v: %q, want %q", tc.checks, got, tc.want)

@@ -48,7 +48,7 @@ test('renderComposerHTML uses Cancel/Save with hunkyard btn classes', () => {
   });
   assert.ok(html.includes('class="btn btn-sm hunkyard-live-composer-cancel"'));
   assert.ok(html.includes('class="btn btn-sm btn-primary hunkyard-live-composer-save"'));
-  assert.ok(html.includes('class="hunkyard-live-composer-actions"'));
+  assert.ok(html.includes('class="comment-form-actions hunkyard-live-composer-actions"'));
 });
 
 test('chipLabel prefers accessible_name', () => {
@@ -77,4 +77,12 @@ test('chipLabel truncates long names', () => {
   const out = chipLabel({ accessible_name: long, outer_html: '', tag_chain: [] });
   assert.ok(out.length <= 61); // 60 + ellipsis
   assert.ok(out.endsWith('…'));
+});
+
+test('renderComposerHTML heads a new pin with its target, and leaves the target editor bare', () => {
+  const anchor = { pathname: '/', css_selector: 'h1', tag_chain: ['H1'], accessible_name: 'Title' };
+  assert.ok(renderComposerHTML(anchor).includes(
+    '<div class="comment-form-header">Comment on <span class="hunkyard-live-composer-target">Title</span></div>'));
+  assert.ok(renderComposerHTML(null).includes('<div class="comment-form-header">Choose a pin location</div>'));
+  assert.ok(!renderComposerHTML(anchor, true).includes('comment-form-header'));
 });

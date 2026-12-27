@@ -13,7 +13,7 @@ const MOVES = new Set(['j', 'down', 'k', 'up', 'pgdn', 'pgup', 'home', 'end'])
 
 const TAB_KEYS = new Set(['left', 'right', 'h', 'l'])
 
-const TABS: ViewState['tab'][] = ['inbox', 'rules', 'packs']
+const TABS: ViewState['tab'][] = ['suggestions', 'rules', 'packs']
 
 /** The tab step tabs away, stopping at the first and the last. */
 const steppedTab = (view: ViewState, step: number): ViewState['tab'] => TABS[Math.max(0, Math.min(TABS.length - 1, TABS.indexOf(view.tab) + step))]!

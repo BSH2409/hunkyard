@@ -50,6 +50,10 @@
     });
   }
 
+  function counted(count, noun) {
+    return count + ' ' + noun + (count === 1 ? '' : 's');
+  }
+
   // score(file, ctx) → { value, reasons }. ctx: { patterns, changedPaths,
   // coverage: {uncovered}, ruleFindings }.
   function score(file, ctx) {
@@ -60,11 +64,11 @@
     if (size > 0) {
       var sizeScore = Math.ceil(Math.log2(size + 1));
       value += sizeScore;
-      reasons.push(size + ' changed lines');
+      reasons.push(counted(size, 'changed line'));
     }
     if (!isTestPath(file.path) && !hasChangedTest(file.path, ctx.changedPaths)) { value += 2; reasons.push('no test changed for it'); }
-    if (ctx.coverage && ctx.coverage.uncovered > 0) { value += 2; reasons.push(ctx.coverage.uncovered + ' uncovered lines'); }
-    if (ctx.ruleFindings > 0) { value += Math.min(3, ctx.ruleFindings); reasons.push(ctx.ruleFindings + ' rule findings'); }
+    if (ctx.coverage && ctx.coverage.uncovered > 0) { value += 2; reasons.push(counted(ctx.coverage.uncovered, 'uncovered line')); }
+    if (ctx.ruleFindings > 0) { value += Math.min(3, ctx.ruleFindings); reasons.push(counted(ctx.ruleFindings, 'rule finding')); }
     return { value: value, reasons: reasons };
   }
 

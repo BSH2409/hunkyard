@@ -41,8 +41,8 @@ test-frontend:
 verify-assets:
 	npm run verify-assets:installed
 	npm run update-deps
-	git diff --exit-code -- web/dompurify.min.js web/markdown-it.min.js web/snapdom.min.js web/mermaid.min.js web/katex web/gemoji.min.js web/diff-match-patch.min.js web/pierre
-	test -z "$$(git status --porcelain -- web/pierre web/katex)"
+	git diff --exit-code -- web/dompurify.min.js web/markdown-it.min.js web/snapdom.min.js web/mermaid.min.js web/katex web/inter web/gemoji.min.js web/diff-match-patch.min.js web/pierre
+	test -z "$$(git status --porcelain -- web/pierre web/katex web/inter)"
 
 # Run Go benchmarks locally. Compare against a base with:
 #   git worktree add /tmp/hunkyard-base origin/main
@@ -87,11 +87,8 @@ e2e-failed:
 e2e-report:
 	cd test/e2e && npx playwright show-report
 
-e2e-live-utils:
-	node --test web/__tests__/*.test.js
-
 test-preview: build
 	@echo "Starting preview mode with sample page..."
 	./hunkyard preview test/preview-sample/index.html
 
-.PHONY: build build-all codex-plugin-zip generate verify-generate update-deps test test-frontend verify-assets setup-hooks clean test-diff test-live-cdp e2e-roundtrip test-daemon test-plan-daemon e2e e2e-failed e2e-report e2e-live-utils test-preview
+.PHONY: build build-all codex-plugin-zip generate verify-generate update-deps test test-frontend verify-assets setup-hooks clean test-diff test-live-cdp e2e-roundtrip test-daemon test-plan-daemon e2e e2e-failed e2e-report test-preview

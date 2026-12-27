@@ -15,7 +15,7 @@ Hunkyard runs on your computer. The maintainers run no servers that receive your
 | `~/.hunkyard/stats.json` | Local usage counts (reviews, rounds, comments) shown by `hunkyard stats` | Until you delete it; turn off with `"disable_stats": true` |
 | `~/.hunkyard/telemetry/` | Off unless you turn it on with `"telemetry": true` or `HUNKYARD_TELEMETRY=1`. When on, it records usage events: counts, durations, hashed identifiers and version numbers, never text from you, the agent or the repository. `hunkyard telemetry export` writes them to a file you can choose to share | Compressed after 7 days, deleted after 8 weeks |
 | `~/.hunkyard/update-check.json` | The date of the last update check and the latest version seen | Overwritten daily |
-| `~/.agents/hunkyard-preferences/` (or `$HUNKYARD_PREFERENCES_HOME`) | Preference rules, the feedback they came from with short code excerpts, and maintenance logs | Logs 30 days; rules and evidence until you retire or delete them |
+| `~/.hunkyard/preferences/` (or `$HUNKYARD_PREFERENCES_HOME/preferences/`) | Preference rules, the feedback they came from with short code excerpts, and maintenance logs | Logs 30 days; rules and evidence until you retire or delete them |
 
 You can delete any of these at any time.
 

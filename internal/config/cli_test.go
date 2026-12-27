@@ -97,7 +97,7 @@ func TestCurrentConfigOutputPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := ResolveOutputDir("", cfg); got != globalOutput {
+	if got := cfg.Output; got != globalOutput {
 		t.Fatalf("global output = %q, want %q", got, globalOutput)
 	}
 
@@ -117,12 +117,8 @@ func TestCurrentConfigOutputPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := ResolveOutputDir("", cfg); got != projectOutput {
+	if got := cfg.Output; got != projectOutput {
 		t.Fatalf("project output = %q, want %q", got, projectOutput)
-	}
-	explicitOutput := t.TempDir()
-	if got := ResolveOutputDir(explicitOutput, cfg); got != explicitOutput {
-		t.Fatalf("explicit output = %q, want %q", got, explicitOutput)
 	}
 }
 

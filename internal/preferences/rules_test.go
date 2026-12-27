@@ -46,7 +46,7 @@ func TestRuleExplicitAndDuplicateEvidence(t *testing.T) {
 	if r["status"] != "active" {
 		t.Fatal("explicit evidence did not activate rule")
 	}
-	r, err = c.confirm(r["id"].(string), o)
+	r, err = confirmRule(c, r["id"].(string), o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestRuleIndependentEvidence(t *testing.T) {
 			var r rule
 			for i, session := range []string{"s1", "s1", "s2"} {
 				var err error
-				r, err = c.confirm("rule-1", observationFixture(strconv.Itoa(i), session, "alpha-a1b2c3d4e5f6"))
+				r, err = confirmRule(c, "rule-1", observationFixture(strconv.Itoa(i), session, "alpha-a1b2c3d4e5f6"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -86,7 +86,7 @@ func TestRuleIndependentEvidence(t *testing.T) {
 			}
 			if kind == "global" {
 				var err error
-				r, err = c.confirm("rule-1", observationFixture("other", "s3", "beta-a1b2c3d4e5f6"))
+				r, err = confirmRule(c, "rule-1", observationFixture("other", "s3", "beta-a1b2c3d4e5f6"))
 				if err != nil || r["status"] != "active" {
 					t.Fatalf("independent repository evidence: %v", err)
 				}
@@ -101,7 +101,7 @@ func TestRuleCoreDormancyAndRetirement(t *testing.T) {
 	var r rule
 	for i, session := range []string{"s1", "s1", "s2", "s2", "s3"} {
 		var err error
-		r, err = c.confirm("rule-1", observationFixture(strconv.Itoa(i), session, "alpha-a1b2c3d4e5f6"))
+		r, err = confirmRule(c, "rule-1", observationFixture(strconv.Itoa(i), session, "alpha-a1b2c3d4e5f6"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -246,7 +246,7 @@ func TestRuleReferenceParity(t *testing.T) {
 					}
 					got, err = c.upsertExplicit(action["observation"].(map[string]any), action["directive"].(string), action["scope"].(map[string]any), surfaces)
 				case "confirm":
-					got, err = c.confirm(action["rule_id"].(string), action["observation"].(map[string]any))
+					got, err = confirmRule(c, action["rule_id"].(string), action["observation"].(map[string]any))
 				case "retire":
 					got, err = c.retire(action["rule_id"].(string))
 				default:
@@ -315,4 +315,18 @@ func TestRestatingARetiredRuleReactivatesIt(t *testing.T) {
 	if again["status"] != "active" {
 		t.Fatalf("restated rule status = %v, want active", again["status"])
 	}
+}
+
+func confirmRule(c *catalog, id string, observation map[string]any) (rule, error) {
+	next, err := c.findRule(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := addObservation(next, observation, false, c.store.config.Clock()); err != nil {
+		return nil, err
+	}
+	if err := recomputeRule(next, c.store.config.Clock()); err != nil {
+		return nil, err
+	}
+	return c.replaceRule(next)
 }

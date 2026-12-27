@@ -50,12 +50,16 @@ func (s *Store) runSchedule(current *generation, p config.PreferencesMaintenance
 func (r runSchedule) statuslineParts() (maintenance, polish string) {
 	maintenance = r.Maintenance.Next
 	switch {
+	case retryableFailure(r.Maintenance.Failed):
+		maintenance = "retrying"
 	case r.Maintenance.Failed != "":
 		maintenance = "failed"
 	case r.Maintenance.State == timingIdle || r.Maintenance.State == timingOff && r.Pending == 0:
 		maintenance = "ok"
 	}
 	switch {
+	case retryableFailure(r.Polish.Failed):
+		polish = " · polish retrying"
 	case r.Polish.Failed != "":
 		polish = " · polish failed"
 	case r.Polish.State != timingOff:
@@ -140,10 +144,9 @@ func (s *Store) jobRunning(job string) bool {
 
 // MaintenanceSummary is the Yard's help line value for automatic
 // maintenance: "off", "idle", "running", or "next" and when, with the last
-// run's failure when it failed.
-func (s *Store) MaintenanceSummary(p config.PreferencesMaintenance) string {
-	current, _ := s.loadCurrent()
-	timing := s.maintenanceTiming(s.unprocessedCount(current), p)
+// run's failure when it failed. pending is how many observations wait.
+func (s *Store) MaintenanceSummary(p config.PreferencesMaintenance, pending int) string {
+	timing := s.maintenanceTiming(pending, p)
 	return timingSummary(timing, "last run failed: "+timing.Failed)
 }
 

@@ -39,7 +39,7 @@ func TestHandleFinish_CustomProjectPrompt(t *testing.T) {
 		"prompts": { "on_finish_approved": "inline:Proceed with the custom playbook." }
 	}`), 0644)
 
-	req := httptest.NewRequest("POST", "/api/project-prompts/trust", strings.NewReader(`{"mode":"always"}`))
+	req := httptest.NewRequest("POST", "/api/project-prompts/trust", strings.NewReader(`{"mode":"always","content_hash":"`+projectTrust(t, s).ContentHash+`"}`))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)

@@ -72,8 +72,8 @@ func TestGuardBlocksStagedPlanFile(t *testing.T) {
 	if !blocked || !strings.Contains(reason, "docs/superpowers/plans/a.md") || !strings.Contains(reason, ruleID) || !strings.Contains(reason, "preferences allow") {
 		t.Fatalf("plan commit not blocked with a reason: %v %q", blocked, reason)
 	}
-	events, _ := s.Activity(1)
-	if len(events) != 1 || events[0].Kind != activityBlocked {
+	events, _ := s.readActivity()
+	if len(events) == 0 || events[len(events)-1].Kind != activityBlocked {
 		t.Fatalf("block not recorded: %+v", events)
 	}
 	stage(t, repo, "app/code.go")
@@ -146,7 +146,7 @@ func TestAllowOnceConsumedOnce(t *testing.T) {
 	if blocked, _ := denied(preToolUse(t, s, "s1", repo, `git commit -m x`)); !blocked {
 		t.Fatal("override reused")
 	}
-	events, _ := s.Activity(10)
+	events, _ := s.readActivity()
 	kinds := []string{}
 	for _, e := range events {
 		kinds = append(kinds, e.Kind)

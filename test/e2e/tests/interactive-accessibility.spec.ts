@@ -44,6 +44,23 @@ test.describe('Interactive accessibility', () => {
     expect(results.violations.map(({ id, impact }) => ({ id, impact }))).toEqual([]);
   });
 
+  test('every kind of control shows the same keyboard focus ring', async ({ page }) => {
+    await page.keyboard.press('Tab');
+    const brand = await page.evaluate(() => {
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--hunkyard-brand)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    for (const id of ['#finishBtn', '#settingsToggle', '#inboxLink', '#singleFileToggle', '#fileTreeFilter', '#scopeToggle .toggle-btn:not([disabled])']) {
+      const control = page.locator(id).first();
+      await control.focus();
+      await expect(control, id).toHaveCSS('outline', `${brand} solid 2px`);
+    }
+  });
+
   test('comments filter follows the ARIA radiogroup keyboard pattern', async ({ page, request }) => {
     const mdPath = await getMdPath(request);
     await addComment(request, mdPath, 1, 'Open filter comment');

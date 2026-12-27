@@ -32,6 +32,17 @@ for (const font of readdirSync("node_modules/katex/dist/fonts").filter(name => n
 writeFileSync(`${katexDir}/katex.min.css`, readFileSync("node_modules/katex/dist/katex.min.css", "utf8")
   .replace(/url\(fonts\/([^)]+\.woff2)\) format\("woff2"\)(?:,url\([^)]+\) format\("[^"]+"\))*/g, 'url($1) format("woff2")'));
 
+// Inter — the interface font (@font-face in theme.css): the variable weight axis
+// for Latin text, with the licence it is distributed under.
+const interDir = `${dest}/inter`;
+rmSync(interDir, { recursive: true, force: true });
+mkdirSync(interDir);
+for (const subset of ["latin", "latin-ext", "vietnamese"]) {
+  const font = `inter-${subset}-wght-normal.woff2`;
+  cpSync(`node_modules/@fontsource-variable/inter/files/${font}`, `${interDir}/${font}`);
+}
+cpSync("node_modules/@fontsource-variable/inter/LICENSE", `${interDir}/LICENSE`);
+
 // gemoji — GitHub's emoji shortcode table (:tada: → 🎉), as window.hunkyard.emojiShortcodes.
 const shortcodes = {};
 for (const entry of gemoji) for (const name of entry.names) shortcodes[name] = entry.emoji;
@@ -64,7 +75,7 @@ const manifestedAssets = readFileSync("ASSETS-PROVENANCE.txt", "utf8")
 const embeddedAssets = readdirSync(dest)
   .filter(name => name.endsWith(".min.js"))
   .map(name => `${dest}/${name}`)
-  .concat([`${dest}/pierre`, `${dest}/katex`])
+  .concat([`${dest}/pierre`, `${dest}/katex`, `${dest}/inter`])
   .sort();
 for (const [label, assets] of [["manifest", manifestedAssets], ["web directory", embeddedAssets]]) {
   if (JSON.stringify(assets) !== JSON.stringify(generatedAssets)) {

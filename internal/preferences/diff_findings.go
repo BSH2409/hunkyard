@@ -2,18 +2,10 @@ package preferences
 
 import (
 	"fmt"
+	"os"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
 )
-
-// AddedLine is one line a change adds, as the review daemon sees it.
-type AddedLine struct {
-	Path   string
-	Number int
-	Text   string
-}
 
 // DiffFinding is one added line that an active diff_check guard flags.
 type DiffFinding struct {
@@ -30,15 +22,17 @@ const (
 	activityRuleDismissed = "rule_dismissed"
 )
 
-type diffCheckBinding struct {
-	ruleID, directive, name string
+type boundCheck struct {
+	ruleID, directive string
+	check             DiffCheck
 }
 
 // diffChecksFor returns the diff_check guards whose rule is active and
 // applies to repoKey (global rules always do).
-func (s *Store) diffChecksFor(repoKey string) []diffCheckBinding {
+func (s *Store) diffChecksFor(repoKey string) []boundCheck {
 	guards := slices.DeleteFunc(s.loadGuards(), func(g guard) bool {
-		return g.Kind != "diff_check" || len(g.Patterns) == 0 || diffChecks[g.Patterns[0]] == nil
+		_, known := g.diffCheck()
+		return !known
 	})
 	if len(guards) == 0 {
 		return nil
@@ -47,64 +41,45 @@ func (s *Store) diffChecksFor(repoKey string) []diffCheckBinding {
 	if err != nil || current == nil {
 		return nil
 	}
-	var checks []diffCheckBinding
+	var checks []boundCheck
 	for _, g := range guards {
 		r := current.findActiveRule(g.RuleID)
-		if r == nil {
+		if r == nil || !appliesTo(r, repoKey) {
 			continue
 		}
-		scope := record(r["scope"])
-		if scope["kind"] == "repository" && textField(scope["repo_key"]) != repoKey {
-			continue
-		}
-		checks = append(checks, diffCheckBinding{ruleID: g.RuleID, directive: textField(r["directive"]), name: g.Patterns[0]})
+		check, _ := g.diffCheck()
+		checks = append(checks, boundCheck{ruleID: g.RuleID, directive: textField(r["directive"]), check: check})
 	}
 	return checks
 }
 
-// DiffFindings runs every applicable diff_check guard over lines, file by
-// file.
-func (s *Store) DiffFindings(repoKey string, lines []AddedLine) []DiffFinding {
-	return diffFindings(s.diffChecksFor(repoKey), lines)
+func appliesTo(r rule, repoKey string) bool {
+	scope := record(r["scope"])
+	return scope["kind"] != "repository" || textField(scope["repo_key"]) == repoKey
 }
 
-func diffFindings(checks []diffCheckBinding, lines []AddedLine) []DiffFinding {
-	if len(checks) == 0 {
-		return nil
+// DiffFindings runs every applicable diff_check guard over the lines files add.
+func (s *Store) DiffFindings(repoKey string, files []ChangedFile) []DiffFinding {
+	findings, failures := s.diffFindings(s.diffChecksFor(repoKey), files)
+	for _, failure := range failures {
+		fmt.Fprintf(os.Stderr, "preferences: %v\n", failure)
 	}
-	byPath := map[string][]AddedLine{}
-	paths := []string{}
-	for _, l := range lines {
-		if _, seen := byPath[l.Path]; !seen {
-			paths = append(paths, l.Path)
-		}
-		byPath[l.Path] = append(byPath[l.Path], l)
-	}
-	sort.Strings(paths)
-	var findings []DiffFinding
+	return findings
+}
+
+// diffFindings also returns why checks failed to run; the others still count.
+func (s *Store) diffFindings(checks []boundCheck, files []ChangedFile) (findings []DiffFinding, failures []error) {
+	files = slices.SortedStableFunc(slices.Values(files), func(a, b ChangedFile) int { return strings.Compare(a.Path, b.Path) })
 	for _, c := range checks {
-		for _, path := range paths {
-			findings = append(findings, runDiffCheck(c, path, byPath[path])...)
+		found, err := s.runCheck(c.check, files)
+		if err != nil {
+			failures = append(failures, err)
+		}
+		for _, finding := range found {
+			findings = append(findings, DiffFinding{RuleID: c.ruleID, Directive: c.directive, Check: c.check.Name, Path: finding.line.Path, Line: finding.line.Number, Message: finding.message})
 		}
 	}
-	return findings
-}
-
-func runDiffCheck(c diffCheckBinding, path string, added []AddedLine) []DiffFinding {
-	texts := make([]string, len(added))
-	for i, l := range added {
-		texts[i] = l.Text
-	}
-	var findings []DiffFinding
-	for _, raw := range diffChecks[c.name](path, texts) {
-		index, message, _ := strings.Cut(raw, ": ")
-		i, err := strconv.Atoi(index)
-		if err != nil || i < 0 || i >= len(added) {
-			continue
-		}
-		findings = append(findings, DiffFinding{RuleID: c.ruleID, Directive: c.directive, Check: c.name, Path: path, Line: added[i].Number, Message: message})
-	}
-	return findings
+	return findings, failures
 }
 
 // RecordRuleVerdict records a reviewer's verdict on a rule finding: a

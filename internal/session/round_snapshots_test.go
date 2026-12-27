@@ -201,7 +201,7 @@ func TestMigrate_BothFolderAndOrphanSidecar_FolderWins(t *testing.T) {
 	}
 }
 
-// --- Task 3: loadHunkyardJSON / saveHunkyardJSON / clearHunkyardJSON folder layout ---
+// --- loadHunkyardJSON / saveHunkyardJSON folder layout ---
 
 func TestSaveAndLoadHunkyardJSON_FolderLayout(t *testing.T) {
 	dir := t.TempDir()
@@ -220,25 +220,6 @@ func TestSaveAndLoadHunkyardJSON_FolderLayout(t *testing.T) {
 	}
 	if got.Branch != "main" {
 		t.Fatalf("round-trip failed: %+v", got)
-	}
-}
-
-func TestClearReviewFolder_RemovesFolder(t *testing.T) {
-	dir := t.TempDir()
-	identity := filepath.Join(dir, ".hunkyard")
-	if err := saveHunkyardJSON(identity, HunkyardJSON{Branch: "main", Files: map[string]HunkyardJSONFile{}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := saveSnapshotsFile(ReviewPathsFor(identity).Snapshots, SnapshotsFile{RoundSnapshots: map[string]map[int]RoundSnapshot{}}); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := clearReviewFolder(identity); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := os.Stat(identity); !os.IsNotExist(err) {
-		t.Fatalf("folder not removed: err=%v", err)
 	}
 }
 

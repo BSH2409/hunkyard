@@ -51,11 +51,24 @@ test('added and deleted images show their one side without a toggle', () => {
   assert.deepEqual(imgs(deleted).map((i) => i.attrs.src), ['/b']);
 });
 
-test('a broken image falls back once', () => {
+test('the image diff falls back once, when no side can load', () => {
   let fallbacks = 0;
   const root = imageDiff.build({ path: 'a.png', status: 'modified', baseUrl: '/b', headUrl: '/h', onFallback: () => { fallbacks++; } });
   imgs(root)[0].fire('error');
+  assert.equal(fallbacks, 0);
+  imgs(root)[1].fire('error');
   imgs(root)[1].fire('error');
   assert.equal(fallbacks, 1);
 });
 
+test('one failed side keeps the other and offers a retry', () => {
+  const root = imageDiff.build({ path: 'a.png', status: 'modified', baseUrl: '/b', headUrl: '/h' });
+  buttons(root)[1].fire('click');
+  imgs(root)[0].fire('error');
+  assert.equal(root.dataset.mode, 'side');
+  const text = all(root, (n) => n.tagName === 'SPAN').map((n) => n.textContent);
+  assert.ok(text.includes('Could not load the previous image.'), text.join('|'));
+  assert.ok(buttons(root).some((b) => b.textContent === 'Retry'));
+  assert.equal(imgs(root)[0].hidden, true);
+  assert.equal(imgs(root)[1].hidden, false);
+});

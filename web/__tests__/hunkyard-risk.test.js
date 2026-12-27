@@ -28,3 +28,10 @@ test('compare orders by score, then path', () => {
   const sorted = ['c.go', 'a.go', 'b.go'].map((p) => ({ path: p })).sort(risk.compare(scores, (x, y) => (x < y ? -1 : x > y ? 1 : 0)));
   assert.deepEqual(sorted.map((f) => f.path), ['b.go', 'a.go', 'c.go']);
 });
+
+test('a count of one reads in the singular', () => {
+  const { reasons } = risk.score({ ...base, additions: 1 }, ctx({ coverage: { uncovered: 1 }, ruleFindings: 1 }));
+  assert.ok(reasons.includes('1 changed line'), reasons.join());
+  assert.ok(reasons.includes('1 uncovered line'), reasons.join());
+  assert.ok(reasons.includes('1 rule finding'), reasons.join());
+});

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // polishRun is what makes a resolveRun a polish: the model's calls over
@@ -20,7 +21,6 @@ type polishRun struct {
 	call      int                       // the call running, from 1
 	proposals []preferences.Advice      // made and not yet shown
 	dropped   int                       // made, but not ones the Yard can apply to the rules as they are
-	reviewed  int                       // rules the finished calls reviewed
 }
 
 // polishScope is the scope the Rules tab's scope filter shows: every scope
@@ -64,7 +64,7 @@ func (m Model) startPolish() (Model, *Effect) {
 		m.message = "No rules of your own to polish in " + m.polishScopeName() + "."
 	case scopes > 1:
 		m.showMenu, m.menuCursor = false, 0
-		m.form = form{kind: formPolish, step: stepConfirm, choice: confirmNo}
+		m.form = form{kind: formPolish, step: stepConfirm, choice: termui.AnswerNo}
 	default:
 		return m.beginPolish()
 	}
@@ -73,13 +73,13 @@ func (m Model) startPolish() (Model, *Effect) {
 
 // polishQuestion is what the confirmation of a polish of several scopes
 // says it covers.
-func (m Model) polishQuestion(width int) []line {
+func (m Model) polishQuestion(width int) []termui.Line {
 	batches := preferences.PolishBatches(m.inventory, m.polishScope())
 	rules, scopes := polishExtent(batches)
-	covers := plural(rules, "rule") + " in " + strconv.Itoa(scopes) + " scopes go to " + m.polishAdviserLabel + " in " + plural(len(batches), "call") + "."
-	lines := append([]line{plain("Polish every scope?")}, plainLines(wrap(covers, width))...)
-	for _, text := range wrap("To polish one scope, show it with o first. No rule changes until you apply a proposal.", width) {
-		lines = append(lines, dim(text))
+	covers := termui.Plural(rules, "rule") + " in " + strconv.Itoa(scopes) + " scopes go to " + m.polishAdviserLabel + " in " + termui.Plural(len(batches), "call") + "."
+	lines := append([]termui.Line{termui.Plain("Polish every scope?")}, termui.PlainLines(termui.Wrap(covers, width))...)
+	for _, text := range termui.Wrap("To polish one scope, show it with o first. No rule changes until you apply a proposal.", width) {
+		lines = append(lines, termui.Dim(text))
 	}
 	return lines
 }
@@ -103,7 +103,7 @@ func batchLabel(batch preferences.PolishBatch) string {
 	for _, s := range batch.Scopes() {
 		names = append(names, scopeName(scope{s.ScopeKind, s.RepoKey}))
 	}
-	return strings.Join(names, ", ") + " · " + plural(len(batch.Rules), "rule")
+	return strings.Join(names, ", ") + " · " + termui.Plural(len(batch.Rules), "rule")
 }
 
 // polishCallStarted shows the next call's scopes in place of the last
@@ -124,16 +124,16 @@ func (m Model) polishCallStarted() Model {
 // polishTitle is "Polishing with claude · haiku" with the seconds and, when
 // there are several, the call; once the proposals are walked, "Polished
 // with claude · haiku" and the proposal's place among them.
-func (r resolveRun) polishTitle() line {
+func (r resolveRun) polishTitle() termui.Line {
 	label := r.polish.adviser
 	if r.position > 0 {
-		return line{{text: "Polished with " + label, attr: ansiBold}, {text: " · " + strconv.Itoa(r.position) + " of " + strconv.Itoa(r.total), attr: ansiDim}}
+		return termui.Line{{Text: "Polished with " + label, Attr: termui.AttrBold}, {Text: " · " + strconv.Itoa(r.position) + " of " + strconv.Itoa(r.total), Attr: termui.AttrDim}}
 	}
 	detail := " · " + strconv.Itoa(r.elapsed) + "s"
 	if calls := len(r.polish.batches); calls > 1 {
 		detail += " · call " + strconv.Itoa(max(1, r.polish.call)) + " of " + strconv.Itoa(calls)
 	}
-	return line{{text: "Polishing with " + label, attr: ansiBold}, {text: detail, attr: ansiDim}}
+	return termui.Line{{Text: "Polishing with " + label, Attr: termui.AttrBold}, {Text: detail, Attr: termui.AttrDim}}
 }
 
 // PolishFinished takes the proposals of a polish run, or the error that
@@ -145,19 +145,19 @@ func (m Model) PolishFinished(result preferences.PolishResult, err error) (Model
 	if !r.polish.active || r.phase != resolveRunning {
 		return m, nil
 	}
-	r.polish.proposals, r.polish.dropped, r.polish.reviewed = result.Proposals, result.Dropped, result.Rules
+	r.polish.proposals, r.polish.dropped = result.Proposals, result.Dropped
 	r.total = len(result.Proposals)
 	switch {
 	case err != nil:
 		m = m.callFailed(err)
 		if total := m.resolve.total; total > 0 {
-			m.resolve.failure += "; the calls that finished made " + plural(total, "proposal") + ", shown next."
+			m.resolve.failure += "; the calls that finished made " + termui.Plural(total, "proposal") + ", shown next."
 		}
 		return m, nil
 	case r.total == 0:
-		r.phase, r.advice = resolveShown, preferences.Advice{Action: "leave", Reason: "No change proposed for the " + plural(result.Rules, "rule") + " reviewed."}
+		r.phase, r.advice = resolveShown, preferences.Advice{Action: "leave", Reason: "No change proposed for the " + termui.Plural(result.Rules, "rule") + " reviewed."}
 		if result.Dropped > 0 {
-			r.advice.Reason = "None of the " + plural(result.Dropped, "change") + " proposed can be applied to the rules as they are."
+			r.advice.Reason = "None of the " + termui.Plural(result.Dropped, "change") + " proposed can be applied to the rules as they are."
 		}
 		return m, nil
 	}
@@ -250,8 +250,11 @@ func (m Model) editPolishProposal() (Model, *Effect) {
 // againHint is what the footer says to press after a login that the run's
 // failure asked for.
 func (r resolveRun) againHint() string {
-	if r.polish.active {
+	switch {
+	case r.polish.active:
 		return "Press P to polish again."
+	case r.isCheck:
+		return "Press W to write the check again."
 	}
 	return "Press A to resolve the item again."
 }

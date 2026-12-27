@@ -11,21 +11,28 @@ import (
 	"github.com/BSH2409/hunkyard/internal/localonly"
 )
 
-// OpenBrowserWithCommand launches url with the configured opener before falling
-// back to platform defaults.
+// OpenBrowserWithCommand opens url once the server behind it has had a
+// moment to start, and prints a warning when no browser opens.
 func OpenBrowserWithCommand(url, openCmd string) {
+	time.Sleep(200 * time.Millisecond)
+	if err := Open(url, openCmd); err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
+	}
+}
+
+// Open opens url with the configured opener before falling back to platform
+// defaults. It returns when the opener exits.
+func Open(url, openCmd string) error {
 	if localonly.Enabled() {
 		if err := localonly.CheckURL(url); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return
+			return err
 		}
 		openCmd = ""
 	}
-	time.Sleep(200 * time.Millisecond)
 	if tryOpenBrowser(browserCommandSpecs(runtime.GOOS, url, strings.TrimSpace(openCmd), systemIsWSL(), commandExists), runBrowserCommand) {
-		return
+		return nil
 	}
-	fmt.Fprintf(os.Stderr, "Warning: could not open browser automatically; open %s manually\n", url)
+	return fmt.Errorf("could not open browser automatically; open %s manually", url)
 }
 
 type browserCommandSpec struct {

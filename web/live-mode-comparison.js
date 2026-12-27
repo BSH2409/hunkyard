@@ -90,15 +90,15 @@
     dialog.setAttribute('aria-labelledby', 'liveComparisonTitle');
     dialog.innerHTML =
       '<header><h2 id="liveComparisonTitle">Visual comparison</h2>' +
-        '<button type="button" class="btn btn-sm" autofocus>Close</button></header>' +
+        window.hunkyard.icons.CLOSE_BUTTON + '</header>' +
       '<label class="hunkyard-live-comparison-target" hidden>Target <select></select></label>' +
       '<label class="hunkyard-live-comparison-target" hidden>Capture <select></select></label>' +
       '<div class="hunkyard-live-comparison-retain">' +
         '<button type="button" class="btn btn-sm" hidden>Save round capture</button>' +
         '<a hidden></a><span role="status"></span></div>' +
-      '<div class="hunkyard-live-comparison-toggle" role="group" aria-label="Comparison view">' +
-        '<button type="button" class="btn btn-sm" data-view="original" aria-pressed="true">Original</button>' +
-        '<button type="button" class="btn btn-sm" data-view="current" aria-pressed="false">Current</button></div>' +
+      '<div class="comments-filter-toggle hunkyard-live-comparison-toggle" role="group" aria-label="Comparison view">' +
+        '<button type="button" class="toggle-btn active" data-view="original" aria-pressed="true">Original</button>' +
+        '<button type="button" class="toggle-btn" data-view="current" aria-pressed="false">Current</button></div>' +
       '<div class="hunkyard-live-comparison-images">' +
         '<figure data-side="original"><figcaption><strong>Original</strong> <span></span></figcaption>' +
           '<img alt="Original capture"><p role="status" hidden>The original capture could not be loaded.</p></figure>' +
@@ -244,6 +244,7 @@
         dialog.dataset.view = button.dataset.view;
         dialog.querySelectorAll('button[data-view]').forEach(function (option) {
           option.setAttribute('aria-pressed', String(option === button));
+          option.classList.toggle('active', option === button);
         });
       });
     });
@@ -274,7 +275,7 @@
     dialog.className = 'hunkyard-live-comparison';
     dialog.setAttribute('aria-labelledby', 'liveAreaEvidenceTitle');
     dialog.innerHTML = '<header><h2 id="liveAreaEvidenceTitle">Area evidence</h2>' +
-      '<button type="button" class="btn btn-sm" autofocus>Close</button></header>' +
+      window.hunkyard.icons.CLOSE_BUTTON + '</header>' +
       '<figure class="hunkyard-live-area-evidence"><figcaption></figcaption>' +
       '<img alt="Captured review area" hidden><p role="status" hidden>Screenshot unavailable. The selected bounds are shown above.</p></figure>';
     dialog.querySelector('figcaption').textContent =

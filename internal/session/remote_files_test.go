@@ -122,7 +122,7 @@ func TestSession_ReadFileAtSHA_RemoteMode(t *testing.T) {
 		},
 	}
 
-	first, err := s.readFileAtSHA("abc123", "x.go")
+	first, err := s.readFileAtSHAForFocus(s.Focus, "abc123", "x.go")
 	if err != nil {
 		t.Fatalf("first read failed: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestSession_ReadFileAtSHA_RemoteMode(t *testing.T) {
 		t.Errorf("first read returned %q", first)
 	}
 
-	second, err := s.readFileAtSHA("abc123", "x.go")
+	second, err := s.readFileAtSHAForFocus(s.Focus, "abc123", "x.go")
 	if err != nil {
 		t.Fatalf("second read failed: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestSession_ReadFileAtSHA_RemoteModePropagatesError(t *testing.T) {
 		},
 	}
 
-	_, err := s.readFileAtSHA("abc", "x.go")
+	_, err := s.readFileAtSHAForFocus(s.Focus, "abc", "x.go")
 	if !errors.Is(err, wantErr) {
 		t.Errorf("got err %v, want %v", err, wantErr)
 	}
@@ -190,7 +190,7 @@ func TestSession_ReadFileAtSHA_RemoteFallsBackWhenURLUnparseable(t *testing.T) {
 		},
 	}
 
-	got, err := s.readFileAtSHA("abc", "x.go")
+	got, err := s.readFileAtSHAForFocus(s.Focus, "abc", "x.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestSession_ReadFileAtSHA_LocalModeUsesVCS(t *testing.T) {
 		},
 	}
 
-	got, err := s.readFileAtSHA("abc", "x.go")
+	got, err := s.readFileAtSHAForFocus(s.Focus, "abc", "x.go")
 	if err != nil {
 		t.Fatal(err)
 	}

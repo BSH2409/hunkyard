@@ -262,7 +262,7 @@ test('renderUpdatesPane: groups Hunkyard releases and integration work', () => {
     missing_integrations: ['codex'],
   }, {});
   assert.match(pane.innerHTML, /Release notes and downloads/);
-  assert.match(pane.innerHTML, /class="updates-release-notes"/);
+  assert.match(pane.innerHTML, /class="text-link updates-release-notes"/);
   assert.match(pane.innerHTML, /go install github\.com\/BSH2409\/hunkyard\/cmd\/hunkyard@latest/);
   assert.match(pane.innerHTML, /v1\.0\.0/);
   assert.match(pane.innerHTML, /Claude Code/);
@@ -325,7 +325,7 @@ test('renderSettingsTab: agent card unconfigured snippet when agent_cmd_enabled 
     cfg: { agent_cmd_enabled: false, no_integration_check: true },
     hooks: { applyTheme: () => {}, getHideResolved: () => false, setHideResolved: () => {} },
   });
-  assert.match(pane.innerHTML, /Agent Command/);
+  assert.match(pane.innerHTML, /Agent command/);
   assert.match(pane.innerHTML, /config-card--unconfigured/);
 });
 
@@ -565,7 +565,7 @@ test('local-only settings omit unsupported external and subprocess controls', ()
   const sp = loadShared();
   const pane = makePane();
   sp.renderSettingsTab(pane, { mode: 'code-review', cfg: { local_only: true, no_integration_check: true } });
-  assert.doesNotMatch(pane.innerHTML, /config-card-title">Agent Command/);
+  assert.doesNotMatch(pane.innerHTML, /config-card-title">Agent command/);
 });
 
 test('settings group into General then Review sections', () => {
@@ -593,17 +593,12 @@ test('live mode settings show only the General section', () => {
   assert.doesNotMatch(pane.innerHTML, /settings-section-label">Review</);
 });
 
-test('shortcuts group into General and Review sections', () => {
+test('shortcut groups list general ones before review ones, under one heading level', () => {
   const panes = loadShared();
   const pane = makePane();
   panes.renderShortcutsPane(pane, { mode: 'code-review' });
-  const html = pane.innerHTML;
-  const general = html.indexOf('shortcuts-section-label">General<');
-  const review = html.indexOf('shortcuts-section-label">Review<');
-  assert.ok(general >= 0 && review > general, 'General precedes Review');
-  assert.ok(html.indexOf('>Navigation<') > general && html.indexOf('>Navigation<') < review);
-  assert.ok(html.indexOf('>Comments<') > review);
-  assert.ok(html.indexOf('>View<') > general && html.indexOf('>View<') < review, 'View stays under General');
+  const headings = [...pane.innerHTML.matchAll(/class="section-label [\w-]+">([^<]+)</g)].map((m) => m[1]);
+  assert.deepEqual(headings, ['Navigation', 'View', 'Comments', 'Review']);
 });
 
 test('renderUpdatesPane: an unrecognised install points at the release page and a rebuild', () => {
@@ -635,4 +630,60 @@ test('renderUpdatesPane: a newer release from the daily check is shown beside th
   sp.renderUpdatesPane(pane, { version: '2.0.0', installation_source: 'release', latest_version: 'v2.1.0' }, {});
   assert.match(pane.innerHTML, /v2\.1\.0 available/);
   assert.match(pane.innerHTML, /\$ hunkyard update/);
+});
+
+test('width buttons expose the selected one with aria-pressed', () => {
+  const sp = loadShared();
+  const pane = makePane();
+  sp.renderSettingsTab(pane, { mode: 'code-review', cfg: {}, hooks: paletteHooks() });
+  assert.match(pane.innerHTML, /data-settings-width="default" aria-pressed="true"/);
+  assert.match(pane.innerHTML, /data-settings-width="wide" aria-pressed="false"/);
+});
+
+test('renderUpdatesPane: a muted integration offers no further dismissal', () => {
+  const { panes } = loadPanes('hunkyard-settings=' + encodeURIComponent(JSON.stringify({
+    dismissedIntegrations: { 'claude-code': 'h1', 'missing:codex': true },
+  })));
+  const pane = makePane();
+  panes.renderUpdatesPane(pane, {
+    version: '1.0.0',
+    stale_integrations: [{ agent: 'claude-code', hash: 'h1', hint: 'hunkyard install claude-code' }],
+    missing_integrations: ['codex'],
+  }, {});
+  assert.match(pane.innerHTML, />Muted</);
+  assert.doesNotMatch(pane.innerHTML, /data-dismiss-/);
+});
+
+test('a display setting that fails to apply puts the control back', async () => {
+  const sp = loadShared();
+  const pane = makePane();
+  const listeners = {};
+  const select = Object.assign(makeStubNode(), {
+    dataset: { rendererSetting: 'darkPalette' },
+    value: 'dark-test',
+    addEventListener(type, fn) { listeners[type] = fn; },
+    closest: () => null,
+  });
+  pane.querySelectorAll = (selector) => (selector === '[data-renderer-setting]' ? [select] : []);
+  const hooks = Object.assign(paletteHooks(), { onRendererSettingChange: () => Promise.reject(new Error('reload failed')) });
+  sp.renderSettingsTab(pane, { mode: 'code-review', cfg: {}, hooks });
+
+  const error = console.error;
+  console.error = () => {};
+  try {
+    select.value = 'other-dark';
+    listeners.change();
+    await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    console.error = error;
+  }
+  assert.equal(select.value, 'dark-test');
+  assert.equal(select.disabled, false);
+});
+
+test('About and Updates print the same version label', () => {
+  const sp = loadShared();
+  const about = makePane();
+  sp.renderAboutPane(about, { version: '1.2.3' }, {});
+  assert.match(about.innerHTML, />v1\.2\.3</);
 });

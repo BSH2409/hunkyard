@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // notDeliveredText says why a pack rule does not reach sessions here.
@@ -52,12 +53,12 @@ func packReach(pack preferences.InventoryPack) string {
 
 // packRow is one pack in the list: on or off, its name, then its version,
 // rules, muted rules, reach and last week's deliveries, dim.
-func packRow(pack preferences.InventoryPack) line {
+func packRow(pack preferences.InventoryPack) termui.Line {
 	details := []string{}
 	if pack.Version != "" {
 		details = append(details, "v"+pack.Version)
 	}
-	details = append(details, plural(pack.Rules, "rule"))
+	details = append(details, termui.Plural(pack.Rules, "rule"))
 	if pack.Muted > 0 {
 		details = append(details, strconv.Itoa(pack.Muted)+" muted")
 	}
@@ -65,17 +66,17 @@ func packRow(pack preferences.InventoryPack) line {
 	state := packState(pack)
 	attr := ""
 	if pack.Disabled {
-		attr = ansiDim
+		attr = termui.AttrDim
 	}
-	return line{
-		{text: state, attr: attr},
-		{text: strings.Repeat(" ", statusWidth+1-textWidth(state)) + packTitle(pack) + "  "},
-		{text: strings.Join(details, " · "), attr: ansiDim},
+	return termui.Line{
+		{Text: state, Attr: attr},
+		{Text: strings.Repeat(" ", statusWidth+1-termui.TextWidth(state)) + packTitle(pack) + "  "},
+		{Text: strings.Join(details, " · "), Attr: termui.AttrDim},
 	}
 }
 
-func packDetail(pack preferences.InventoryPack, width int) []line {
-	rules := plural(pack.Rules, "rule")
+func packDetail(pack preferences.InventoryPack, width int) []termui.Line {
+	rules := termui.Plural(pack.Rules, "rule")
 	if pack.Muted > 0 {
 		rules += " · " + strconv.Itoa(pack.Muted) + " muted"
 	}
@@ -88,12 +89,12 @@ func packDetail(pack preferences.InventoryPack, width int) []line {
 	}
 	fields = append(fields, field{"state", packState(pack), ""}, field{"rules", rules, ""}, field{"reach", packReach(pack), ""})
 	if pack.Displaced > 0 {
-		fields = append(fields, field{"hidden", plural(pack.Displaced, "rule") + " by personal rules", ""})
+		fields = append(fields, field{"hidden", termui.Plural(pack.Displaced, "rule") + " by personal rules", ""})
 	}
-	fields = append(fields, field{"sent", plural(pack.Delivered, "rule") + " to sessions in 7 days · " + strconv.Itoa(pack.Tokens) + " tokens", ""})
-	lines := append(plainLines(wrap(packTitle(pack), width)), nil)
+	fields = append(fields, field{"sent", termui.Plural(pack.Delivered, "rule") + " to sessions in 7 days · " + strconv.Itoa(pack.Tokens) + " tokens", ""})
+	lines := append(termui.PlainLines(termui.Wrap(packTitle(pack), width)), nil)
 	for _, f := range fields {
-		lines = append(lines, labelled(f.label, f.value, width)...)
+		lines = append(lines, termui.Labelled(f.label, f.value, width)...)
 	}
 	return lines
 }

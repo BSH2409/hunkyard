@@ -82,7 +82,7 @@ func TestHookBoundaryReferenceCases(t *testing.T) {
 				if json.Unmarshal(out.Bytes(), &result) != nil || result["continue"] != true {
 					t.Fatal("hook blocked")
 				}
-				if (result["hookSpecificOutput"] != nil) != hasContext {
+				if (ruleContext(result) != "") != hasContext {
 					t.Fatal("hook context differs")
 				}
 				if strings.Contains(errOut.String(), textField(payload["prompt"])) || strings.Contains(errOut.String(), "/must/not/be/read") {

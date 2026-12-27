@@ -12,7 +12,7 @@ curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | 
 
 The installer supports x86_64 and ARM64, including WSL. It checks for Git, curl, standard shell utilities, and a SHA-256 tool (`sha256sum` or `shasum`). It downloads the release binary and its checksums from GitHub over HTTPS, verifies the checksum, and checks that the binary runs before replacing an existing installation. A failed download or verification leaves the previous binary in place.
 
-The default destination is `~/.local/bin`. When that directory is missing from PATH, the installer adds it to `~/.zshrc` for Zsh, `~/.bashrc` for Bash on Linux, or the first existing Bash login file (`~/.bash_profile`, `~/.bash_login`, or `~/.profile`) on macOS. If no Bash login file exists, it creates `~/.bash_profile`. Open a new terminal or run the printed command to update your current shell. Other shells receive instructions to configure PATH themselves. No sudo is used, and agent integrations are installed separately.
+The default destination is `~/.local/bin`. For Bash, Zsh, and Fish, the installer adds the directory to PATH if needed and enables Tab completion when the installed release supports it. On Linux, Bash uses `~/.bashrc`. On macOS, it uses the first existing login file (`~/.bash_profile`, `~/.bash_login`, or `~/.profile`), or creates `~/.bash_profile`. Zsh uses `~/.zshrc` (or `$ZDOTDIR/.zshrc`), and Fish uses `~/.config/fish/config.fish` (or `$XDG_CONFIG_HOME/fish/config.fish`). Open a new terminal to load the changes. Other shells receive instructions to configure PATH themselves. No sudo is used, and agent integrations are installed separately.
 
 To pin a release or use another absolute install directory:
 
@@ -20,6 +20,18 @@ To pin a release or use another absolute install directory:
 curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=v1.0.5 bash
 curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_INSTALL_DIR="$HOME/bin" bash
 ```
+
+### Shell completion
+
+For manual setup, add the line for your shell to its startup file, or run it to enable completion in the current shell. In Zsh, load it after `compinit`.
+
+| Shell | Startup file | Line to add |
+| --- | --- | --- |
+| Bash | `~/.bashrc` | `source <(hunkyard completion bash)` |
+| Zsh | `~/.zshrc` | `source <(hunkyard completion zsh)` |
+| Fish | `~/.config/fish/config.fish` | `hunkyard completion fish \| source` |
+
+Tab suggests only the commands with an interactive terminal screen: `hunkyard doctor`, `hunkyard yard`, `hunkyard preferences yard` and `hunkyard resume`, and their options. Elsewhere Tab completes file names, for `hunkyard FILE`. `hunkyard help` lists every command.
 
 ### Update
 
@@ -30,7 +42,7 @@ hunkyard update --to v2.3.1     # install a specific release
 hunkyard update --yes           # do not ask before an update that changes the preference store
 ```
 
-`hunkyard update` follows the same steps as the installer: it downloads the release binary for your platform beside the current one, verifies it against the release's `checksums.txt`, checks that it reports the expected version, and only then swaps it in. The previous binary stays next to the new one as `hunkyard.old` until the next `hunkyard update` (on Windows, `hunkyard.old.exe` until the next run, since Windows locks it while the update runs; if a review daemon still runs it at the next update, it moves aside as `.hunkyard-retired-*` and a later run removes it); to go back by hand, move it over `hunkyard`. Run `hunkyard update` as yourself, not with sudo: it upgrades your own store and integrations. If the binary sits in a folder you cannot write, it asks you to reinstall into one you own. The new binary then upgrades the preference store, keeping a copy of the old store under `~/.agents/hunkyard-preferences/backups/<time>-format-<N>/`, and refreshes the agent integrations already installed in your home directory. If that step fails, the previous binary is put back, and when the store was already upgraded the message names the backup to restore. Ctrl+C during the download leaves the installed binary untouched.
+`hunkyard update` follows the same steps as the installer: it downloads the release binary for your platform beside the current one, verifies it against the release's `checksums.txt`, checks that it reports the expected version, and only then swaps it in. The previous binary stays next to the new one as `hunkyard.old` until the next `hunkyard update` (on Windows, `hunkyard.old.exe` until the next run, since Windows locks it while the update runs; if a review daemon still runs it at the next update, it moves aside as `.hunkyard-retired-*` and a later run removes it); to go back by hand, move it over `hunkyard`. Run `hunkyard update` as yourself, not with sudo: it upgrades your own store and integrations. If the binary sits in a folder you cannot write, it asks you to reinstall into one you own. The new binary then upgrades the preference store, keeping a copy of the old store under `~/.hunkyard/preferences/backups/<time>-format-<N>/`, and refreshes the agent integrations already installed in your home directory. If that step fails, the previous binary is put back, and when the store was already upgraded the message names the backup to restore. A store that an earlier version kept in `~/.agents` moves to `~/.hunkyard/preferences/` in the same step, or back again if the step fails. The Claude Code hooks, the status line and the maintenance job in your crontab are pointed at the new folder; Codex hooks stay as they are, because Codex asks you to trust a hook again when its text changes, and `--root ~/.agents` keeps meaning the default store. When your own `CLAUDE.md` or `AGENTS.md` still names the old skill or folder, the update tells you the file and line and leaves the text to you. A text file named `~/.agents/hunkyard-preferences` stops a review server of the old version from starting a second store there, and the next `hunkyard update` removes it. Ctrl+C during the download leaves the installed binary untouched.
 
 When a release changes the preference store so that the version you are replacing cannot read it afterwards, `hunkyard update` says so and asks first (`--yes` skips the question; without a terminal it stops and asks you to rerun with `--yes`). `--to` refuses a release that cannot read your current store and names the backup to restore before installing it with `HUNKYARD_VERSION`. Releases from before `hunkyard update` (1.x) cannot be installed with it; `--to` gives the installer command for them instead. Exit codes: 0 updated or already current, 1 failed with nothing changed, 2 not a release install.
 
@@ -41,6 +53,31 @@ Interactive commands such as `hunkyard`, `hunkyard status` and `hunkyard inbox`,
 To uninstall, remove the installed `hunkyard` binary; review state and agent integrations remain in place.
 
 Native Windows users can download the matching `.exe` from [GitHub Releases](https://github.com/BSH2409/hunkyard/releases/latest).
+
+## Set up and check
+
+`hunkyard doctor` opens one screen that shows what is wrong with the setup, fixes it and changes your settings:
+
+| Tab | What it holds |
+| --- | --- |
+| Health | every check, what needs attention first |
+| Agents | the skill, the preference hooks and the optional status line of Claude Code and Codex |
+| Reviews, Preferences, Privacy | the settings in `~/.hunkyard.config.json`; the ones few people change are folded under **Advanced** |
+
+| Key | What it does |
+| --- | --- |
+| `enter` | fixes the selected check, or changes the selected setting |
+| `F` | fixes everything that can be fixed |
+| `u` | returns a setting to its default by removing it from your config |
+| `r` | checks again |
+| `←` `→` `1`-`5` | switch tabs |
+| `?` `q` | help, quit |
+
+A fix first shows what it does and which files it changes, and runs after you confirm. For Claude Code it works on the profile `CLAUDE_CONFIG_DIR` names. A skill that came with a plugin, or whose folder is a link to another copy, is explained but not changed.
+
+The detail of a setting shows its value, its default and where the value comes from. When a project's `.hunkyard.config.json` or an environment variable decides, it says that your config has no effect there; doctor changes only your own config. `prompts`, `hooks`, `live_cookie` and `vcs` are edited in the file. A config that is not valid JSON is named with its error and left alone.
+
+Doctor works without the network. It needs an interactive terminal on Linux or macOS; elsewhere, or with `--json`, it prints the checks and exits 1 when something needs attention. In the Yard, `D` opens it and `q` returns. To review a file named `doctor`, use `hunkyard ./doctor`.
 
 ## Build and run
 
@@ -61,7 +98,7 @@ hunkyard src/main.go src/auth.go       # selected code changes
 hunkyard README.md                    # document review
 ```
 
-The browser opens automatically. `--no-open` prints the URL. `--port 0` selects a free port; a busy default port is reported without stopping another process. Commit ranges resolve to full local object IDs. No push, fetch, remote URL, or GitHub account is required.
+The browser opens automatically. `--no-open` prints the URL. The default port is 5000; when it is busy the review starts on a free one. `--port` sets it, and `--port 0` always takes a free one. If your browser can reach only some ports, such as those a container publishes, list them in `~/.hunkyard/available-ports`, one per line with `#` for comments: reviews then start on the first free port of the list. Live and HTML preview reviews also need the port after it, listed and free. Commit ranges resolve to full local object IDs. No push, fetch, remote URL, or GitHub account is required.
 
 Changed code selected by file or directory opens the Git diff view by default, with added/modified status in the sidebar. Explicit Markdown reviews, unchanged files, and files outside Git open in document/source view.
 
@@ -69,7 +106,7 @@ Changed code selected by file or directory opens the Git diff view by default, w
 
 Publish with `-p 127.0.0.1:5000:5000`, run `$hunkyard` in Codex, and open `http://localhost:5000` on the host. The default listener already accepts Docker forwarding; no network flags or environment variables are needed.
 
-Hunkyard's browser API has no network authentication, so keep the published host port on loopback. Outside Docker, use `hunkyard --host 127.0.0.1` for local-only listening. See the [Docker build and run instructions](../integrations/docker/README.md).
+Hunkyard's browser API has no network authentication, so keep the published host port on loopback. Outside Docker, use `hunkyard --host 127.0.0.1` for local-only listening. Only the review's own page can change a review from a browser. A plain HTTP reverse proxy in front of Hunkyard must therefore pass on the browser's `Host` header (Nginx: `proxy_set_header Host $http_host;`). See the [Docker build and run instructions](../integrations/docker/README.md).
 
 ## Connect the launching CLI session
 
@@ -97,6 +134,7 @@ Keep the same owner on every command. `feedback await` waits until publication o
 ### Review tools
 
 - **Labels.** A line or file comment can carry a conventional-comment label (nit, issue, suggestion, praise, question) and a **blocking** flag. While a blocking comment is unresolved, Approve is disabled in the submit dialog.
+- **Undo a delete.** Deleting a comment, reply, chat message or live pin happens at once and offers **Undo** in a toast, which restores the same record with its replies, author and round. A deletion can be undone until the next round starts or the server stops.
 - **Since last review.** In Git mode, the **All changes | Since last review** toggle shows only what changed after your last published review. Before the first publication it shows all changes and says so.
 - **Changed since you viewed.** A file you marked Viewed comes back un-viewed with a badge when its content changes.
 - **Claimed fixed, code unchanged.** When the agent replies to a comment but leaves the commented lines identical, the next round reopens the comment and badges it, and the published batch sets `claim_unchanged`.
@@ -109,20 +147,36 @@ Keep the same owner on every command. `feedback await` waits until publication o
   go test -json ./... | hunkyard annotate --format go-test-json -
   ```
 
-- **Rule checks.** A learned preference bound to a `diff_check` guard is checked against the lines the review adds when it opens and at every new round. A match is posted as a **rule check** comment. **Confirm** keeps it open for the agent and counts as a violation of the rule; **Dismiss** resolves it and counts against the check. Checks: `ruby_single_line_def`, `ruby_semicolon_statement`, `js_console_log`, `todo_without_owner`, `skipped_test_added`.
+- **Rule checks.** A learned preference bound to a `diff_check` guard is checked against the lines the review adds when it opens and at every new round. A match is posted as a **rule check** comment. **Confirm** keeps it open for the agent and counts as a violation of the rule; **Dismiss** resolves it and counts against the check. Checks: `ruby_single_line_def`, `ruby_semicolon_statement`, `js_console_log`, `todo_without_owner`, `skipped_test_added`, or [one of your own](#checks-of-your-own).
 
 Tool and rule comments carry `source` and `source_ref` in the published batch and are never preference evidence.
 
 - **Impact.** In Git mode each code file's header has an impact pill such as "2 callers · 1 test". It counts other tracked files that mention the functions, types and constants the diff adds or removes (Go, JavaScript and TypeScript, Ruby, Python), split into callers and tests. Click it to list them; a click on a reference jumps there when the file is part of the review. These are text matches, not a call graph.
 - **Overview and risk order.** The overview button in the header shows what is compared, the commits and the totals. **By risk** orders the file list and tree by a score you can read in the overview: sensitive paths (auth, secrets, migrations, payments and your `risk_patterns`), size of the change, no test changed next to it, uncovered lines and open rule findings.
 - **Decisions from the agent.** When the agent needs you to choose, it runs `hunkyard ask --session ID --option A --option B 'Question?'`. Its questions open in a panel in the bottom-right corner, one at a time: pick an option (or press its number), or write your own answer, then move to the next. A last page lists every question with your answer, with **Change** links, and **Submit answers** sends them together. They reach the agent with the next published review as `decisions`. A `--blocking` question keeps Approve disabled until you answer it.
+- **Review checklist in live reviews.** The agent can list the pages and states to check with `hunkyard checklist --session ID --file PATH`. Open each one from the list and mark it reviewed; the submit dialog shows what is still open, and the agent learns which items you reviewed. See [Review checklist](live-mode.md#review-checklist).
+
+### Suggestions after a push
+
+With the preference hooks installed, Hunkyard can tell you when the agent pushes code you have not opened. Set `"review_suggestions": "show"` in `~/.hunkyard.config.json`. The response that ends the turn then carries a line such as:
+
+```
+You haven't opened 620 changed lines in 14 files of this push in Hunkyard. To read them yourself, type /hunkyard origin/main...totals
+The push changes 3 UI files. To comment on the running app instead, type /hunkyard live and its address
+```
+
+The line is for you: the agent does not see it, and no review opens by itself. It appears after a `git push` or `gh pr create` that leaves 100 or more changed code lines unopened. A file you opened in a review of the branch counts only by the lines it has grown since, so a small fix after a review stays quiet. The second line appears when the push changes styles, markup, templates, components or browser scripts.
+
+A branch gets a second line only a day later and with 1,000 more unopened lines, and no third until you open it; a session gets at most two. Nothing is said while a review of the working tree is open or, on Claude Code, while background tasks run.
+
+`"record"` says nothing and counts each line it would have shown in a `review_suggestion` [telemetry](#telemetry) event. Unset, the default, turns both off. The setting is global only.
 
 ### Idle pause and updates
 
 - **Idle pause.** A review with no activity for 30 minutes pauses: the daemon exits and frees its port, and the open tab shows **Review paused**. Clicking, typing or scrolling in the page counts as activity, and so does an agent turn while the preference hooks are installed. Ask your agent to resume (it runs `hunkyard --session REVIEW_ID`); the review comes back on the same port and the tab reconnects by itself. Comments survive the pause. Set the global config `idle_pause_minutes` (or `HUNKYARD_IDLE_PAUSE_MINUTES`) to change the time; `0` turns pausing off.
 - **Refresh.** The page does not redraw when files change underneath it. When the working tree, index, HEAD or refs move, a **This review has updates** banner offers **Refresh**. Changing the base or picking a commit always loads the latest state. Agent review rounds still update automatically.
 
-- **Inbox.** The inbox button in the header opens `/inbox`, a list of every review on this machine: which ones wait for you, where the agent is working, and which paused. A paused review has a **Resume** button. `hunkyard inbox` prints the same list.
+- **Inbox.** The inbox button in the header opens `/inbox`, a list of every review on this machine: which ones wait for you, where the agent is working, and which paused. A paused review has a **Resume** button. `hunkyard inbox` prints the same list, and `hunkyard yard` shows it in the terminal.
 - **Insights.** `hunkyard stats --days 30` shows how your reviews went: rounds per review, comments per round, time to approve, comments by label and resolution, repositories, and the learned rules most often behind your comments. Everything is computed from local files; `disable_stats` turns recording off.
 
 ### Large repositories
@@ -133,7 +187,7 @@ Opening a review and switching the base or a commit share one cached reading of 
 git config core.untrackedCache true
 ```
 
-See the [complete local protocol](../integrations/shared/review-workflow.md) for trusted skill catalogs, human comment revisions, preference classification, replies, acknowledgments, and repeated review rounds. It is CLI/JSON and does not depend on a host SDK.
+See the [complete local protocol](../integrations/shared/references/review-workflow.md) for trusted skill catalogs, human comment revisions, preference classification, replies, acknowledgments, and repeated review rounds. It is CLI/JSON and does not depend on a host SDK.
 
 ## Go-backed coding preferences
 
@@ -141,12 +195,12 @@ The review bridge classifies every human comment revision through the Go prefere
 
 Learned preferences and the Preference Yard run on macOS and Linux (including WSL). On native Windows, reviews work but `hunkyard preferences` reports that learning is unsupported, installed hooks stay silent, and review feedback is acknowledged without learning.
 
-The canonical store is `${HUNKYARD_PREFERENCES_HOME:-$HOME/.agents}`, shared by both hosts. Clear durable instructions can become active preferences; uncertain reusable feedback stays pending. Task-specific edits are ignored. Generated personas preserve repository/global/source precedence and token budgets.
+The store is `${HUNKYARD_PREFERENCES_HOME:-$HOME/.hunkyard}/preferences/`, shared by both hosts. Clear durable instructions can become active preferences; uncertain reusable feedback stays pending. Task-specific edits are ignored. Generated personas preserve repository/global/source precedence and token budgets.
 
-Install the `hunkyard-preferences` skill separately (it replaces an older `learn-preferences` skill that Hunkyard installed). The `hunkyard-preferences-polish` skill, which tidies the learned rules, comes with it:
+The `hunkyard` skill covers reviews and preferences. Install it for your agent:
 
 ```sh
-hunkyard install --global preferences
+hunkyard install --global codex     # or claude
 hunkyard preferences select --query 'Implement a Go API with tests' --cwd "$PWD" --json
 hunkyard preferences search --query 'naming' --json
 hunkyard preferences audit --duplicates --json
@@ -162,10 +216,37 @@ hunkyard preferences install-cron --json
 
 `install-hook` registers one command per host event:
 
-- `SessionStart` loads your core preferences once, with a health line when maintenance is due or failed, and says when a Hunkyard review this session launched has published feedback waiting.
-- `UserPromptSubmit` adds rules relevant to what you typed and keeps them for the rest of the session. The first prompt after you interrupt the agent (Codex `Interrupt`, or Claude's "interrupted by user" and rejected tool calls) is recorded as a correction.
-- `PreToolUse` checks `git commit` and `git push` against your guards, and when the agent edits a file it adds the rules for that file's area (for example Ruby, migrations, jobs, frontend) once per session.
+- `SessionStart` opens with a short note on what Hunkyard is for, then loads your core preferences once, with a health line when maintenance is due or failed. For each open Hunkyard review this session launched it says whether feedback is waiting, the next round is due or you are still reading, with the command that continues it. It runs again after a compaction. The whole text stays under 9,500 characters, because Claude Code replaces longer hook output with a preview; the least recently used rules are left out first.
+- `UserPromptSubmit` adds rules relevant to what you typed and keeps them for the rest of the session. When your message reads like a correction or a convention, it also reminds the agent how to save it, and to save nothing if it is only about the task at hand. The first prompt after you interrupt the agent (Codex `Interrupt`, or Claude's "interrupted by user" and rejected tool calls) is recorded as a correction. Corrections and preferences are saved only from prompts you type: `claude -p`, the Agent SDK, `codex exec` and Codex subagents receive rules, and their prompts are left out of the suggestions.
+- `SubagentStart` loads applicable core rules in the child’s context. In pull mode, known planner, reviewer, and investigation roles receive a relevant topic when installed. Other roles receive the applicable topic index.
+- `PreToolUse` checks `git commit` and `git push` against your guards and adds rules for the files an agent is about to edit. Rule delivery is tracked separately for the parent and its subagents.
+- `PostToolUse` pairs sampled edits with the tool result before they enter the grading queue. Claude Code also uses `PostToolUseFailure`. With telemetry enabled, these hooks count edit and recognized verification-command outcomes. A tool response without a recognizable status is counted as unknown.
 - `Stop` delivers any review batch published while the agent worked, then runs mechanical checks on lines added this turn, including new untracked files. On Claude, a background `asyncRewake` handler also waits up to an hour for your next publication and wakes Claude when you publish. Inspect and trust the commands through the host's normal `/hooks` UI. Installers replace earlier Hunkyard hooks, preserve unrelated settings, back up changed configuration, and roll back failed writes. Infrastructure failures in a hook are advisory and never block the host. On Claude, install also adds Hunkyard spinner verbs and tips to your own and offers `hunkyard preferences statusline` as the status line when none is set.
+
+**What the terminal shows.** Hunkyard shows when it does something, without naming the pack, rule or file involved.
+
+In Claude Code, the status line that `install-hook` sets up shows it in the session where it happened, then returns to normal:
+
+| What happened | For one second | With the animated status line |
+| --- | --- | --- |
+| Rules were loaded, restored, read or saved, or a review was delivered, classified or acknowledged | The line turns cyan | Light crosses the line |
+| A correction was recorded | The new pending number turns amber, with `▲` | The pending number rolls up by one |
+| A guard blocked a command, or the end-of-turn checks found something to fix | The line turns red | The line flashes red and fades |
+
+The animated status line is a small Claude Code mod, and each animation takes less than a second. In a terminal, `install-hook --host claude` asks whether to add it. So does `hunkyard update`, once, for every Claude Code profile that has Hunkyard's hooks. To add it later, or remove it:
+
+```sh
+hunkyard install claude-statusline
+claude plugin uninstall hunkyard-statusline@hunkyard-local
+```
+
+It needs Claude Code 2.1.287 or later and applies to the Claude Code profile in use (`CLAUDE_CONFIG_DIR`). The mod's files are in `~/.hunkyard/claude-code-mods/`, and `hunkyard update` refreshes them. An update also turns on events in a status line that `install-hook` set up earlier.
+
+`install-hook` leaves a status line of your own as it is. To show Hunkyard in it, have your script pass its standard input on to `hunkyard preferences statusline --events` and print the result, and set `"refreshInterval": 1` in `statusLine`. The animated status line needs only the `◆ Hunkyard:` text in the line.
+
+Codex has no status line that Hunkyard can change. There the hook prints one short line, such as `📌 Hunkyard stashed that correction.`, with an emoji for each kind of action.
+
+When a hook does several things, only one is shown: a recorded correction comes before loaded rules, and restored rules before newly loaded ones.
 
 How often a rule is sent is the global setting `preferences_delivery`:
 
@@ -193,8 +274,36 @@ hunkyard preferences guard list --json
 hunkyard preferences guard test --json                 # re-run every guard's examples
 hunkyard preferences check --cwd . -- git commit -m x  # would this be blocked? no side effects
 hunkyard preferences allow RULE_ID --once    # run it yourself, e.g. with ! in the CLI
+hunkyard preferences allow RULE_ID --session SESSION_ID  # the same for the rest of one agent session
 hunkyard preferences doctor --json          # hooks, trust, store, maintenance and cron
 ```
+
+A `staged_paths` guard judges what the commit will contain, including what `git add`, `git restore --staged`, `git reset` and `git rm --cached` change earlier in the same command.
+
+A guard checks every commit and push in a command, and one breach blocks the whole command; an `allow --once` covers all of them. `allow --session` lets every later breach of that rule through in one session and its subagents, for at most 24 hours; the message that blocks a command shows it with the session's ID. It looks for them inside parentheses, conditions, loops and substitutions, in a script the command writes and then runs, and in the folder a `cd` or variable leads to. Text in a here-document or quotes is not a command unless a shell is given it. A folder or message only the shell can work out, such as `$(date)`, counts as unknown: the guard uses the last folder it knows and skips the message format check. Guards catch an agent's ordinary commands; they are not a sandbox.
+
+#### Checks of your own
+
+A `diff_check` guard can also run a check you define, at the end of a turn and in reviews like the built-in ones. It is data in the preference store: adding or changing one needs no build and no other tool.
+
+- A **pattern** is a regular expression ([RE2 syntax](https://github.com/google/re2/wiki/Syntax)) tested on each added line of the files its globs name.
+- A **script** is for rules one line cannot show, such as aligned assignments. It is any executable text file that starts with `#!`, usually Python.
+
+`W` on a rule in the [Yard](#the-preference-yard) has the model write a pattern for it. By hand, preview a check first; a preview saves nothing:
+
+```sh
+hunkyard preferences guard preview --pattern no_self_class --file '*.rb' --regex '\bself\.class\b' \
+  --message 'self.class used' --match 'a.rb:self.class.name' --not-match 'a.rb:Invoice.name' --json
+hunkyard preferences guard add --kind diff_check --rule RULE_ID ...   # the same flags save it
+hunkyard preferences guard add --kind diff_check --rule RULE_ID --pattern aligned_assignments --file '*.rb' --script align.py ...
+hunkyard preferences guard preview GUARD_ID --cwd REPO --json         # try a saved check on a repository
+```
+
+- `--match` and `--not-match` are examples, each `path:content`, and a check needs at least one of each. They run before it is saved and again with `guard test`.
+- The preview says how many lines the check would have flagged among those the last 200 commits touching its files added (40 for a script), with samples.
+- A name keeps one definition. To change a check, remove its guard and add the new one. Only you can remove a guard or save a script check; the hook refuses both from an agent, which can still write the script and preview it.
+- A script reads `{"files": [{"path", "content", "added": [line numbers]}]}` on stdin and prints `path:line: message` for each breach. Only added lines count. It has 10 seconds, and of your environment it gets only `PATH`, `HOME`, `LANG`, `LC_ALL` and `TMPDIR`. Hunkyard keeps its own copy and refuses to run one that was changed. The script is not sandboxed: read it before you add it.
+- A check that cannot run is skipped and never blocks a turn or a review. At the end of a turn, the session shows you which check failed and why.
 
 ### Team packs
 
@@ -360,22 +469,30 @@ More pack rules can match an edit than fit. Each pack rule has a score per langu
 
 A rule also borrows from the other rules of its pack file: when a file's rules seldom apply to a kind of code, its untried rules start lower too. Rules with little evidence get a small bonus, so untried rules get their turn. Evidence counts half after 60 days.
 
-Hunkyard keeps every third edit that loaded pack rules as a sample: the text written, a short piece of existing code beside it (so a rule that defers to the repository's style can be judged) and the rules that bear on it, at most 40 samples of 4,000 characters, with nothing the privacy filter rejects. Samples and scores stay on your machine. Grade the samples with the model set in `preferences_adviser`:
+Hunkyard keeps every third edit that loaded pack rules as a sample: the text written, a short piece of existing code beside it (so a rule that defers to the repository's style can be judged) and the rules that bear on it, at most 40 samples of 4,000 characters, with nothing the privacy filter rejects. Hunkyard stores the queue and scores locally. Grading sends the sampled excerpts and relevant rules to the model set in `preferences_adviser`:
 
 ```bash
 hunkyard preferences pack grade --limit 10 --json
 hunkyard preferences pack scores --json
 ```
 
+Configured automatic maintenance also grades up to 10 queued edits per run, including runs with no new observations. Rule details in the terminal and Claude sidebar Yards show the graded evidence and the base rank by language. An individual edit can change the ordering when a pack rule’s code signals match.
+
 #### How a pack presents itself
 
-`pack.json` may carry `title`, `emoji` and `lines`: short status lines in which `{n}` is the number of the pack's rules that loaded. When a pack's rules load, one of its lines is shown, and the status line shows it for about ten seconds.
+`pack.json` may carry a `title` (at most 40 characters) and an `emoji`, which name the pack in the topic index, in `pack show` and in the Yard:
 
 ```json
-{ "title": "OCD", "emoji": "📐", "lines": ["OCD alert! {n} spaces failed inspection"] }
+{ "title": "OCD", "emoji": "📐" }
 ```
 
-Write these three by hand and seal again; `pack seal` keeps them.
+Write both by hand and seal again; `pack seal` keeps them. A `lines` field is accepted and ignored.
+
+### Restating long prompts
+
+A long message typed quickly can hold several requests in everyday words. Set `"restate_prompt_words": 40` in `~/.hunkyard.config.json` to have the agent open its answer to any prompt of 40 words or more with a numbered list of the requests it understood, using the established engineering terms, and a line naming the practice it will work by, such as test-driven development. It then carries on, and asks first only when a wrong reading would be hard to undo.
+
+Your message reaches the agent as you typed it, and wins where the list differs. Text pasted as an attachment does not count towards the length, and a prompt over 600 words, or one sent by a script, is left alone. The setting is global only and off by default.
 
 ### Maintenance
 
@@ -395,7 +512,7 @@ Without a proposal, maintenance returns a digest-bound batch for the host to rev
 
 `host` is `claude` or `codex`; `model` and `effort` default to `claude-opus-5-5`/`high` for Claude and `gpt-6.1-sol`/`high` for Codex. When it is set, the hourly cron job and session start run `hunkyard preferences maintain --auto` whenever observations are pending and today's maintenance has not succeeded, or auto polish is on and due. A rejected proposal is retried once with the validation error; every outcome is recorded and shown at session start, in `doctor`, and in the status line.
 
-**When it runs next.** The session-start summary, the status line, `status --json` and both Yards say when maintenance and auto polish run next. While observations wait, maintenance is `due now` until today's run has succeeded, then `in 9h` (the next session start or hourly job after local midnight); it is `idle` when nothing waits, `off` without a host, and `running` while a run holds its lock. Auto polish reads `due now`, `in 5h`, `in 3d`, `running` or `off`. The session-start summary reads `Hunkyard preferences: 4 observations pending; maintenance in 9h.` (a failed run keeps `maintenance failed (auth_failed)`). `status --json` has it under `schedule`:
+**When it runs next.** The session-start summary, the status line, `status --json` and both Yards say when maintenance and auto polish run next. While observations wait, maintenance is `due now` until today's run has succeeded, then `in 9h` (the next session start or hourly job after local midnight); it is `idle` when nothing waits, `off` without a host, and `running` while a run holds its lock. Auto polish reads `due now`, `in 5h`, `in 3d`, `running` or `off`. The session-start summary reads `Hunkyard preferences: 4 observations pending; maintenance in 9h.` (a failed run keeps `maintenance failed (auth_failed)`). Maintenance, auto polish and grading check for a network connection before calling the model: without one they skip the run as `offline` and run at the next session start or hourly job once the network is back. A run that could not reach the model's service fails as `offline`, and one interrupted by the machine sleeping fails as `suspended`; the status line shows either as `retrying`. `status --json` has it under `schedule`:
 
 ```json
 "schedule": {
@@ -405,7 +522,7 @@ Without a proposal, maintenance returns a digest-bound batch for the host to rev
 }
 ```
 
-`state` is `off`, `idle`, `due`, `scheduled` or `running`; `at` is set while scheduled, and `failed` holds the last run's error class after a failure. To run either now, `hunkyard preferences maintain --auto --background --json` starts maintenance whatever today's run did, and `--polish-now` added starts auto polish (after any maintenance that is due); both return at once with `{"status":"started","job":"maintenance","log":"…/logs/auto-maintenance.log"}`, `disabled` without a host, or `already_running`. The run logs to `logs/auto-maintenance.log` as the automatic one does. In the Yard, `N` and `O` do the same; in Claude Code, the `hunkyard-yard` mod's band above the prompt has **maintain now** (`m`) and **polish now** (`p`); in Codex, ask the agent to run maintenance or polish now and the `hunkyard-preferences` skill runs the command. Without the setting, the cron job only saves local requests and an agent session prepares the proposal. The Go engine validates evidence, scope, citations, action counters, and rule relationships before atomic publication. See [maintenance, migration, and recovery](../integrations/preferences/references/local-maintenance.md).
+`state` is `off`, `idle`, `due`, `scheduled` or `running`; `at` is set while scheduled, and `failed` holds the last run's error class after a failure. To run either now, `hunkyard preferences maintain --auto --background --json` starts maintenance whatever today's run did, and `--polish-now` added starts auto polish (after any maintenance that is due); both return at once with `{"status":"started","job":"maintenance","log":"…/logs/auto-maintenance.log"}`, `disabled` without a host, or `already_running`. The run logs to `logs/auto-maintenance.log` as the automatic one does. In the Yard, `N` and `O` do the same; in Claude Code, the `hunkyard-yard` mod's band above the prompt has **maintain now** (`m`) and **polish now** (`p`); in Codex, ask the agent to run maintenance or polish now and the `hunkyard` skill runs the command. Without the setting, the cron job only saves local requests and an agent session prepares the proposal. The Go engine validates evidence, scope, citations, action counters, and rule relationships before atomic publication. See [maintenance, migration, and recovery](../integrations/shared/references/maintenance.md).
 
 **Auto polish.** Auto polish is off by default. Turned on, with automatic maintenance set, `maintain --auto` also polishes your rules once the polish interval has passed: after maintenance has added its rules, and also when maintenance had nothing to do. To turn it on, once a day:
 
@@ -419,32 +536,70 @@ A run reviews only the scopes where one of your own live rules was added or chan
 
 Unattended, it applies rewordings, example changes and merges of rules within one scope, each with the same edit or merge the Yard runs; rewording never changes a rule's evidence. It leaves for you any proposal that touches a pinned rule, merges rules you kept separate, or would move rules to another scope (a repository's rules into a global rule): `P` on the Yard's Rules tab proposes them again for you to confirm. A proposal whose rule has gone since, or that the engine refuses, is skipped.
 
-Whatever the outcome, the next run is one interval later, so a failing CLI is tried again the next day rather than every hour. Each run adds one line to the activity log, such as `auto polished: 3 reworded, 1 merged, 2 left for review`, or `auto polish failed` with the error class (for example `auth_failed` or `no_adviser`). `status --json` (`auto_polish`), `doctor`, the status line (`polish in 5h`, `polish failed`), the session-start summary (after a failure) and the Yard's help (`auto polish: next in 5h`) show the last outcome and when the next run is due. `maintain --auto --json` adds a `polish` object: `status` is `ran`, `skipped` with a `reason` (`not_due`, `off`, `no_adviser`, `already_running`, `maintenance_failed`), or `failed` with an `error_class`, beside `counts` and `next_polish_at`.
+Whatever the outcome, the next run is one interval later, so a failing CLI is tried again the next day rather than every hour. A run that failed as `offline` or `suspended` is tried again after 30 minutes instead, and a run skipped for want of a network keeps its schedule. Each run adds one line to the activity log, such as `auto polished: 3 reworded, 1 merged, 2 left for review`, or `auto polish failed` with the error class (for example `auth_failed` or `no_adviser`). `status --json` (`auto_polish`), `doctor`, the status line (`polish in 5h`, `polish failed`), the session-start summary (after a failure) and the Yard's help (`auto polish: next in 5h`) show the last outcome and when the next run is due. `maintain --auto --json` adds a `polish` object: `status` is `ran`, `skipped` with a `reason` (`not_due`, `off`, `offline`, `no_adviser`, `already_running`, `maintenance_failed`), or `failed` with an `error_class`, beside `counts` and `next_polish_at`.
 
 To try it, `hunkyard preferences maintain --auto --polish-now` runs it whatever the interval, even while it is off, still on the changed scopes only; `--polish-all` reviews every scope.
 
-**Suggestions.** Hunkyard suggests the Yard and auto polish where it already speaks, one line each and never in the status line. While automatic maintenance is set, auto polish is off and there is something to polish (a scope whose rules were added or changed since the last polish, or any rule when nothing has been polished yet), `doctor` lists `auto_polish` as `info`, the session-start summary and the Yard's help add `Tip: auto polish is off. Turn it on to keep rules merged and clearly worded: set preferences_maintenance.polish.auto to true, or press P in the Yard to polish now.` When the inbox has conflicts, duplicates or pending observations (stale candidates are left out), the session-start summary adds a line such as `2 conflicts and 3 duplicates are waiting: /yard in Claude Code, or hunkyard preferences yard in a terminal.` Both lines can appear together.
+**Suggestions.** Hunkyard suggests the Yard and auto polish where it already speaks, one line each and never in the status line. While automatic maintenance is set, auto polish is off and there is something to polish (a scope whose rules were added or changed since the last polish, or any rule when nothing has been polished yet), `doctor` lists `auto_polish` as `info`, the session-start summary and the Yard's help add `Tip: auto polish is off. Turn it on to keep rules merged and clearly worded: set preferences_maintenance.polish.auto to true, or press P in the Yard to polish now.` When there are conflicts, duplicates or pending observations (stale candidates are left out), the session-start summary adds a line such as `2 conflicts and 3 duplicates are waiting: /yard in Claude Code, or hunkyard preferences yard in a terminal.` Both lines can appear together.
 
 ### Curating rules in the terminal
 
+### Today
+
+`hunkyard yard` opens Hunkyard in the terminal on **Today**:
+
+| Group | What it lists | `enter` |
+| --- | --- | --- |
+| Waiting for you | reviews waiting for your feedback, and the suggestions to decide | opens the review in the browser, or the Suggestions tab |
+| Agent working | reviews whose comments the agent is handling | opens the review |
+| Not answering | reviews whose server does not reply | tries to open the review |
+| Paused | reviews that paused after a while without activity | resumes the review, then opens it |
+| Learned in 7 days | your own rules created in the last week | shows them on the Rules tab, with the status filter on `new` |
+
+A group with nothing in it is left out. The selected review's address is always shown, so you can open it yourself when no browser is available. The list refreshes every few seconds while Today is open, and on `r`. `4` opens **Performance** (see below); the other tabs are the Preference Yard. To review a file named `yard`, use `hunkyard ./yard`.
+
+### Performance
+
+`4` opens **Performance** in the terminal: the rules in use that are worth a look, by reason. A rule is listed once, under the first reason that applies.
+
+| List | What it holds | Order |
+| --- | --- | --- |
+| Said again | rules you repeated to an agent in the last 7 days, since the rule was made or last changed | most often first |
+| Ignored | rules that at least 2 graded edits broke although the agent had them | most edits first |
+| Rarely useful | rules that cost at least 1,000 tokens in the last 7 days, with at least 3 points of graded evidence of which at most a fifth is that the rule mattered | most tokens first |
+| Not sent | your own rules and packs that reached no session in the last 7 days | rules, then packs |
+
+The selected row's detail says why it is listed and which keys answer it, then shows the rule or pack as its own tab does. Those keys work here too: `e` `E` `p` `x` and the rest on a rule, `z` on a pack rule, `d` on a pack, and space to mark several rules. Changing a rule takes it off **Said again** and **Ignored** until it happens again.
+
+What the numbers mean:
+
+- Sends come from the sessions used in the last 7 days, each rule counted once a session. The tokens are an estimate.
+- **Said again** counts what was recorded as an observation of the rule. The detail says how many came from a session the rule was sent to; it does not tell which came first.
+- Grades cover all graded edits, not only the last 7 days. A rule that no graded edit was checked against says `not graded`. An edit that followed the rule before or after it was delivered counts half. **Ignored** needs an ignored edit from the last 30 days.
+- **Not sent** leaves out what the sessions cannot show or what had no chance: rules and packs added in the last 7 days, rules of a repository where no rule was sent, packs limited to some repositories, and packs with rules the agent reads on demand. With no recorded sends at all, the list is empty.
+
+`hunkyard preferences list --json` has the same lists in `performance` (`list` is `said_again`, `ignored`, `rarely_useful` or `not_sent`, with a `rule_id` or a `pack`), and on each rule `sent_sessions`, `sent_tokens`, `said_again` and `said_again_sent`, left out when zero.
+
+### The Preference Yard
+
 You can curate the learned rules by hand in two places:
 
-- `hunkyard preferences yard` opens the Preference Yard full screen in a terminal. It needs an interactive terminal on Linux or macOS; otherwise it exits 2 and points at `hunkyard preferences list --json`.
+- `hunkyard preferences yard` opens the Preference Yard full screen in a terminal, on the same screen as `hunkyard yard`. It needs an interactive terminal on Linux or macOS; otherwise it exits 2 and points at `hunkyard preferences list --json`.
 - In Claude Code, the `hunkyard-yard` mod opens the same Yard in a sidebar pane with `/yard`. See its [README](../integrations/claude-code-yard/README.md) to install it.
 
-Both open on the **Inbox**, which lists suggestions: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule, grouped by scope: global first, then each repository by name, each group under a header with its rule count, also when the scope filter shows one scope. On the Rules tab the header's right side shows the filters, as `status live · scope all · surface all`, with the search and, when they narrow the list, `N of M`; a filter you changed is bold, and a click on one steps it as its key does. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
+Both open on **Suggestions**: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule, grouped by scope: global first, then each repository by name, each group under a header with its rule count, also when the scope filter shows one scope. On the Rules tab the header's right side shows the filters, as `status live · scope all · surface all`, with the search and, when they narrow the list, `N of M`; a filter you changed is bold and stays longest when the header is short of room (the title and the tab counts give way to it), and a click on one steps it as its key does. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
 
 Every action is reachable three ways: its key, the actions menu, or the mouse. `enter` on a row opens the actions menu under the item's detail: one row per action the item takes now, with its key at the right, then the tab's own rows (New rule, Polish and the filters on the Rules tab, AI and model, Reload, Help, Quit). `↑` `↓` move, `enter` runs a row as its key would, and `esc` closes the menu. A conflict has one `Keep:` row per rule. A filter row steps through its values and leaves the menu open. The keys work with the menu open too.
 
 | Where | Key | Does |
 | --- | --- | --- |
-| Inbox: conflict | `c` | keep the selected rule |
-| Inbox: conflict | tab | select the next rule of the conflict |
-| Inbox: duplicate | `m` / `d` | merge them (prefilled from the suggestion) / keep them separate |
-| Inbox: pending observation | `n` / `i` | new rule from it / ignore it |
-| Inbox: stale candidate | `a` / `x` | accept / retire |
-| Inbox: any item | `A` | auto resolve it with a model (see below) |
-| Inbox | `*` | auto resolve every conflict, duplicate and pending observation |
+| Suggestions: conflict | `c` | keep the selected rule |
+| Suggestions: conflict | tab | select the next rule of the conflict |
+| Suggestions: duplicate | `m` / `d` | merge them (prefilled from the suggestion) / keep them separate |
+| Suggestions: pending observation | `n` / `i` | new rule from it / ignore it |
+| Suggestions: stale candidate | `a` / `x` | accept / retire |
+| Suggestions: any item | `A` | auto resolve it with a model (see below) |
+| Suggestions | `*` | auto resolve every conflict, duplicate and pending observation |
 | Rules | `a` | accept a candidate or dormant rule |
 | Rules | `g` | rescope: global, or one repository |
 | Rules | `e` | edit the directive |
@@ -457,13 +612,15 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `n` | new rule by hand: directive, scope (global or a repository, the scope filter's preselected), surfaces |
 | Rules | `z` | mute a pack rule, or unmute it |
 | Rules | `t` `o` `f` `b` `L` `/` | filter by status, scope, surface, pack, layer; search |
+| Rules, Performance | `W` | have the model write a [check](#checks-of-your-own) for the selected rule; it shows the pattern, examples and what it would have flagged in this repository, and `y` adds it |
 | Rules | `P` | polish the rules of the scope shown with a model (see below) |
 | Anywhere | enter | open the actions menu |
 | Packs | `d` | disable the selected pack, or enable it |
-| Anywhere | `1` `2` `3`, `←` `→` or `h` `l` | Inbox, Rules, Packs |
+| Anywhere | `0` (terminal), `1` `2` `3`, `4` (terminal), `←` `→` or `h` `l` | Today, Suggestions, Rules, Packs, Performance |
 | Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
 | Anywhere | space; shift+`↑` `↓` or `J` `K`, shift+pageup pagedown, shift+home end; esc | mark the selected row; mark a run of rows; clear the marks (see below) |
 | Anywhere | `M` | choose the AI, model and effort auto resolve and Polish run (see below) |
+| Anywhere | `D` | open `hunkyard doctor`, the setup and settings; `q` returns to the Yard |
 | Anywhere | `N` `O` | start automatic maintenance, or auto polish, in the background now (needs `preferences_maintenance.host`) |
 | Anywhere | `r` `?` `q` | reload, help, quit |
 | In a form | enter, esc | confirm, leave the form |
@@ -478,11 +635,11 @@ While a tab has marks, the keys below act on every marked item they fit instead 
 
 | Where | Key | Acts on the marked |
 | --- | --- | --- |
-| Inbox | `a` | stale candidates: accept them |
-| Inbox | `x` | stale candidates: retire them, after one Yes / No for all of them |
-| Inbox | `i` | pending observations: ignore them |
-| Inbox | `d` | duplicates: keep them separate |
-| Inbox | `A` | every kind, stale candidates included: auto resolve them one after another, as `*` does |
+| Suggestions | `a` | stale candidates: accept them |
+| Suggestions | `x` | stale candidates: retire them, after one Yes / No for all of them |
+| Suggestions | `i` | pending observations: ignore them |
+| Suggestions | `d` | duplicates: keep them separate |
+| Suggestions | `A` | every kind, stale candidates included: auto resolve them one after another, as `*` does |
 | Rules | `a` | candidate and dormant rules: accept them |
 | Rules | `p` | live rules: pin the unpinned ones; when every one is pinned already, unpin them |
 | Rules | `x` | live rules: retire them, after one Yes / No for all of them |
@@ -492,13 +649,13 @@ While a tab has marks, the keys below act on every marked item they fit instead 
 
 The items run one after another, each through the same command its single key runs, and the footer shows how far it got (`Retiring 2 of 5…`). The list reloads once, at the end. Other keys wait meanwhile; esc stops after the item running. A refusal on one item does not stop the rest. The footer then says what happened, as `Accepted 4, skipped 2.` or `Pinned 2; 1 refused:` and the first refusal. Items that were handled lose their marks; skipped and refused ones stay marked, so you can see them and try something else.
 
-Keys that need a choice for each item work on one item at a time, and with marks they say so instead of acting: on the Inbox `c` (keep one of a conflict), `m` (merge a duplicate) and `n` (new rule from an observation); on the Rules tab `e`, `s` and `E`.
+Keys that need a choice for each item work on one item at a time, and with marks they say so instead of acting: on Suggestions `c` (keep one of a conflict), `m` (merge a duplicate) and `n` (new rule from an observation); on the Rules tab `e`, `s` and `E`.
 
-A rule may carry one example, as the [rule-writing convention](../integrations/preferences-polish/references/rule-writing.md) describes it: a `prefer` line that follows the rule and an `avoid` line that does what the rule replaces, each one line of at most 160 characters with generic names and no private names, paths or data. Give a rule one only when its pattern is easier to show than to say. Agents see it: the persona files, and the rules loaded during a session, show it under the directive as `  prefer: …` and `  avoid: …`, and it counts toward the core budget. A rule's detail shows it as `prefer` and `avoid` rows under the directive; what you originally said is listed under `said`, as evidence for the rule that is never rewritten. `E` sets the example: a prefer step, then an avoid step, each prefilled from the current example and counting its characters; on a rule that has one, it first asks whether to change or remove it. A rule you add by hand with `n` starts without one; add it with `E`. From the CLI, `edit RULE_ID --prefer T --avoid T` (both or neither) sets it and `edit RULE_ID --no-example` removes it; `merge` takes the same flags, and `create` takes `--prefer` and `--avoid`. A merge keeps the kept rule's example unless it gives one. Daily maintenance neither sets nor removes an example; auto polish can, as Polish does.
+A rule may carry one example, as the [rule-writing convention](../integrations/shared/references/rule-writing.md) describes it: a `prefer` line that follows the rule and an `avoid` line that does what the rule replaces, each one line of at most 160 characters with generic names and no private names, paths or data. Give a rule one only when its pattern is easier to show than to say. Agents see it: the persona files, and the rules loaded during a session, show it under the directive as `  prefer: …` and `  avoid: …`, and it counts toward the core budget. A rule's detail shows it as `prefer` and `avoid` rows under the directive; what you originally said is listed under `said`, as evidence for the rule that is never rewritten. `E` sets the example: a prefer step, then an avoid step, each prefilled from the current example and counting its characters; on a rule that has one, it first asks whether to change or remove it. A rule you add by hand with `n` starts without one; add it with `E`. From the CLI, `edit RULE_ID --prefer T --avoid T` (both or neither) sets it and `edit RULE_ID --no-example` removes it; `merge` takes the same flags, and `create` takes `--prefer` and `--avoid`. A merge keeps the kept rule's example unless it gives one. Daily maintenance neither sets nor removes an example; auto polish can, as Polish does.
 
 The mouse is on by default. A click does what the key it stands for does: click a tab to show it, a row to select it and the selected row again to open the actions menu, a rule of a conflict to select it, a footer hint to press its key, a menu row to run it, a chooser row to select it (click it again to choose it), a checklist row to toggle it, and Yes or No to answer. A click on a row's marker column, the two cells left of its kind or status, marks or unmarks it. Shift+click is not the Yard's: terminals keep it for selecting text. A click anywhere closes help; a click on nothing does nothing. The wheel over the list moves the selection three rows a notch. While the mouse is on, hold Shift (Option in macOS Terminal and iTerm) to select text; `hunkyard preferences yard --no-mouse` leaves the mouse to the terminal.
 
-`A` on an inbox item asks a model to decide it. `*` does the same for every conflict, duplicate and pending observation in turn; stale candidates are left out of `*`, but `A` decides one. Each item is one model call, so cost and speed follow the chosen model and effort.
+`A` on a suggestion asks a model to decide it. `*` does the same for every conflict, duplicate and pending observation in turn; stale candidates are left out of `*`, but `A` decides one. Each item is one model call, so cost and speed follow the chosen model and effort.
 
 The Yard runs the CLI, model and effort set by `preferences_adviser` in `~/.hunkyard.config.json` (global config only, so a repository cannot choose which model runs or at what cost). Automatic maintenance keeps its own `preferences_maintenance` setting.
 
@@ -530,7 +687,7 @@ The prompt sends the item's rule texts, their examples, what you said and the ob
 
 `P` on the Rules tab polishes the rules: the same AI, with the Polish model and effort of the table above, reviews a whole scope's rules and proposes merging the ones that say the same thing, rewording the ones that break the rule-writing convention, and adding, replacing or removing a rule's example. The pane's title names the model it runs. It covers your own live rules of the scope the scope filter shows, whatever the other filters hide; imported and retired rules are left out. With the filter on all scopes it first says how many rules, scopes and model calls that is and asks, opening on No; `o` shows one scope to polish only that.
 
-The method is the `hunkyard-preferences-polish` skill, which `hunkyard install --global preferences` installs next to `hunkyard-preferences`, so an agent you ask to polish your preferences works the same way and recommends the commands for you to run. Every wording it proposes follows one convention, [How a preference rule is written](../integrations/preferences-polish/references/rule-writing.md), and auto resolve follows it too when it writes a merged or new directive: one imperative sentence for one behaviour, the condition first, the replacement named rather than a bare prohibition, specific enough to check in a diff, no emphasis words, nothing incidental. It also says when a rule gets a prefer and avoid example, and both proposers follow that too.
+The method is the `hunkyard` skill's `polish.md`, so an agent you ask to polish your preferences works the same way and recommends the commands for you to run. Every wording it proposes follows one convention, [How a preference rule is written](../integrations/shared/references/rule-writing.md), and auto resolve follows it too when it writes a merged or new directive: one imperative sentence for one behaviour, the condition first, the replacement named rather than a bare prohibition, specific enough to check in a diff, no emphasis words, nothing incidental. It also says when a rule gets a prefer and avoid example, and both proposers follow that too.
 
 Rules go to the model a scope at a time, at most 80 to a call, a larger scope in even parts. The pane shows which scopes the call covers and the model's notes as they arrive, and counts the calls when there are several. Then the Yard walks the proposals one at a time, each with its place (`2 of 7`): the rules it touches, the new wording, the example as `prefer` and `avoid` rows when it gives or removes one, the scope when a merge changes it, and why. An example comes with a merge or a rewording, or by itself (`PROPOSAL  example`) for a rule whose wording is fine; an invalid one is dropped from its merge or rewording with an `example dropped:` note. `y` applies it with the same merge or edit a key would run, `e` opens the merge form, the directive editor or the example form on what it proposes first (the example steps follow the wording), `n` discards it, and `esc` stops the walk. Nothing is applied without `y`. A proposal for a rule that has gone since, or one that names rules or wording the Yard cannot use, is dropped. The footer ends with the tally, such as `Polish: 3 applied, 2 discarded, 1 dropped.` When the CLI is not logged in, `l` logs it in here, as for auto resolve, and `P` starts the polish again.
 
@@ -541,7 +698,7 @@ The two UIs differ in these ways:
 - The terminal quits with `q` or ctrl+c. The sidebar has no quit key; `/yard close` closes it.
 - The terminal leaves a form, the actions menu or help, clears the marks and stops a batch with esc. The sidebar uses ctrl+g or the button under them (`cancel`, `close`, `clear marks`, `stop`), because Escape never reaches a Claude Code pane.
 - The terminal's `A` runs the claude or codex CLI and can apply its decision, and the terminal has `*`. The sidebar's `A` asks this session's Claude about the selected item instead, or with marks about every marked item in one prompt. Claude answers in the conversation and changes nothing; you apply its answer with the pane's keys.
-- The terminal's `P` runs that CLI and applies the proposals you confirm. The sidebar's `P` asks this session's Claude to polish the scope shown with the `hunkyard-preferences-polish` skill. Claude lists what it proposes and changes nothing.
+- The terminal's `P` runs that CLI and applies the proposals you confirm. The sidebar's `P` asks this session's Claude to polish the scope shown with the `hunkyard` skill. Claude lists what it proposes and changes nothing.
 - The terminal sets a filter you changed in bold. The sidebar draws each line in one tone, so its header shows the same filters without setting one apart.
 
 Both take the pointer and the wheel the same way.
@@ -585,7 +742,7 @@ hunkyard preview docs/page.html         # a local HTML file (also: hunkyard docs
 
 Hunkyard serves the page through a proxy on the review port + 1 and injects its pin scripts into the responses; nothing in your app or repository changes. Only loopback origins are accepted. In Docker, publish both ports, for example `-p 127.0.0.1:5000:5000 -p 127.0.0.1:5001:5001`.
 
-Each pin takes a screenshot of the whole page inside the frame, with the element boxed in red (`#FF0000`, a 4 px line with a 2 px white halo, 6 px outside the element). The agent receives the screenshot URL, the box's exact position and the pin's status: `current`, `outdated` when the element's text, surroundings, size or HTML changed, or `unchecked` when its page has not been opened since the last round. Screenshots stay in the review folder, are served only to the review page and the agent (never to another site, including the reviewed app), and are deleted with their pin or when the review is approved. Commenting again on exactly the same element adds a reply to its open pin.
+Each pin takes a screenshot of the whole page inside the frame, with the element boxed in red (`#FF0000`, a 4 px line with a 2 px white halo, 6 px outside the element). The agent receives the screenshot URL, the box's exact position and the pin's status: `current`, `outdated` when the element's text, surroundings, size or HTML changed, or `unchecked` when its page has not been opened since the last round. Screenshots stay in the review folder, are served only to the review page and the agent (never to another site, including the reviewed app), and are deleted when the review is approved or once their deleted pin can no longer be restored. Commenting again on exactly the same element adds a reply to its open pin.
 
 ## Telemetry
 
@@ -594,8 +751,8 @@ Telemetry is off by default. When you turn it on, every Hunkyard process on your
 **What is recorded.** Counts, durations, versions and fixed names:
 
 - Commands: the subcommand (`preferences list`) and the names of the flags used, from Hunkyard's own list of flags (anything else on the command line is dropped), when it started and, for short commands, how long it took and its exit code. Flag values are never recorded.
-- Preference hooks (SessionStart, UserPromptSubmit, PreToolUse, Stop and the others): how long each took and whether it succeeded.
-- Rule delivery: how many rules and estimated tokens each delivery sent, by layer and by pack, and how many eligible rules were left out. Pack topic hints and explicit pack reads have separate counts. Reads include whole-pack or topic scope and a hashed session when the host provides one.
+- Preference hooks such as SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, and Stop record their duration and outcome. Post-tool events count edit and verification-tool results. With model-request telemetry enabled, Codex also records attempt outcomes and provider-reported token counters when available.
+- Rule delivery: how many rules and estimated tokens each delivery sent, by layer and by pack, how many of them were sent again after a compaction the host did not announce, and how many eligible rules were left out. Pack topic hints and explicit pack reads have separate counts. Reads include whole-pack or topic scope and a hashed session when the host provides one.
 - Captures, guard checks, maintenance and polish runs, pack actions (`install`, `kit_install`, `update` and `remove`), update checks, and review rounds and feedback waits (round number, file and comment counts, durations).
 - Errors, as a short fixed class such as `store_locked`, never the error text.
 - The Hunkyard version, how it was installed and the host (`claude` or `codex`). An export's `summary.json` adds the operating system and architecture.
@@ -613,9 +770,11 @@ hunkyard telemetry status    # recording status and stored files (--json for scr
 hunkyard telemetry summary --days 7  # aggregate local events, delivery, and pack reads as JSON
 ```
 
-The setting is global config only; a project `.hunkyard.config.json` cannot turn it on. `HUNKYARD_TELEMETRY=1` or `0` overrides the config. A running review daemon notices `off` within a few seconds.
+The setting is global config only. `HUNKYARD_TELEMETRY=1` or `0` overrides the config. A running review daemon notices `off` within a few seconds.
 
-**Reading usage.** The summary counts pack suggestions, rule deliveries, whole-pack and topic reads, and reads with session attribution. Older reads appear under unknown scope. A suggestion records that Hunkyard offered a topic. A read records that the topic or pack was opened. Rule adherence requires separate evidence.
+To collect Codex model-attempt counts, enable telemetry and set `"telemetry_model_requests": true` in `~/.hunkyard.config.json`. Rerun `hunkyard preferences install-hook --host codex --json` and review the new handler in Codex. A Codex version with `PostModelRequest` support is required. Changing the setting back to `false` stops model-attempt recording, and reinstalling removes the handler.
+
+**Reading usage.** The summary counts pack suggestions, rule deliveries, whole-pack and topic reads, and reads with session attribution. Older reads appear under unknown scope. The summary also totals tool outcomes by category and model-attempt outcomes and token counts when those events are available. The `pack_hint_decisions` totals cover evaluated prompts, including those with no match or with push mode active. `pack_hint_blocks` counts rejected candidates by reason. A single decision may have multiple blocked candidates. A suggestion records that Hunkyard offered a topic. A read records that the topic or pack was opened. Rule adherence requires separate evidence.
 
 **Sharing it.** `hunkyard telemetry export [--out FILE] [--days N]` writes a `.tar.gz` of the event files (the last `N` days with `--days`) plus the same aggregates in `summary.json`, and prints its path. Look inside before you send it.
 

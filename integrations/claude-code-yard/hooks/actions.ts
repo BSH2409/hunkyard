@@ -57,7 +57,7 @@ import {
 import { flat, keyDisplay } from './text'
 
 /**
- * Where an action applies: an inbox kind, any inbox item, the selected
+ * Where an action applies: a suggestion kind, any of them, the selected
  * rule, the Rules tab as a whole, its filters, the selected pack, anywhere,
  * or the current tab while it has marks.
  */
@@ -96,7 +96,7 @@ export type Action = {
   single?: boolean
 }
 
-/** The rule a rule action changes: the selected rule on the Rules tab, a stale candidate's rule in the inbox; else why there is none. */
+/** The rule a rule action changes: the selected rule on the Rules tab, a stale candidate's rule on Suggestions; else why there is none. */
 function actionRule(view: ViewState, inventory: Inventory): InventoryRule | string {
   if (view.tab === 'rules') {
     return selectedRule(inventory, view) ?? 'No rule is selected.'
@@ -114,7 +114,7 @@ const ruleRefusal = (key: string) => (view: ViewState, inventory: Inventory) => 
 const withRule = (f: (view: ViewState, inventory: Inventory, rule: InventoryRule) => Result) => (view: ViewState, inventory: Inventory) =>
   f(view, inventory, actionRule(view, inventory) as InventoryRule)
 
-/** The selected inbox item; the action's context has made sure there is one. */
+/** The selected suggestion; the action's context has made sure there is one. */
 const suggestionOf = (view: ViewState, inventory: Inventory) => selectedSuggestion(inventory, view)!
 
 const nextOption = (options: string[], current: string) => options[(options.indexOf(current) + 1) % options.length]!
@@ -386,7 +386,7 @@ export const ACTIONS: Action[] = [
     on: ['filter'],
     run: view => none({ ...view, mode: 'search', form: blankForm('search'), draft: view.search }),
   },
-  { key: '1', hint: 'inbox', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'inbox' }) },
+  { key: '1', hint: 'suggestions', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'suggestions' }) },
   { key: '2', hint: 'rules', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'rules' }) },
   { key: '3', hint: 'packs', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'packs' }) },
   { key: 'r', hint: 'reload', menu: 'Reload', on: ['anywhere'], run: view => ({ view, op: { type: 'reload' } }) },
@@ -414,10 +414,10 @@ export const labelsOf = (action: Action, view: ViewState, inventory: Inventory):
 
 // ── Marks ───────────────────────────────────────────────────────────────
 
-const INBOX_KINDS: Context[] = ['conflict', 'duplicate', 'observation', 'stale_candidate', 'suggestion']
+const SUGGESTION_KINDS: Context[] = ['conflict', 'duplicate', 'observation', 'stale_candidate', 'suggestion']
 
 /** The actions that work on the current tab's marks, in table order. */
-export const batchActions = (view: ViewState) => actionsIn(view.tab === 'inbox' ? INBOX_KINDS : view.tab === 'rules' ? ['rule'] : []).filter(action => action.batch)
+export const batchActions = (view: ViewState) => actionsIn(view.tab === 'suggestions' ? SUGGESTION_KINDS : view.tab === 'rules' ? ['rule'] : []).filter(action => action.batch)
 
 /** The marked items a batch action fits, in list order. */
 export function fitting(view: ViewState, inventory: Inventory, action: Action): string[] {
@@ -451,9 +451,9 @@ export function actionFor(view: ViewState, inventory: Inventory, key: string): A
 export function dispatch(view: ViewState, inventory: Inventory, key: string): Result {
   const action = actionFor(view, inventory, key)
   if (!action) {
-    const isEmptyInbox = view.tab === 'inbox' && inventory.suggestions.length === 0
+    const hasNoSuggestions = view.tab === 'suggestions' && inventory.suggestions.length === 0
     const isEmptyPacks = view.tab === 'packs' && inventory.packs.length === 0
-    const message = isEmptyInbox ? 'The inbox is empty.' : isEmptyPacks ? 'No packs are installed.' : `${keyDisplay(key)} does nothing here; press ? for help.`
+    const message = hasNoSuggestions ? 'There are no suggestions.' : isEmptyPacks ? 'No packs are installed.' : `${keyDisplay(key)} does nothing here; press ? for help.`
     return none({ ...view, message })
   }
   const marked = marksOf(view).length > 0
@@ -511,7 +511,7 @@ export function menuItems(view: ViewState, inventory: Inventory): { items: MenuI
     return { items: [...marked, ...rowsOf(actionsIn(viewContexts(view)), view, inventory)], viewStart: marked.length, readOnly: false }
   }
   const items: MenuItem[] = []
-  const suggestion = view.tab === 'inbox' ? selectedSuggestion(inventory, view) : undefined
+  const suggestion = view.tab === 'suggestions' ? selectedSuggestion(inventory, view) : undefined
   if (suggestion?.kind === 'conflict') {
     suggestion.rule_ids.forEach((id, member) => {
       items.push({ label: `Keep: ${flat(ruleById(inventory, id)?.directive ?? id)}`, key: 'c', shortcut: '', member, stays: false })

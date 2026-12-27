@@ -27,6 +27,55 @@ test('an empty inbox says so', () => {
 });
 
 test('summary counts what waits for the reviewer', () => {
-  assert.equal(inbox.summary(entries), '1 waiting for you · 1 agent working · 1 paused');
+  assert.equal(inbox.summary(entries), '1 waiting for you · 1 with agent working · 1 paused · 1 not answering');
   assert.equal(inbox.summary([]), '');
+});
+
+// A page reduced to what start() touches.
+function fakePage(responses) {
+  const writes = [];
+  const list = {
+    html: '',
+    get innerHTML() { return this.html; },
+    set innerHTML(v) { this.html = v; writes.push(v); },
+    addEventListener(type, fn) { this.click = fn; },
+    contains: () => false,
+    querySelector: () => null,
+  };
+  const summary = { textContent: '' };
+  const error = { textContent: '', hidden: true };
+  const root = { querySelector: s => ({ '#inboxList': list, '#inboxSummary': summary, '#inboxError': error }[s]) };
+  globalThis.fetch = (url) => url === '/api/inbox/resume' ? responses.resume()
+    : responses.list();
+  return { root, list, summary, error, writes };
+}
+const json = body => Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('polling an unchanged inbox leaves the list alone, and a pending resume stays pending', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  globalThis.document = { hidden: false, activeElement: null };
+  const page = fakePage({ list: () => json(entries), resume: () => new Promise(() => {}) });
+  const stop = inbox.start(page.root, 10);
+  t.after(stop);
+  await settle();
+  t.mock.timers.tick(10);
+  await settle();
+  assert.equal(page.writes.length, 1);
+
+  page.list.click({ target: { closest: () => ({ getAttribute: () => 'cccccccccccc' }) } });
+  t.mock.timers.tick(10);
+  await settle();
+  assert.match(page.list.innerHTML, /data-inbox-resume="cccccccccccc" disabled/);
+});
+
+test('a first load that fails replaces the loading row with an alert', async (t) => {
+  globalThis.document = { hidden: false, activeElement: null };
+  const page = fakePage({ list: () => Promise.resolve({ ok: false, status: 500 }) });
+  page.list.html = 'Loading';
+  t.after(inbox.start(page.root, 100000));
+  await settle();
+  assert.equal(page.list.innerHTML, '');
+  assert.equal(page.error.hidden, false);
+  assert.equal(page.error.textContent, 'Could not load the inbox.');
 });

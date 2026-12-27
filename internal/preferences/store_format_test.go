@@ -123,11 +123,11 @@ func TestReadableStoreFormats(t *testing.T) {
 
 func TestDoctorReportsStoreFormat(t *testing.T) {
 	s := testStore(t)
-	if check := doctorCheck(s.doctor(), "store_format"); check == nil || check["status"] != "ok" || check["detail"] != fmt.Sprintf("format %d", CurrentStoreFormat) {
+	if check := doctorCheck(s.doctor(), "store_format"); check == nil || check.Status != "ok" || check.Detail != fmt.Sprintf("format %d", CurrentStoreFormat) {
 		t.Fatalf("store_format check = %v", check)
 	}
 	writeStoreMarker(t, s, `{"format":99,"written_by":"v9.0.0"}`)
-	if check := doctorCheck(s.doctor(), "store_format"); check == nil || check["status"] != "fail" {
+	if check := doctorCheck(s.doctor(), "store_format"); check == nil || check.Status != "fail" {
 		t.Fatalf("newer store_format check = %v", check)
 	}
 }

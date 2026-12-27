@@ -18,7 +18,7 @@ func (s *Server) handleRuleVerdict(w http.ResponseWriter, r *http.Request, path,
 	}
 	// A verdict is the reviewer's judgement and becomes rule evidence: only
 	// the review page may give one, never an agent's curl.
-	if r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+	if sourceOf(r) != sourceReviewPage {
 		http.Error(w, "verdicts are given from the review page", http.StatusForbidden)
 		return
 	}

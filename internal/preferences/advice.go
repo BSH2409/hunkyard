@@ -22,11 +22,11 @@ import (
 var adviceInstructions string
 
 // Advice is the decision a model proposed for one inbox suggestion, or one
-// proposal of a polish run, which has no SuggestionKey and names every rule
-// it touches.
+// proposal of a polish run or a check for a rule, which have no
+// SuggestionKey and name every rule they touch.
 type Advice struct {
 	SuggestionKey string   `json:"suggestion_key"`
-	Action        string   `json:"action"`               // merge|separate|resolve|create|ignore|accept|retire|leave; polish: merge|reword
+	Action        string   `json:"action"`               // merge|separate|resolve|create|ignore|accept|retire|leave; polish: merge|reword; check: check|leave
 	RuleID        string   `json:"rule_id,omitempty"`    // merge: rule kept; resolve: rule kept; accept, retire, reword: the rule
 	MergedIDs     []string `json:"merged_ids,omitempty"` // polish merge: the rules folded into RuleID
 	Directive     string   `json:"directive,omitempty"`  // merge (optional rewrite), create, reword
@@ -40,12 +40,14 @@ type Advice struct {
 	// ExampleDropped says why the Yard dropped the example the model gave,
 	// as "example dropped: …"; the rest of the decision stands.
 	ExampleDropped string `json:"example_dropped,omitempty"`
-	Reason         string `json:"reason"`
+	// Check is the check a "check" action proposes for RuleID.
+	Check  *CheckProposal `json:"check,omitempty"`
+	Reason string         `json:"reason"`
 }
 
 // NeedsConfirmation reports whether the user must confirm before it is applied.
 func (a Advice) NeedsConfirmation() bool {
-	return slices.Contains([]string{"merge", "resolve", "retire", "create", "reword", "example"}, a.Action)
+	return slices.Contains([]string{"merge", "resolve", "retire", "create", "reword", "example", "check"}, a.Action)
 }
 
 // AdviceEvent is one step of a running advice call.
@@ -182,7 +184,7 @@ func (s *Store) Advise(ctx context.Context, adviser Adviser, suggestionKey strin
 	}
 	index := slices.IndexFunc(inventory.Suggestions, func(suggestion Suggestion) bool { return suggestion.Key == suggestionKey })
 	if index < 0 {
-		return Advice{}, &CurationError{Code: "unknown_suggestion", Message: "This inbox item is gone; reload."}
+		return Advice{}, &CurationError{Code: "unknown_suggestion", Message: "This suggestion is gone; reload."}
 	}
 	suggestion, host := inventory.Suggestions[index], adviser.Host
 	text, err := s.consult(ctx, adviser, advicePrompt(inventory, suggestion), decisionMarker, progress)
@@ -226,6 +228,8 @@ func (s *Store) consult(ctx context.Context, adviser Adviser, prompt, marker str
 		return "", &CurationError{Code: "adviser_timeout", Message: host + " took longer than 5 minutes"}
 	case failure != nil && authFailure.MatchString(failure.Error()):
 		return "", &CurationError{Code: "not_logged_in", Message: fmt.Sprintf("%s is not logged in or its login expired; log in with `%s`", host, strings.Join(loginCommands[host], " "))}
+	case failure != nil && offlineFailure.MatchString(failure.Error()):
+		return "", &CurationError{Code: "adviser_offline", Message: host + " could not reach its service; check the network connection"}
 	case failure != nil:
 		detail, _, _ := strings.Cut(strings.TrimSpace(failure.Error()), "\n")
 		return "", &CurationError{Code: "adviser_failed", Message: host + " failed: " + truncate(detail, failureDetailRunes)}

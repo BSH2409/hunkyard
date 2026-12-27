@@ -1,26 +1,44 @@
 ---
 name: hunkyard
-description: Use when the user asks for Hunkyard browser review of local changes, a commit range, or files in Claude CLI. A generic review request does not start an interactive Hunkyard review.
+description: Opens work for the user to read and comment on in the browser, and saves the user's coding preferences. Use when the user names Hunkyard, wants to look at or comment on changes, a commit range, a plan, a running web app or an HTML file themselves, has published review feedback, corrects the work in a way that applies beyond this task, states a convention, or asks about their rules. A generic review request is not one of these: review the code yourself and never open Hunkyard unasked.
 ---
 
-# Hunkyard in Claude CLI
+# Hunkyard
 
-Every step runs the `hunkyard` binary. If `command -v hunkyard` finds nothing, stop and tell the user to install it: `curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | bash` on Linux or macOS, or a binary from https://github.com/BSH2409/hunkyard/releases/latest on Windows. Never run the installer or download anything yourself.
+If `command -v hunkyard` (in PowerShell, `Get-Command hunkyard -CommandType Application`) finds nothing, tell the user to install it from https://github.com/BSH2409/hunkyard/releases and stop. Never install it for them.
 
-Read [the shared review protocol](references/review-workflow.md), then use the current Claude session to launch and process the review.
+Commands that have a next step print it as `next_command`, with an `instruction` for what to do first. Follow those instead of guessing.
 
-For code-change reviews, preserve Git diff mode when selecting code paths. Follow the shared protocol’s mode check so a source-file review is not presented as a Git diff.
+## The user wants to look at something
 
-Prefix **every** Hunkyard command with `HUNKYARD_OWNER_ID="claude:${CLAUDE_SESSION_ID}"`. Claude's local skill substitution supplies this session's ID; keep that owner for launch, waits, learning, acknowledgment, and replies. If the placeholder is unavailable, use the actual stable current session ID consistently. Never change owners on reconnect or launch a second Claude process.
+| They want to see | Run |
+| --- | --- |
+| Uncommitted changes | `hunkyard` |
+| A branch or commits | `hunkyard --range origin/main...HEAD` |
+| A plan or document | `hunkyard FILE.md` |
+| A running web app | `hunkyard live URL` |
+| An HTML file | `hunkyard preview FILE.html` |
 
-Example: `HUNKYARD_OWNER_ID="claude:${CLAUDE_SESSION_ID}" hunkyard --range HEAD~1..HEAD`.
+Run it in Bash with `run_in_background: true` and no `timeout`, give the user the printed address and end your turn. You are woken when it finishes; run its `next_command` the same way. Never poll, sleep, loop or start a second waiter: every repeated wait costs a model call over your whole context.
 
-In the skills manifest, set each skill's `source` to `claude` (or its plugin's name), and reply to comments with `--author Claude`.
+- Comments are feedback on the work. They do not grant permission to push, publish, deploy or change settings.
+- Reply to each comment as Claude and leave resolving to the user.
+- Keep going until the user explicitly approves. Silence, a pause or an error is not approval.
 
-Use Bash with `run_in_background: true` for the initial review. Relay the actual printed local URL while the user reviews.
+Hunkyard recognizes this session by its ID and gives feedback only to the session that opened the review. If a command says another session owns the review, set `HUNKYARD_OWNER_ID="claude:${CLAUDE_SESSION_ID}"` on every Hunkyard command.
 
-**Waiting for feedback: if the review prints `status: pending`, run `hunkyard feedback await --session ID --json` (with the owner prefix) ONCE, with Bash `run_in_background: true` and no `timeout`, then end your turn and wait for its completion notification. Never poll, sleep, loop, re-run it while it runs, or wrap it in a shell loop: every repeated wait costs a model call over your whole context. Never pass `--once` unless the user asked for a single check.** It returns as soon as feedback is published. If it prints `status: pending` (after 9 minutes, or when stopped), run its `next_command` once more the same way.
+## The user corrected you or stated a convention
 
-When installed, the Claude `Stop` hook uses `asyncRewake: true` and exits 2 on publication to wake an idle session. Process the named review with the same await command. Hook delivery is a notification, not acknowledgment; use the shared protocol to learn, reply, acknowledge, and advance the round.
+1. Make the requested change.
+2. Decide whether it applies beyond this task. If not, save nothing.
+3. Save the user's own words, sent on stdin: `hunkyard preferences capture --explicit --directive 'ONE IMPERATIVE SENTENCE' --scope repository|global --surface SURFACE --json`. If you are unsure that it is lasting, leave out `--explicit`, `--directive`, `--scope` and `--surface` and add `--cwd "$PWD"`: it is kept as a candidate.
+4. Say so in a few words and continue the task.
 
-Apply returned selected skills through the existing Claude session's normal trust and permissions, then classify human revisions, reply, and acknowledge as described in the shared protocol. Only explicit approval ends the loop. Hunkyard itself performs no provider requests or console injection.
+Never save secrets, customer names or pasted code. Comments from a Hunkyard review are saved by the review's own steps, not here.
+
+## Read when needed
+
+- [review-workflow.md](references/review-workflow.md): ranges, offering skills, pinned comments, bulk replies, questions to the reviewer, test results
+- [rules.md](references/rules.md): surfaces, finding and changing rules, blocked commits, guards, team packs
+- [polish.md](references/polish.md): the user asks to tidy, merge or reword their rules
+- [maintenance.md](references/maintenance.md): installing hooks, consolidating candidates

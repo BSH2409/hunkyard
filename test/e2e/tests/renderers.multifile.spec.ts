@@ -19,7 +19,7 @@ test.describe('Pluggable renderers — Mermaid files', () => {
     await loadPage(page);
   });
 
-  test('a .mmd file opens as a rendered diagram with a Diagram / Source toggle', async ({ page }) => {
+  test('a .mmd file opens as a rendered diagram with a Source / Diagram toggle', async ({ page }) => {
     const item = await revealFile(page, MMD);
     const target = item.locator('.hunkyard-render[data-hunkyard-renderer="mermaid"][data-hunkyard-kind="file"]');
     await expect(target).toHaveAttribute('data-hunkyard-state', 'rendered');
@@ -27,7 +27,7 @@ test.describe('Pluggable renderers — Mermaid files', () => {
     await expect(target.locator('.hunkyard-render-source')).toBeHidden();
 
     const toggle = fileHeader(page, MMD).locator('.file-header-toggle');
-    await expect(toggle.locator('.toggle-btn')).toHaveText(['Diagram', 'Source']);
+    await expect(toggle.locator('.toggle-btn')).toHaveText(['Source', 'Diagram']);
     await expect(toggle.locator('[data-mode="rendered"]')).toHaveAttribute('aria-pressed', 'true');
   });
 

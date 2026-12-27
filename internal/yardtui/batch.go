@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // batchSpec says how an action works on the marked items of a tab: which it
@@ -64,7 +66,7 @@ func (m Model) batchRunning() bool { return m.batch.phase == batchRunning }
 // batchActions is the actions that work on the current tab's marks.
 func (m Model) batchActions() []action {
 	contexts := []string{onRule}
-	if m.tab == tabInbox {
+	if m.tab == tabSuggestions {
 		contexts = append(slices.Collect(maps.Keys(kindLabels)), onSuggestion)
 	}
 	return slices.DeleteFunc(actionsIn(contexts), func(a action) bool { return a.batch == nil })
@@ -160,8 +162,8 @@ func (m Model) batchFinished() Model {
 
 // updateBatch takes a key while a batch runs: esc stops it after the item
 // running, and every other key does nothing.
-func (m Model) updateBatch(key Key) (Model, *Effect) {
-	if keyName(key) == "esc" && m.batch.phase == batchRunning {
+func (m Model) updateBatch(key termui.Key) (Model, *Effect) {
+	if termui.KeyName(key) == "esc" && m.batch.phase == batchRunning {
 		m.batch.stopping, m.message = true, stoppingMessage
 	}
 	return m, nil
@@ -235,7 +237,7 @@ func pinBatch(m Model, ids []string) (Model, *Effect) {
 
 // confirmRetireBatch asks once whether to retire the rules of ids.
 func confirmRetireBatch(m Model, ids []string) (Model, *Effect) {
-	m.form = form{kind: formRetire, step: stepConfirm, choice: confirmNo, batch: ids}
+	m.form = form{kind: formRetire, step: stepConfirm, choice: termui.AnswerNo, batch: ids}
 	return m, nil
 }
 
@@ -283,7 +285,7 @@ func separateBatch(m Model, keys []string) (Model, *Effect) {
 }
 
 // resolveMarked is A on marks: the run-all auto resolve, over the marked
-// items in inbox order, stale candidates included.
+// items in list order, stale candidates included.
 func resolveMarked(m Model, keys []string) (Model, *Effect) {
 	if m.adviserProblem != "" {
 		m.message = m.adviserProblem
@@ -296,5 +298,9 @@ func resolveMarked(m Model, keys []string) (Model, *Effect) {
 // mergeMarked is m on marked rules: the merge form over the marked rules it
 // can merge.
 func mergeMarked(m Model, ids []string) (Model, *Effect) {
+	if marked := len(m.marks()); len(ids) == 1 && marked > 1 {
+		m.message = fmt.Sprintf(mergeFitsOneMarked, marked)
+		return m, nil
+	}
 	return m.startMarkedMerge(ids), nil
 }

@@ -7,7 +7,7 @@ Single-binary Go CLI that opens a browser-based UI for reviewing code changes an
 ```
 hunkyard/
 ├── cmd/hunkyard/            # package main — thin CLI (main.go, cli_*.go, wire.go)
-├── internal/            # Core logic packages (daemon, server, session, github, vcs, preferences, yardtui = terminal Yard, telemetry = opt-in local usage log, …)
+├── internal/            # Core logic packages (daemon, server, session, github, vcs, preferences, yardtui = terminal Yard, doctortui = `hunkyard doctor`'s screen, termui = the terminal layer the full-screen menus share, telemetry = opt-in local usage log, …)
 ├── web/                 # Embedded frontend assets (Go package webassets; embed.go)
 │   ├── index.html       # HTML shell — code-review OR live-mode script fork
 │   ├── app.js           # Code-review mode JS
@@ -17,9 +17,10 @@ hunkyard/
 │   ├── style.css / style-live.css / theme.css
 │   ├── __tests__/       # Node.js unit tests (node --test)
 │   ├── pierre/          # Vendored @pierre/diffs + Shiki (split ESM, gzip; scripts/build-pierre.mjs)
+│   ├── inter/           # Vendored Inter interface font (variable Latin woff2 subsets and licence)
 │   ├── katex/           # Vendored KaTeX (JS, CSS, woff2 fonts) for Markdown math, loaded on first use
 │   └── *.min.js         # Vendored markdown-it, DOMPurify, mermaid, diff-match-patch, gemoji (emoji shortcodes)
-├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex), plus the claude-code-tui and claude-code-yard mods
+├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex), plus the claude-code-tui, claude-code-yard and claude-code-statusline mods
 ├── test/                # Test harnesses, E2E, roundtrip docs, shared fixtures
 ├── Makefile
 ├── package.json
@@ -37,15 +38,16 @@ hunkyard/
 7. **Comments reference source line numbers** — stored in `~/.hunkyard/reviews/<key>.json` with per-file sections
 8. **Real-time output** — review file written on every comment change (200ms debounce)
 9. **File watching** — git mode polls `git status --porcelain`; files mode polls mtimes; reloads via SSE
-10. **Docker-ready listener** — server binds to `0.0.0.0:5000` by default; browser URLs use localhost and CLI requests use loopback. Use `--host 127.0.0.1`, `HUNKYARD_HOST`, or global `host` for local-only listening. Network binding is enabled by default and can be disabled with `HUNKYARD_ALLOW_UNAUTHENTICATED_NETWORK=0`. The browser API has no network auth; publish Docker ports on host loopback. Live and preview reviews also listen on the review port plus one (the proxy or preview server, each on its own origin), so publish that port too. Live and preview reviews also listen on the review port plus one (the proxy or preview server, each on its own origin), so publish that port too.
+10. **Docker-ready listener** — server binds to `0.0.0.0:5000` by default; browser URLs use localhost and CLI requests use loopback. Use `--host 127.0.0.1`, `HUNKYARD_HOST`, or global `host` for local-only listening. Network binding is enabled by default and can be disabled with `HUNKYARD_ALLOW_UNAUTHENTICATED_NETWORK=0`. The browser API has no network auth; publish Docker ports on host loopback. Live and preview reviews also listen on the review port plus one (the proxy or preview server, each on its own origin), so publish that port too. Without an explicit port, a review whose default port is busy starts on a free one; `~/.hunkyard/available-ports` (one port per line, `#` comments) limits the choice to ports the browser can reach (`cmd/hunkyard/available_ports.go`).
 11. **Two-level config** — `~/.hunkyard.config.json` (global) merged with `.hunkyard.config.json` (project), CLI flags override both. `agent_cmd` and `plan_approve_mode` are global-only (prevents malicious repos from hijacking agent commands or weakening Claude Code permissions)
 12. **Headless CLI comment** — `hunkyard comment` writes directly to the review file without starting the server; SSE notifies any running server
 13. **Comment threading** — comments support nested replies and a `resolved` boolean. Review file schema nests replies inside each comment's `replies` array.
 14. **Centralized review storage** — `~/.hunkyard/reviews/<key>.json` keyed by cwd + branch (git mode) or cwd + args (file mode)
-15. **VCS abstraction** — `vcs.go` defines a backend interface; `git_vcs.go` is the only implementation (Sapling and Jujutsu were removed in v1.0.3). `--vcs` and the `vcs` config key accept only `git`. Subcommands not yet threaded through (see TODO at `main.go:1826`).
-16. **Pluggable renderers** — `web/hunkyard-renderers.js` registry; two registration kinds: `kind: 'fence'` (by info string, `langs`) and `kind: 'file'` (by glob, `paths`, `<label> / Source` toggle, `viewMode: 'rendered'`). Built-in mermaid (`hunkyard-renderer-mermaid.js`) covers ```` ```mermaid ````, `*.mermaid`, `*.mmd`, and injects `mermaid.min.js` only on the first diagram (not in `index.html`). New renderers ship in `web/` (no external script loading). See `docs/renderers.md`.
+15. **VCS abstraction** — `vcs.go` defines a backend interface; `git_vcs.go` is the only implementation (Sapling and Jujutsu were removed in v1.0.3). `--vcs` and the `vcs` config key accept only `git`.
+16. **Pluggable renderers** — `web/hunkyard-renderers.js` registry; two registration kinds: `kind: 'fence'` (by info string, `langs`) and `kind: 'file'` (by glob, `paths`, `Source / <label>` toggle (`Diff / <label>` in git mode), `viewMode: 'rendered'`). Built-in mermaid (`hunkyard-renderer-mermaid.js`) covers ```` ```mermaid ````, `*.mermaid`, `*.mmd`, and injects `mermaid.min.js` only on the first diagram (not in `index.html`). New renderers ship in `web/` (no external script loading). See `docs/renderers.md`.
 17. **Focus mode** — sub-views over the file list: file focus, range focus (`--range A..B`), stacked focus (range layer in a stacked PR). Lives in `focus_*.go` and `/api/focus`.
-18. **Self-update and store format** — `internal/buildinfo` holds the ldflags-stamped `Version`/`Commit`/`Date`/`Distribution` and `InstallSource()`. `internal/selfupdate` runs `hunkyard update` (download beside the binary, SHA-256 against `checksums.txt`, `--version` check, swap keeping `hunkyard.old` — a hard link plus one rename on Unix, kept until the next update; rename-aside on Windows, removed on the next run; a kept binary still in use is renamed `.hunkyard-retired-*` and removed later — then the new binary's `_post-update`; rollback on failure) and the daily notice cache `~/.hunkyard/update-check.json`. The preference store carries `hunkyard-preferences/store.json` (`{"format","written_by"}`; absent = format 1). `preferences.CurrentStoreFormat` is the format this binary writes; a newer store is refused (`StoreTooNewError`), an older one is upgraded with a backup by `_post-update`, user-run `preferences` commands, the Yard and `_serve` — never by hooks — and `commitLocked` refuses to write into an older store. Add a store change as a new `storeUpgradeSteps` entry and bump `CurrentStoreFormat`.
+18. **Self-update and store format** — `internal/buildinfo` holds the ldflags-stamped `Version`/`Commit`/`Date`/`Distribution` and `InstallSource()`. `internal/selfupdate` runs `hunkyard update` (download beside the binary, SHA-256 against `checksums.txt`, `--version` check, swap keeping `hunkyard.old` — a hard link plus one rename on Unix, kept until the next update; rename-aside on Windows, removed on the next run; a kept binary still in use is renamed `.hunkyard-retired-*` and removed later — then the new binary's `_post-update`; rollback on failure) and the daily notice cache `~/.hunkyard/update-check.json`. The preference store is `<root>/preferences` (root `~/.hunkyard`, or `$HUNKYARD_PREFERENCES_HOME`) and carries `store.json` (`{"format","written_by"}`; absent = format 1). `preferences.CurrentStoreFormat` is the format this binary writes; a newer store is refused (`StoreTooNewError`), an older one is upgraded with a backup by `_post-update`, user-run `preferences` commands, the Yard and `_serve` — never by hooks — and `commitLocked` refuses to write into an older store. Until format 4 the store was `~/.agents/hunkyard-preferences`: `store_location.go` finds it there for reading, renames it into place during the upgrade and back when the upgrade fails; `store_references.go` then updates what points at it (Claude Code settings, crontab) but leaves Codex hooks alone, since Codex trusts a hook by its text, so `resolveConfig` reads `~/.agents` as the default root. Locks for host settings and the config file live under `~/.hunkyard`, never beside the file they guard. Add a store change as a new `storeUpgradeSteps` entry and bump `CurrentStoreFormat`. `_post-update` also refreshes the installed integrations in every Claude Code profile (`~/.claude`, `~/.claude-*`, `$CLAUDE_CONFIG_DIR`) and for Codex, and deletes the skill files listed in `cmd/hunkyard/retired_skills.go` when their hash matches a published version; edited files stay, with a warning.
+19. **One agent skill** — `integrations/*/skills/hunkyard/SKILL.md` covers reviews and preferences and stays short. Its reference files are generated: edit `integrations/shared/references/` and run `go run cmd/hunkyard/gen_integration_hashes.go`. The step-by-step flow lives in command output instead: `feedback.WithNextStep` adds `next_command` and `instruction` to feedback results. The preference hooks add a standing note and the state of open reviews at session start and after a compaction (`sessionStartLimit` keeps the text below the length Claude Code replaces with a preview), and a reminder when a prompt reads like a correction (`internal/preferences/correction_cue.go`).
 
 <important if="you are writing a plan, design doc, or implementation proposal, or about to commit">
 Do not commit plan files to the repo — keep them as untracked local files (or in `/tmp`). This includes `*-plan.md`, `*-proposal.md`, and other AI-generated design docs. Repo history should contain implementation, not planning artifacts. Exception: test fixtures under `test/` that a test explicitly reads.
@@ -91,6 +93,7 @@ hunkyard push [--dry-run] [--event <type>] [-m <msg>] [pr]  # Post review commen
 hunkyard pr <num|url>             # Thin shim — forwards to `hunkyard review --pr <n>` (disabled in the local-only build)
 hunkyard annotate --format <coverprofile|lcov|sarif|go-test-json> <file|->  # Import tool findings/coverage into the running review (replaces that tool's earlier findings)
 hunkyard ask --session <id> --option A --option B [--allow-other] [--blocking] [--context path:line] <question>  # Ask the reviewer a decision; the answer comes back in the batch's "decisions"
+hunkyard checklist --session <id> --file <path|->   # Give a live review an ordered list of screens to check; replaces the earlier list ([] clears it), and the batch's "review_checklist" says which were reviewed
 hunkyard feedback await --session <id> --json      # Wait for published feedback (follows by default; run once in the background; ends with pending + next_command after --max-wait 9m or when stopped; --once = one bounded wait)
 hunkyard feedback learn|ack --session <id> --batch <id> [--decisions FILE] --json  # Record preference decisions / acknowledge a batch
 hunkyard comment <path>:<line[-end]> <body>         # Add a comment (no server needed)
@@ -98,16 +101,21 @@ hunkyard comment --selector <css> [--route <path>] <body>  # Pin a DOM element (
 hunkyard comment --reply-to <id> [--resolve] <body> # Reply to a comment
 hunkyard comment --json [--file <path>] [--author <name>]  # Bulk add comments from JSON (stdin or --file; - = stdin)
 hunkyard config [--generate]      # Print resolved config (or starter template)
-hunkyard install <agent>          # Install integration config for an AI tool
+hunkyard install <agent>          # Install integration config for an AI tool (codex, claude or codex-plugin)
+hunkyard install claude-statusline  # Add the mod that animates Hunkyard's status line to the Claude Code profile in use
 hunkyard plan [...]               # Plan-file workflow
 hunkyard plan-hook [--mode claude|codex]  # Internal hook used by agent plan flows
+hunkyard doctor [--json] [--no-mouse]  # Setup menu: checks with fixes, agents, and every global setting (D in the Yard opens it); text without a terminal, exit 1 when something needs attention
 hunkyard check                    # Self-check (env, git, gh availability)
 hunkyard preferences list --json  # Rule inventory: rules, pending observations, suggestions, core load
 hunkyard preferences accept|pin|restore RULE_ID  # Curation an agent may run when the user asks
 hunkyard preferences separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S... [--prefer T --avoid T]
 hunkyard preferences create --directive T --scope S [--repo-key K | --cwd DIR] --surface S...  # A rule by hand, without an observation, as the Yard's n adds it
+hunkyard preferences guard add|preview|test|list|remove ...  # Guards; preview tries a diff_check of your own on recent history and saves nothing. remove and add --script are user only
+hunkyard preferences allow RULE_ID --once|--session ID  # User only: let a guarded action through once, or for one agent session (24h at most)
 hunkyard preferences merge|resolve|edit|rescope|unpin ...  # User only, like retire: the hook refuses them from an agent
-hunkyard preferences yard [--no-mouse]  # Full-screen terminal Yard (Linux/macOS, interactive terminal); /yard is the Claude Code sidebar twin
+hunkyard yard [--no-mouse]        # Hunkyard in the terminal, opened on Today: reviews to open or resume, suggestions, rules learned lately; 4 opens Performance
+hunkyard preferences yard [--no-mouse]  # The same screen opened on Suggestions. Full-screen terminal Yard (Linux/macOS, interactive terminal); /yard is the Claude Code sidebar twin
 hunkyard _serve                   # Internal: foreground server (used by daemon spawn)
 hunkyard --version | -v           # Version
 hunkyard help | --help | -h       # Show help
@@ -116,12 +124,14 @@ hunkyard help | --help | -h       # Show help
 
 <important if="you are working with config files (~/.hunkyard.config.json or .hunkyard.config.json) or adding a config key">
 
+A new `Config` key needs an entry in the settings table (`internal/config/settings.go`), which `hunkyard doctor` shows and edits, or in `FileOnlySettings`; a test fails otherwise.
+
 Two-level JSON config files, merged (project overrides global):
 
 - **Global**: `~/.hunkyard.config.json` — user-wide defaults
 - **Project**: `.hunkyard.config.json` in repo root — per-project overrides
 
-Config keys: `port`, `host`, `no_open`, `quiet`, `output`, `author`, `base_branch`, `ignore_patterns`, `auto_viewed_patterns`, `risk_patterns`, `default_markdown_view`, `agent_cmd`, `plan_approve_mode`, `cleanup_on_approve`, `notify_on_round_ready`, `disable_stats`, `no_integration_check`, `vcs`, `live_cookie`, `live_cookie_file`, `live_cdp_url`, `close_on_approve_after_ms`, `stale_review_days`, `idle_pause_minutes`, `preferences_adviser`, `preferences_delivery`, `preferences_pack_delivery`, `telemetry`.
+Config keys: `port`, `host`, `no_open`, `quiet`, `output`, `author`, `base_branch`, `ignore_patterns`, `auto_viewed_patterns`, `risk_patterns`, `default_markdown_view`, `agent_cmd`, `plan_approve_mode`, `cleanup_on_approve`, `notify_on_round_ready`, `disable_stats`, `no_integration_check`, `vcs`, `live_cookie`, `live_cookie_file`, `live_cdp_url`, `close_on_approve_after_ms`, `stale_review_days`, `idle_pause_minutes`, `preferences_adviser`, `preferences_delivery`, `preferences_pack_delivery`, `restate_prompt_words`, `review_suggestions`, `telemetry`, `telemetry_model_requests`.
 
 - `base_branch` overrides auto-detected default branch (used as diff base in git mode, and by `hunkyard pull`/`hunkyard push`/`hunkyard comment`)
 - `author` falls back to the configured VCS user name if not set
@@ -131,7 +141,10 @@ Config keys: `port`, `host`, `no_open`, `quiet`, `output`, `author`, `base_branc
 - `preferences_adviser` (default: unset) — `{"host", "model", "effort", "polish": {"model", "effort"}}` for the Preference Yard's auto resolve (and `polish` for its Polish action, on the same host). Unset host = first of `claude`, `codex` installed; an empty model or effort takes the job's default (auto resolve `claude-sonnet-5-5`/`gpt-6.2-sol` at `medium`, polish `claude-opus-5-5`/`gpt-6.2-sol` at `high`). An unknown host drops the setting and a bad model or effort falls back to its default, each with a stderr warning. The Yard's `M` picker writes them for both jobs, auto resolve only, or Polish only (`Switched` holds the rules); models, efforts and defaults live in `internal/config/preferences_adviser.go`. Separate from `preferences_maintenance`. Not included in `hunkyard config --generate` scaffolding.
 - `preferences_delivery` (`"ranked"` | `"classic"`, default `"ranked"`) — how preference rules reach the agent. `ranked` sends a rule once per context and again after a compaction or clear; `classic` re-sends every rule a session has loaded on each prompt. Global config only. `HUNKYARD_PREFERENCES_DELIVERY` overrides it. Invalid values are ignored with a stderr warning. Not included in `hunkyard config --generate` scaffolding.
 - `preferences_pack_delivery` (`"pull"` | `"push"`, default `"pull"`) — how prompt-time pack rules reach the agent. `pull` gives the agent an index of installed packs and their topics at session start (and after a compaction) and lets it read a pack's rules with `hunkyard preferences pack show NAME [--topic TOPIC]`; `push` matches them to each prompt and sends them with it. Edit-time and core pack rules are pushed either way. Global config only. `HUNKYARD_PACK_PROMPT_DELIVERY` overrides it. Invalid values are ignored with a stderr warning. Not included in `hunkyard config --generate` scaffolding.
+- `restate_prompt_words` (default: `0` = off) — from this many typed words (up to 600), the UserPromptSubmit hook asks the agent to open with a numbered list of the requests it understood, in engineering terms, and the practice it will work by; the user's prompt is unchanged. Global config only. Not included in `hunkyard config --generate` scaffolding.
+- `review_suggestions` (`"show"` | `"record"`, default unset = off) — after the agent pushes, the Stop hook shows the user one line with how many changed code lines of the branch they have not opened in Hunkyard, and what to type to read them; pushed UI files add a live review hint. `record` only counts it (`review_suggestion` telemetry event). While it is on, the daemon notes the changed lines per file each git review shows (`review-suggestions/branches.json` in the preference store). Global config only. Invalid values are ignored with a stderr warning. Not included in `hunkyard config --generate` scaffolding.
 - `telemetry` (default: `false`) — global config only; a project value is ignored with a stderr warning. Opts in to the local usage log under `~/.hunkyard/telemetry/` (`events-YYYY-MM-DD.jsonl`, gzip after 7 days, deleted after 56; `internal/telemetry`). Events carry counts, hashed IDs, durations and enums, never prompts, code, comments, directives, paths or branch names (`TestTelemetryNeverRecordsContent` guards this). `HUNKYARD_TELEMETRY=1|0` overrides it and `HUNKYARD_TELEMETRY_DIR` moves the folder. Other processes rotate the files with the first event of each day; per-prompt and tool hooks never rotate, and the SessionStart hook does it at most once a day, gated by `telemetry/.last-sweep`. `hunkyard telemetry on|off` writes the key. Not included in `hunkyard config --generate` scaffolding.
+- `telemetry_model_requests` (default: `false`) — global-only opt-in for the Codex `PostModelRequest` hook. Records attempt outcomes and allowlisted token counters when telemetry is enabled. Re-run `hunkyard preferences install-hook --host codex --json` to add or remove the handler.
 - `idle_pause_minutes` (default: `30`) — minutes without review activity before the daemon pauses and frees its port; `0` disables pausing. `HUNKYARD_IDLE_PAUSE_MINUTES` overrides it. Not included in `hunkyard config --generate` scaffolding.
 - `stale_review_days` (default: `14`) — age in days after which the background sweep started by `hunkyard review` / `hunkyard plan` deletes an untouched review; unset or non-positive values use the default. Not included in `hunkyard config --generate` scaffolding.
 - `notify_on_round_ready` (default: `false`) — opt in to a desktop notification when a review round becomes ready for the human. On macOS, install `terminal-notifier` so the notification's click action opens the review URL; without it, clicking falls back to AppleScript `display notification`, which macOS attributes to Script Editor instead of the browser
@@ -247,12 +260,14 @@ Session-scoped:
 - `GET  /api/commits` — list commits between base ref and HEAD (git mode only)
 - `GET  /api/files/list` — list session files (lighter than `/api/session`)
 - `POST /api/feedback/ask` — owner-only: add a decision request (`hunkyard ask`)
+- `PUT  /api/feedback/checklist` — owner-only: replace the live review's checklist (`hunkyard checklist`); 409 outside live reviews
 - `GET /api/decisions`, `PUT /api/decisions/{id}` — list decision requests; answer one (`{chosen}`, `{text}` or `{dismiss:true}`, same-origin page only)
 - `GET /inbox`, `GET /api/inbox` — review inbox page and its list (no session needed); `POST /api/inbox/resume {key}` restarts a paused review (same-origin page only); `GET /api/inbox/state` — this daemon's round, open comments and agent state
 - `GET|POST /api/annotations` — tool marks per tool (GET); replace one tool's findings and marks (POST `{tool, findings, marks}`, 10MB limit), used by `hunkyard annotate`
 - `GET  /api/files/comments` — every file's visible comments keyed by path (`?round=N` in files mode); one request instead of one per file
 - `GET|POST /api/comments` — list/add review-level comments
 - `PUT|DELETE /api/review-comment/{id}` (and `/replies[/{rid}]`, `/resolve`) — review-comment CRUD
+- `POST /api/review-comment/{id}/restore` (and `/replies/{rid}/restore`) — undo a delete; 404 once it is not restorable
 
 File-scoped (require `?path=X`):
 
@@ -263,6 +278,7 @@ File-scoped (require `?path=X`):
 - `GET|POST /api/file/comments?path=X` — list/add comments (10MB body limit on POST)
 - `PUT|DELETE /api/comment/{id}?path=X` — update or delete (10MB body limit on PUT)
 - `POST|PUT|DELETE /api/comment/{id}/replies[/{rid}]?path=X` — reply CRUD
+- `POST /api/comment/{id}/restore?path=X` (and `/replies/{rid}/restore`) — undo a delete. Deletions are restorable, in memory, until the next round, a comment reset or daemon exit; a deleted pin's screenshots stay on disk until then
 - `PUT /api/comment/{id}/resolve?path=X` — set resolved state
 - `PUT /api/comment/{id}/verdict?path=X` — `{"verdict":"confirmed"|"dismissed"}` on a rule-check comment (409 for other comments); records rule evidence
 
@@ -272,7 +288,7 @@ Static: `GET /files/<path>` — serve files from repo root (path traversal prote
 <important if="you are modifying server security, request handling, or path-validation logic">
 
 - Server binds to `0.0.0.0:5000` by default for Docker port forwarding. Use `--host 127.0.0.1` or `HUNKYARD_HOST=127.0.0.1` to restrict listening, including when resuming a stopped review. `HUNKYARD_ALLOW_UNAUTHENTICATED_NETWORK=0` refuses non-loopback binding unless the CLI allow flag overrides it. Project config cannot change the listen host or network permission. Publish Docker ports with `-p 127.0.0.1:port:port` because the browser API is unauthenticated.
-- State-changing requests (POST/PUT/PATCH/DELETE) with a `Sec-Fetch-Site` header must be `same-origin`. Missing header is allowed (CLI/curl/agent). `cross-site` is rejected — CSRF defense against malicious pages posting to loopback. Complements `hostAllowed` (DNS-rebinding); does not authenticate network clients.
+- State-changing requests (POST/PUT/PATCH/DELETE) from another origin's page are rejected (CSRF defense). `sourceOf` (`request_origin.go`) decides by `Sec-Fetch-Site`, and by `Origin` against `Host` when that header is missing, because browsers send it only to HTTPS and loopback addresses; a plain HTTP reverse proxy must therefore pass on `Host`. The live proxy decides the same way whether to add the configured cookies (`fromAnotherSite`, `internal/live/proxy.go`). A request with neither header is the CLI, curl or an agent and is allowed; page-only actions (inbox resume, discussion, decisions, verdicts) require proof of the review page. Complements `hostAllowed` (DNS-rebinding); does not authenticate network clients.
 - `/files/` validates paths, blocks `..` traversal, verifies resolved path stays within repo root
 - Body size: 10MB for comments via `http.MaxBytesReader`
 - HTTP server: `ReadTimeout: 15s`, `IdleTimeout: 60s` (no `WriteTimeout` — SSE needs open connections)
@@ -336,7 +352,7 @@ When the agent runs `hunkyard` again (or calls `POST /api/round-complete`):
 - **Code files**: re-run git diff against base ref to get updated hunks
 - **File list**: re-run `ChangedFiles()` to detect new/removed files
 - Waiting modal shows live count of file edits while the agent works
-- Diff toggle for markdown shows inter-round changes
+- The header Round diff toggle (and the Diff toggle for markdown in git mode) shows inter-round changes
 </important>
 
 <important if="you are modifying daemon spawning, session lookup, or ~/.hunkyard/sessions/">

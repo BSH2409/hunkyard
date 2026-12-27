@@ -28,12 +28,12 @@ type $ = EngineInterface
 const PANE = 'hunkyard-yard'
 
 const CLI_NOT_FOUND = "hunkyard CLI not found (set hunkyardBin in the plugin's options)"
-const ASK_GONE = 'This inbox item is gone; press r to reload.'
-const ASKED = 'Asked Claude about this inbox item.'
-const ASK_FAILED = 'Could not ask Claude about this inbox item.'
-const ASK_ALL_GONE = 'These inbox items are gone; press r to reload.'
-const askedAbout = (count: number) => `Asked Claude about these ${count} inbox items.`
-const ASK_SEVERAL_FAILED = 'Could not ask Claude about these inbox items.'
+const ASK_GONE = 'This suggestion is gone; press r to reload.'
+const ASKED = 'Asked Claude about this suggestion.'
+const ASK_FAILED = 'Could not ask Claude about this suggestion.'
+const ASK_ALL_GONE = 'These suggestions are gone; press r to reload.'
+const askedAbout = (count: number) => `Asked Claude about these ${count} suggestions.`
+const ASK_SEVERAL_FAILED = 'Could not ask Claude about these suggestions.'
 const NOTHING_TO_POLISH = 'No rules of your own to polish here.'
 const ASKED_TO_POLISH = 'Asked Claude to polish these rules.'
 const POLISH_FAILED = 'Could not ask Claude to polish these rules.'
@@ -51,7 +51,8 @@ const SCHEDULE_REFRESH_MS = 5 * 60_000
 const RUN_WATCH_MS = 10_000
 
 /** The same engine status line hunkyard installs already names maintenance and polish. */
-const HUNKYARD_STATUS_LINE = '◆ Hunkyard:'
+const HUNKYARD_STATUS_LINE = /[◆◈] Hunkyard:/
+const COLOURS = /\x1b\[[0-9;]*m/g
 
 let hunkyardBin = 'hunkyard'
 
@@ -438,7 +439,7 @@ export const register: Register = (on, options) => {
     const schedule = await read($, scheduleA)
     const tail = schedule ? tailOf(withStarted(schedule, await read($, runNowA))) : ''
     const text = e.props.text?.trimEnd() ?? ''
-    if (!tail || text.includes(HUNKYARD_STATUS_LINE)) {
+    if (!tail || HUNKYARD_STATUS_LINE.test(text.replace(COLOURS, ''))) {
       return next(e)
     }
     const dim = `\x1b[2m${tail}\x1b[22m`

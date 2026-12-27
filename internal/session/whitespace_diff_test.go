@@ -7,7 +7,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// TestWhitespaceIgnoredHunks_ShortCircuits verifies that WhitespaceIgnoredHunks
+// TestWhitespaceIgnoredHunks_ShortCircuits verifies that whitespaceIgnoredHunks
 // returns the cached hunks untouched for every case where a whitespace-ignored
 // recompute can't change the result (flag off, all-added/untracked/deleted
 // files, or no VCS), and only recomputes for a normal modified file.
@@ -30,7 +30,7 @@ func TestWhitespaceIgnoredHunks_ShortCircuits(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := WhitespaceIgnoredHunks(sentinel, tt.status, "", tt.ignoreWS, "code.go", "HEAD", t.TempDir(), tt.vc, Focus{})
+			got := whitespaceIgnoredHunks(sentinel, tt.status, "", tt.ignoreWS, "code.go", "HEAD", t.TempDir(), tt.vc, Focus{})
 			cachedBack := len(got) == 1 && got[0].Header == sentinel[0].Header
 			if cachedBack != tt.wantCachedBack {
 				t.Errorf("got %v (cachedBack=%v), want cachedBack=%v", got, cachedBack, tt.wantCachedBack)
@@ -45,7 +45,7 @@ func TestWhitespaceIgnoredHunks_ShortCircuits(t *testing.T) {
 		gitT(t, dir, "commit", "-m", "add code.go")
 		writeFile(t, filepath.Join(dir, "code.go"), "func main() {\n\treturn\n}\n")
 
-		got := WhitespaceIgnoredHunks(sentinel, "modified", "", true, "code.go", "HEAD", dir, &vcs.GitVCS{}, Focus{})
+		got := whitespaceIgnoredHunks(sentinel, "modified", "", true, "code.go", "HEAD", dir, &vcs.GitVCS{}, Focus{})
 		if len(got) != 0 {
 			t.Errorf("recompute: got %d hunks, want 0 (whitespace-only change collapses)", len(got))
 		}
@@ -130,7 +130,7 @@ func TestWhitespaceIgnoredHunks_RangeFallbacks(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := WhitespaceIgnoredHunks(sentinel, "modified", "", true, "code.go", "HEAD", dir, tt.vc, tt.focus)
+			got := whitespaceIgnoredHunks(sentinel, "modified", "", true, "code.go", "HEAD", dir, tt.vc, tt.focus)
 			if len(got) != 1 || got[0].Header != sentinel[0].Header {
 				t.Errorf("got %v, want cached sentinel back", got)
 			}

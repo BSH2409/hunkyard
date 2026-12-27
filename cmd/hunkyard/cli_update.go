@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -80,21 +81,24 @@ func runPostUpdate(args []string) {
 		fmt.Fprintln(os.Stderr, "Usage: hunkyard _post-update --from VERSION")
 		clicmd.ExitCode(1)
 	}
-	if err := finishUpdate(args[1], os.Stdout); err != nil {
+	if err := finishUpdate(args[1], os.Stdout, askInForeground); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		clicmd.ExitCode(1)
 	}
 }
 
-func finishUpdate(from string, out io.Writer) error {
+func finishUpdate(from string, out io.Writer, ask func(question string) (yes, answered bool)) error {
 	fmt.Fprintf(out, "Updated Hunkyard %s → %s\n", from, buildinfo.Version)
 	if preferences.SupportedPlatform {
 		upgrade, err := preferences.UpgradeStore("")
 		if err != nil {
 			return fmt.Errorf("upgrading the preference store: %w", err)
 		}
-		if upgrade.ToFormat != 0 {
-			fmt.Fprintf(out, "Preference store upgraded to format %d (backup: %s)\n", upgrade.ToFormat, upgrade.BackupDir)
+		fmt.Fprint(out, upgrade.Report())
+		if upgrade.ToFormat == 0 {
+			if err := preferences.RemoveMovedStoreNotice(); err != nil {
+				fmt.Fprintf(out, "Could not remove the note where the preference store was: %v\n", err)
+			}
 		}
 	}
 	refreshed, hints, err := refreshGlobalIntegrations()
@@ -109,34 +113,42 @@ func finishUpdate(from string, out io.Writer) error {
 	for _, hint := range hints {
 		fmt.Fprintln(out, hint)
 	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if err := updateClaudeStatusline(home, out, ask); err != nil {
+			fmt.Fprintf(out, "Could not set up the Claude Code status line: %v\n", err)
+		}
+	}
 	fmt.Fprintf(out, "Release notes: %s\n", selfupdate.BuildReleaseManifest().NotesURL)
 	return nil
 }
 
-// refreshGlobalIntegrations reinstalls the out-of-date integrations installed
-// in the home directory, as `cd ~ && hunkyard install <agent> --force` does.
-// It never installs one the user has not set up. An integration with a skill
-// folder the user symlinked, and editor-managed plugins, are left to the
-// user with a hint: a forced install would replace the link with a copy.
+// installTarget is one integration in the home directory; claudeDir is the
+// Claude Code profile it belongs to, empty for the other hosts.
+type installTarget struct{ agent, claudeDir string }
+
+// refreshGlobalIntegrations brings the integrations installed in the home
+// directory to this version, as `cd ~ && hunkyard install <agent> --force`
+// does, in every Claude Code profile. An integration counts as installed
+// when an out-of-date file or a retired skill is there; one the user has not
+// set up is never added. An integration with a skill folder the user
+// symlinked, and host-managed plugins, are left to the user with a hint: a
+// forced install would replace the link with a copy.
 func refreshGlobalIntegrations() (refreshed, hints []string, err error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, nil, err
 	}
-	var agents []string
-	for _, stale := range checkInstalledIntegrations(home, home) {
-		switch {
-		case stale.location != locationProject && stale.location != locationHome,
-			hasSymlinkedSkill(stale.agent, home):
-			if hint := stale.updateHint(); !slices.Contains(hints, hint) {
-				hints = append(hints, hint)
-			}
-		case !slices.Contains(agents, stale.agent):
-			agents = append(agents, stale.agent)
+	configured, isConfigured := os.LookupEnv("CLAUDE_CONFIG_DIR")
+	defer func() {
+		if isConfigured {
+			_ = os.Setenv("CLAUDE_CONFIG_DIR", configured)
+		} else {
+			_ = os.Unsetenv("CLAUDE_CONFIG_DIR")
 		}
-	}
-	if len(agents) == 0 {
-		return nil, hints, nil
+	}()
+	targets, hints, err := outdatedIntegrations(home)
+	if err != nil || len(targets) == 0 {
+		return nil, hints, err
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -146,14 +158,67 @@ func refreshGlobalIntegrations() (refreshed, hints []string, err error) {
 		return nil, hints, err
 	}
 	defer func() { _ = os.Chdir(cwd) }()
-	slices.Sort(agents)
-	for _, agent := range agents {
-		if err := installIntegration(agent, true); err != nil {
-			return refreshed, hints, fmt.Errorf("%s: %w", agent, err)
+	for _, target := range targets {
+		if target.claudeDir != "" {
+			if err := os.Setenv("CLAUDE_CONFIG_DIR", target.claudeDir); err != nil {
+				return refreshed, hints, err
+			}
 		}
-		refreshed = append(refreshed, agent)
+		if hasSymlinkedSkill(target.agent, home) {
+			removeRetiredSkills(target.agent, true, home)
+			continue
+		}
+		if err := installIntegration(target.agent, true); err != nil {
+			return refreshed, hints, fmt.Errorf("%s: %w", target.agent, err)
+		}
+		if !slices.Contains(refreshed, target.agent) {
+			refreshed = append(refreshed, target.agent)
+		}
 	}
 	return refreshed, hints, nil
+}
+
+// outdatedIntegrations finds what refreshGlobalIntegrations installs, before
+// anything changes, and the hints for what it leaves to the user. The shared
+// ~/.agents copies come before the Claude Code profiles, where a skill may be
+// a symlink to one. It leaves CLAUDE_CONFIG_DIR on the last profile.
+func outdatedIntegrations(home string) (targets []installTarget, hints []string, err error) {
+	for _, agent := range []string{"codex", "codex-plugin"} {
+		if hasRetiredSkill(agent, home) {
+			targets = append(targets, installTarget{agent: agent})
+		}
+	}
+	for _, profile := range preferences.ClaudeProfiles(home) {
+		if err := os.Setenv("CLAUDE_CONFIG_DIR", profile); err != nil {
+			return nil, nil, err
+		}
+		if hasRetiredSkill("claude-code", home) {
+			targets = append(targets, installTarget{"claude-code", profile})
+		}
+		for _, stale := range checkInstalledIntegrations(home, home) {
+			if stale.location != locationProject && stale.location != locationHome || hasSymlinkedSkill(stale.agent, home) {
+				hints = append(hints, stale.updateHint())
+				continue
+			}
+			target := installTarget{agent: stale.agent}
+			if stale.agent == "claude-code" {
+				target.claudeDir = profile
+			}
+			targets = append(targets, target)
+		}
+	}
+	slices.SortFunc(targets, func(a, b installTarget) int {
+		return cmp.Or(-cmp.Compare(a.agent, b.agent), cmp.Compare(a.claudeDir, b.claudeDir))
+	})
+	slices.Sort(hints)
+	return slices.Compact(targets), slices.Compact(hints), nil
+}
+
+func hasRetiredSkill(agent, home string) bool {
+	return slices.ContainsFunc(retiredSkillPaths(agent, true, home), func(retired retiredPath) bool {
+		_, err := os.Stat(retired.path)
+		return err == nil
+	})
 }
 
 // hasSymlinkedSkill reports whether any skill folder agent installs in home

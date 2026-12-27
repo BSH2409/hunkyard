@@ -22,7 +22,10 @@ failure modes, and framework-specific setup for local apps.
    It answers only the review's own host names (loopback, or IP addresses and
    the listen host on a network bind). A request another site sends through it
    reaches your app as the browser sent it, without the configured session
-   cookies, so the app's own CSRF checks decide.
+   cookies, so the app's own CSRF checks decide. Over plain HTTP on a network
+   address, a form on a page that sets its own `no-referrer` policy looks like
+   another site's; open the review on `localhost` to submit it with the
+   configured cookies.
 3. For `text/html` responses, the proxy:
    - strips `Content-Security-Policy` and `X-Frame-Options` **response headers**
    - rewrites `Set-Cookie` so cookies work on the proxy host
@@ -202,8 +205,12 @@ optional.
 ]
 ```
 
-Replacing the list is safe to repeat, and `[]` clears it. The live review UI
-keeps each reviewer's progress locally in that browser.
+The list appears above the comments. An item's title opens its page, and its
+button marks the item reviewed or reopens it. Every round starts with all items
+open. Progress stays in the reviewer's browser until the review is submitted.
+
+Replacing the list is safe to repeat, and `[]` clears it. Clearing the review's
+comments keeps it. HTML previews have no checklist.
 
 ## Submitting a live review
 
@@ -227,9 +234,16 @@ next review. The pin keeps its thread and learning revision.
 Choose Mobile, Tablet, Desktop, or Fit in the **Viewport size** control.
 Select **Custom** to turn that segment into a width field for 320 to 8192
 pixels. Valid widths apply as you type and keep the current height.
-Reloading restores your last preset.
+Reloading restores the preset you last chose. Until you choose one, the review
+opens in Desktop when the page's pane is wide enough for it and in Fit when it
+isn't. Resizing the window or the Comments panel afterwards doesn't switch
+between them.
 
 ## Selecting a target
+
+The composer offers the same labels, **blocking** toggle and saved templates as
+a comment on a diff. Labels and blocking apply to new threads, so clear them to
+reply to an existing one.
 
 In Comment mode, click or tap an element, or focus a button, link, or disclosure
 and press Enter or Space. Cancelling a keyboard selection returns focus to the
@@ -242,7 +256,8 @@ To pick on another page, switch to **Browse**, navigate within the app, then
 choose **Add target** on the destination page. Select an added chip to remove
 that element from the draft. A thread can reference up to eight elements.
 
-After saving, each numbered marker opens the shared thread. The target links
+After saving, each numbered marker sits above its element (beside it at the top
+of the page) and opens the shared thread. The target links
 in the thread open the saved page and highlight that element. Copy a target
 link to reopen that location in the same review. Published feedback includes
 each target's location and available screenshot.
@@ -280,7 +295,7 @@ edge of the Comments panel to collapse or reopen it. The tab shows the thread
 count while the panel is closed.
 
 In **Browse**, overlapping markers display a count. Open the count to choose
-a thread or target. Use Tab and Enter to select it, or Escape to return focus
+a thread or target by its number and the start of its comment. Use Tab and Enter to select it, or Escape to return focus
 to the count.
 
 New agent replies are marked **Unread replies**. Check **Unread replies** next

@@ -104,21 +104,15 @@ func containsControl(value string) bool {
 	return strings.ContainsFunc(value, unicode.IsControl)
 }
 
-// ReplaceReviewChecklist replaces the list atomically and persists it with the
-// review state. Sending the same list twice is a no-op, including SSE delivery.
+// ReplaceReviewChecklist replaces the list and saves the review before it
+// returns. Sending the same list twice changes nothing and tells no page.
 func (s *Session) ReplaceReviewChecklist(items []ReviewChecklistItem) error {
 	if err := ValidateReviewChecklist(items); err != nil {
 		return err
 	}
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-
-	// Resolve a deleted review file before applying the new owner-authored
-	// state. Otherwise writeFilesErr's deletion check could erase this update.
-	if path := s.hunkyardJSONPath(); path != "" {
-		s.handleExternalDeletion(path)
-	}
-
+	// An agent may have cleared the review a moment ago. Noticing that later
+	// would delete this checklist too.
+	s.mergeExternalHunkyardJSON()
 	s.mu.Lock()
 	if s.ReviewType != "live" {
 		s.mu.Unlock()
@@ -128,37 +122,16 @@ func (s *Session) ReplaceReviewChecklist(items []ReviewChecklistItem) error {
 		s.mu.Unlock()
 		return nil
 	}
-	previous := slices.Clone(s.reviewChecklist)
+	previous := s.reviewChecklist
 	s.reviewChecklist = slices.Clone(items)
+	s.scheduleWrite()
 	s.mu.Unlock()
-	if err := s.writeFilesErr(); err != nil {
+	if err := s.SyncWriteFiles(); err != nil {
 		s.mu.Lock()
 		s.reviewChecklist = previous
+		s.scheduleWrite()
 		s.mu.Unlock()
-		return fmt.Errorf("%w: %v", ErrChecklistPersistence, err)
-	}
-	s.mu.Lock()
-	needsRewrite := !slices.Equal(s.reviewChecklist, items)
-	if needsRewrite {
-		// The review file may have been removed after the preflight check.
-		// handleExternalDeletion can clear session state inside writeFilesErr;
-		// restore this explicit owner update and write it into the fresh review.
-		s.reviewChecklist = slices.Clone(items)
-	}
-	s.mu.Unlock()
-	if needsRewrite {
-		if err := s.writeFilesErr(); err != nil {
-			s.mu.Lock()
-			s.reviewChecklist = previous
-			s.mu.Unlock()
-			return fmt.Errorf("%w: %v", ErrChecklistPersistence, err)
-		}
-		s.mu.RLock()
-		persisted := slices.Equal(s.reviewChecklist, items)
-		s.mu.RUnlock()
-		if !persisted {
-			return fmt.Errorf("%w: checklist changed during persistence", ErrChecklistPersistence)
-		}
+		return fmt.Errorf("%w: %w", ErrChecklistPersistence, err)
 	}
 	s.notify(SSEEvent{Type: "review-checklist-changed"})
 	return nil

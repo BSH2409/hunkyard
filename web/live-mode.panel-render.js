@@ -26,8 +26,6 @@
   //   utils          — window.hunkyard.liveUtils (groupCommentsByRoute)
   //   shared         — window.hunkyard.shared (settings, indicators)
   //   refreshPanel   — () => void
-  //   (resize math/DOM wiring now lives in shared.installSidebarResize, so
-  //    panelHelpers is no longer required here)
   function create(deps) {
     deps = deps || {};
     var state = deps.state;
@@ -101,6 +99,7 @@
         },
         setCollapseOverride: function (id, val) {
           state.liveCollapseOverrides.set(id, val);
+          updateExpandAllButton();
           if (!val) markRepliesRead(findThread(id));
         },
         iconChevron: '<svg viewBox="0 0 16 16" fill="currentColor" width="16" height="16"><path d="M12.78 5.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 6.28a.75.75 0 0 1 1.06-1.06L8 8.94l3.72-3.72a.75.75 0 0 1 1.06 0Z"/></svg>',
@@ -148,6 +147,7 @@
       empty.textContent = msg;
       els.panelBody.appendChild(empty);
       _emptyEl = empty;
+      updateExpandAllButton();
     }
 
     // Stable signature of every comment field that affects rendering. Two
@@ -177,6 +177,8 @@
         c.body || '',
         c.author || '',
         c.resolved ? '1' : '0',
+        c.label || '',
+        c.blocking ? '1' : '0',
         c.created_at || '',
         c.updated_at || '',
         c.review_round == null ? '' : c.review_round,
@@ -186,6 +188,7 @@
         // the caret away; the open flags decide whether a composer shows.
         c._replyOpen ? '1' : '0',
         c._editOpen ? '1' : '0',
+        Object.keys(c._replyEdits || {}).join(','),
         anchorKey,
         (c.pin_screenshot && c.pin_screenshot.file) || '',
         (c.pin_captures || []).length,
@@ -527,7 +530,7 @@
       if (els.panelBody.scrollTop !== savedScroll) {
         els.panelBody.scrollTop = savedScroll;
       }
-      if (state.liveExpandAll) applyExpandAllToRenderedCards(true);
+      updateExpandAllButton();
     }
 
     function renderReviewChecklist() {
@@ -544,8 +547,7 @@
         return;
       }
       var session = state.session || {};
-      var round = session.review_round || state.currentRound || 1;
-      round = state.currentRound || round;
+      var round = state.currentRound || session.review_round || 1;
       var key = 'hunkyard-live-checklist:' + (session.session_key || '') + ':' + round;
       var signature = key + ':' + JSON.stringify(items);
       if (signature === checklistSignature && checklistEl) {
@@ -579,7 +581,7 @@
         chevron.innerHTML = getCardDeps().iconChevron;
         summary.appendChild(chevron);
         checklistEl.appendChild(summary);
-        checklistEl.appendChild(document.createElement('div'));
+        checklistEl.appendChild(document.createElement('ol'));
         els.panelBody.parentNode.insertBefore(checklistEl, els.panelBody);
       }
       var list = checklistEl.childNodes[1];
@@ -589,7 +591,7 @@
       }
       updateChecklistProgress();
       items.forEach(function (item, index) {
-        var row = document.createElement('div');
+        var row = document.createElement('li');
         row.className = 'hunkyard-live-checklist-item';
         row.dataset.checklistItem = item.id;
         var action = document.createElement('button');
@@ -597,6 +599,7 @@
         action.className = 'hunkyard-live-checklist-action';
         var number = document.createElement('span');
         number.className = 'hunkyard-live-checklist-number';
+        number.setAttribute('aria-hidden', 'true');
         number.textContent = String(index + 1);
         var content = document.createElement('div');
         content.className = 'hunkyard-live-checklist-content';
@@ -694,19 +697,28 @@
       };
     }
 
-    function applyExpandAllToRenderedCards(expand) {
-      if (!els.panelBody) return;
-      var cards = els.panelBody.querySelectorAll('.comment-card');
-      cards.forEach(function (card) {
-        // Mirror buildCommentCard's collapse model: it persists per-id via
-        // liveCollapseOverrides. Toggle the override AND any rendered
-        // collapsed class so the visible state matches immediately.
-        var id = card.dataset && card.dataset.id;
-        if (id) state.liveCollapseOverrides.set(id, !expand);
-        card.classList.toggle('collapsed', !expand);
-        var body = card.querySelector('.comment-card-body, .hunkyard-comment-card-body');
-        if (body) body.style.display = expand ? '' : 'none';
+    function isAnyCardExpanded() {
+      return !!els.panelBody && !!els.panelBody.querySelector('.comment-card:not(.collapsed)');
+    }
+
+    function updateExpandAllButton() {
+      var button = document.getElementById('commentsPanelExpandAll');
+      if (!button || !els.panelBody) return;
+      var label = isAnyCardExpanded() ? 'Collapse all' : 'Expand all';
+      button.hidden = !els.panelBody.querySelector('.comment-card');
+      button.textContent = label;
+      button.title = label;
+      button.setAttribute('aria-pressed', String(isAnyCardExpanded()));
+    }
+
+    // Unlike opening one thread, this does not mark its replies read.
+    function toggleAllCards() {
+      var collapse = isAnyCardExpanded();
+      els.panelBody.querySelectorAll('.comment-card').forEach(function (card) {
+        state.liveCollapseOverrides.set(card.dataset.commentId, collapse);
+        window.hunkyard.commentCard.setCollapsed(card, collapse);
       });
+      updateExpandAllButton();
     }
 
     function applyCommentsPanelOpen(open) {
@@ -759,7 +771,10 @@
         threadSearch = searchRow.firstElementChild;
         threadSearch.dataset.liveShortcut = 'search_live_threads';
         threadSearch.addEventListener('input', refreshPanel);
-        header.appendChild(searchRow);
+        var threadTools = document.createElement('div');
+        threadTools.className = 'hunkyard-live-thread-tools';
+        threadTools.appendChild(searchRow);
+        header.appendChild(threadTools);
 
         var filters = document.createElement('div');
         filters.className = 'hunkyard-live-thread-filters';
@@ -798,7 +813,7 @@
         nextUnreadButton.addEventListener('click', function () { openUnreadThread(nextUnreadThread); });
         var expandAll = document.getElementById('commentsPanelExpandAll');
         if (expandAll) listActions.appendChild(expandAll);
-        header.appendChild(listActions);
+        threadTools.appendChild(listActions);
 
         var sessionKey = state.session && state.session.session_key;
         if (sessionKey) {
@@ -847,17 +862,7 @@
 
       var expandBtn = document.getElementById('commentsPanelExpandAll');
       if (expandBtn) {
-        expandBtn.addEventListener('click', function () {
-          state.liveExpandAll = !state.liveExpandAll;
-          applyExpandAllToRenderedCards(state.liveExpandAll);
-          // Mirror app.js#updateExpandAllLabel — the visible label flips to
-          // "Collapse all" when any card is expanded, in addition to the
-          // aria-pressed state. Without this the button reads "Expand all"
-          // even after the user has expanded everything.
-          expandBtn.textContent = state.liveExpandAll ? 'Collapse all' : 'Expand all';
-          expandBtn.setAttribute('aria-pressed', state.liveExpandAll ? 'true' : 'false');
-          expandBtn.title = state.liveExpandAll ? 'Collapse all' : 'Expand all';
-        });
+        expandBtn.addEventListener('click', toggleAllCards);
       }
     }
 
@@ -958,9 +963,8 @@
       });
     }
 
-    // Resizable side panel. Reuses #commentsPanelResizer. NO clamping
-    // against viewport preset width — the user gets the width they ask
-    // for. Persisted to hunkyard-settings.live_commentsPanelWidth (separate
+    // Resizable side panel. Reuses #commentsPanelResizer. The viewport preset
+    // never limits it; only the pane's smallest usable width does. Persisted to hunkyard-settings.live_commentsPanelWidth (separate
     // from code review's commentsPanelWidth so the two modes don't fight).
     //
     // Delegates to shared.installSidebarResize so live-mode picks up the
@@ -975,6 +979,8 @@
         settingKey: 'live_commentsPanelWidth',
         min: 200,
         edge: 'left',
+        column: document.getElementById('hunkyardLivePane'),
+        columnMin: 360,
       });
     }
 
@@ -982,7 +988,6 @@
       // Render functions
       renderCommentsPanel: renderCommentsPanel,
       readThread: readThread,
-      applyExpandAllToRenderedCards: applyExpandAllToRenderedCards,
       applyCommentsPanelOpen: applyCommentsPanelOpen,
       updateUnresolvedBadge: updateUnresolvedBadge,
       getReviewChecklistPublication: getReviewChecklistPublication,

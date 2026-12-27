@@ -20,7 +20,7 @@ type serverConfig struct {
 // that cancels the 200ms debounced review write and waits for any in-flight
 // write. Without it the write can land after the test returns, racing
 // t.TempDir's RemoveAll ("directory is not empty" on Windows).
-func createLiveSession(t *testing.T, sc *serverConfig) (*Session, error) {
+func createLiveSession(t *testing.T, sc *serverConfig) (*session.Session, error) {
 	t.Helper()
 	s, err := session.NewLiveSession(sc.liveOrigin, sc.reviewPath)
 	if err == nil {
@@ -29,7 +29,7 @@ func createLiveSession(t *testing.T, sc *serverConfig) (*Session, error) {
 	return s, err
 }
 
-func newTestSession(t *testing.T) *Session {
+func newTestSession(t *testing.T) *session.Session {
 	t.Helper()
 	s := session.NewTestSession(t)
 	s.ReviewType = "live"

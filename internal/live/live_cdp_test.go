@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/BSH2409/hunkyard/internal/config"
 )
 
 func TestNormalizeCDPBaseURL(t *testing.T) {
@@ -284,7 +286,7 @@ func TestResolveLiveCookies_WithCDP(t *testing.T) {
 		[]string{"session=manual"},
 		"",
 		"http://127.0.0.1:9222",
-		Config{},
+		config.Config{},
 		"",
 		"http://localhost:3000",
 	)
@@ -303,7 +305,7 @@ func TestResolveLiveCookies_WithCDPOnly(t *testing.T) {
 		return "session=from_browser", nil
 	}
 
-	got, err := resolveLiveCookiesWithCDP(context.Background(), nil, "", "http://127.0.0.1:9222", Config{}, "", "http://localhost:3000")
+	got, err := resolveLiveCookiesWithCDP(context.Background(), nil, "", "http://127.0.0.1:9222", config.Config{}, "", "http://localhost:3000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +321,7 @@ func TestResolveLiveCookies_CDPErrors(t *testing.T) {
 		return "", context.DeadlineExceeded
 	}
 
-	_, err := resolveLiveCookiesWithCDP(context.Background(), nil, "", "http://127.0.0.1:9222", Config{}, "", "http://localhost:3000")
+	_, err := resolveLiveCookiesWithCDP(context.Background(), nil, "", "http://127.0.0.1:9222", config.Config{}, "", "http://localhost:3000")
 	if err == nil {
 		t.Fatal("expected CDP error")
 	}
@@ -334,7 +336,7 @@ func TestResolveLiveCookies_ConfigCDPURL(t *testing.T) {
 		}
 		return "session=cfg", nil
 	}
-	got, err := resolveLiveCookiesWithCDP(context.Background(), nil, "", "", Config{LiveCDPURL: "127.0.0.1:9333"}, "", "http://localhost:3000")
+	got, err := resolveLiveCookiesWithCDP(context.Background(), nil, "", "", config.Config{LiveCDPURL: "127.0.0.1:9333"}, "", "http://localhost:3000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +351,7 @@ func TestResolveLiveCookies_CDPFailsWithManualCookies(t *testing.T) {
 	fetchCDPCookies = func(ctx context.Context, cdpBaseURL, originURL string) (string, error) {
 		return "", context.DeadlineExceeded
 	}
-	got, err := resolveLiveCookiesWithCDP(context.Background(), []string{"session=manual"}, "", "http://127.0.0.1:9222", Config{}, "", "http://localhost:3000")
+	got, err := resolveLiveCookiesWithCDP(context.Background(), []string{"session=manual"}, "", "http://127.0.0.1:9222", config.Config{}, "", "http://localhost:3000")
 	if err != nil {
 		t.Fatal(err)
 	}

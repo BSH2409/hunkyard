@@ -3,6 +3,7 @@ package preferences
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -13,163 +14,63 @@ type gitAction struct {
 	Message string
 	All     bool
 	Args    []string
+	// Paths are the paths after `--`, when the commit takes only those.
+	Paths []string
+	// Position is the action's index in readShellCommands.
+	Position int
 }
 
-// shellSegments splits a shell command into simple commands, honouring
-// quotes and backslash escapes, at &&, ||, ;, | and newlines.
-//
-//nolint:gocyclo // A single-pass tokenizer keeps quoting and operator rules in one place.
-func shellSegments(command string) [][]string {
-	var segments [][]string
-	var words []string
-	var word strings.Builder
-	inWord := false
-	flushWord := func() {
-		if inWord {
-			words = append(words, word.String())
-			word.Reset()
-			inWord = false
+// gitActions lists the git commits and pushes in a shell command, following
+// a preceding `cd DIR` and `git -C DIR`.
+func gitActions(command string) []gitAction {
+	var actions []gitAction
+	for position, run := range readShellCommands(command) {
+		dir, rest, ok := gitSubcommand(run.words, run.dir)
+		if !ok || rest[0] != "commit" && rest[0] != "push" {
+			continue
 		}
-	}
-	flushSegment := func() {
-		flushWord()
-		if len(words) > 0 {
-			segments = append(segments, words)
-			words = nil
+		action := gitAction{Verb: rest[0], Dir: dir, Args: rest[1:], Position: position}
+		if action.Verb == "commit" {
+			parseCommitArgs(&action)
 		}
+		actions = append(actions, action)
 	}
-	runes := []rune(command)
-	for i := 0; i < len(runes); i++ {
-		c := runes[i]
-		switch {
-		case c == '\'':
-			inWord = true
-			for i++; i < len(runes) && runes[i] != '\''; i++ {
-				word.WriteRune(runes[i])
-			}
-		case c == '"':
-			inWord = true
-			for i++; i < len(runes) && runes[i] != '"'; i++ {
-				if runes[i] == '\\' && i+1 < len(runes) && strings.ContainsRune(`"\$`+"`", runes[i+1]) {
-					i++
-				}
-				word.WriteRune(runes[i])
-			}
-		case c == '\\' && i+1 < len(runes):
-			inWord = true
-			i++
-			word.WriteRune(runes[i])
-		case c == ';' || c == '\n' || c == '|' || c == '&':
-			flushSegment()
-		case c == ' ' || c == '\t':
-			flushWord()
-		default:
-			inWord = true
-			word.WriteRune(c)
-		}
-	}
-	flushSegment()
-	return segments
+	return actions
 }
 
-var envAssignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-
-var shellInterpreters = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true}
-
-// simpleCommands calls fn with each simple command in a shell command, after
-// stripping env and VAR=value prefixes and unwrapping `sh -c SCRIPT`. dir is
-// the directory a preceding `cd` moved to.
-func simpleCommands(command string, fn func(words []string, dir string) bool) bool {
-	dir := ""
-	for _, words := range shellSegments(command) {
-		for len(words) > 0 && (envAssignment.MatchString(words[0]) || path.Base(words[0]) == "env") {
-			words = words[1:]
-		}
-		if len(words) == 0 {
-			continue
-		}
-		if words[0] == "cd" && len(words) > 1 {
-			dir = words[1]
-			continue
-		}
-		if shellInterpreters[path.Base(words[0])] {
-			for i := 1; i+1 < len(words); i++ {
-				if strings.HasPrefix(words[i], "-") && strings.HasSuffix(words[i], "c") {
-					if simpleCommands(words[i+1], fn) {
-						return true
-					}
-					break
+// runsPreferenceOverride reports whether a shell command would grant an
+// override, switch off enforcement or have a script run unattended:
+// `preferences allow`, `guard remove`, `guard add --script`, `retire`, or a
+// curation command that can stop a rule applying (`merge`, `resolve`,
+// `edit`, `rescope`, `unpin`). Only the user may do those.
+func runsPreferenceOverride(command string) bool {
+	for _, run := range readShellCommands(command) {
+		for i := 0; i+1 < len(run.words); i++ {
+			if run.words[i] != "preferences" {
+				continue
+			}
+			switch run.words[i+1] {
+			case "allow", "retire", "merge", "resolve", "edit", "rescope", "unpin":
+				return true
+			case "guard":
+				flags := run.words[i+2:]
+				savesScript := slices.Contains(flags, "add") && slices.ContainsFunc(flags, func(word string) bool {
+					name, _, _ := strings.Cut(strings.TrimLeft(word, "-"), "=")
+					return strings.HasPrefix(word, "-") && name == "script"
+				})
+				if slices.Contains(flags, "remove") || savesScript {
+					return true
 				}
 			}
-			continue
-		}
-		if fn(words, dir) {
-			return true
 		}
 	}
 	return false
 }
 
-// parseGitInvocation finds the first git commit or push in a shell command,
-// following a preceding `cd DIR` and `git -C DIR`.
-func parseGitInvocation(command string) (gitAction, bool) {
-	var found gitAction
-	ok := simpleCommands(command, func(words []string, dir string) bool {
-		if path.Base(words[0]) != "git" {
-			return false
-		}
-		action := gitAction{Dir: dir}
-		i := 1
-		for i < len(words) && strings.HasPrefix(words[i], "-") {
-			switch words[i] {
-			case "-C":
-				if i+1 < len(words) {
-					action.Dir = words[i+1]
-					i++
-				}
-			case "-c":
-				i++
-			}
-			i++
-		}
-		if i >= len(words) || words[i] != "commit" && words[i] != "push" {
-			return false
-		}
-		action.Verb = words[i]
-		action.Args = words[i+1:]
-		if action.Verb == "commit" {
-			parseCommitArgs(&action)
-		}
-		found = action
-		return true
-	})
-	return found, ok
-}
-
-// runsPreferenceOverride reports whether a shell command would grant an
-// override or switch off enforcement: `preferences allow`, `guard remove`,
-// `retire`, or a curation command that can stop a rule applying (`merge`,
-// `resolve`, `edit`, `rescope`, `unpin`). Only the user may do those.
-func runsPreferenceOverride(command string) bool {
-	return simpleCommands(command, func(words []string, _ string) bool {
-		for i := 0; i+1 < len(words); i++ {
-			if words[i] != "preferences" {
-				continue
-			}
-			switch words[i+1] {
-			case "allow", "retire", "merge", "resolve", "edit", "rescope", "unpin":
-				return true
-			case "guard":
-				return i+2 < len(words) && words[i+2] == "remove"
-			}
-		}
-		return false
-	})
-}
-
 func parseCommitArgs(action *gitAction) {
 	var messages []string
-	args := action.Args
+	args, paths := splitCommitPaths(action.Args)
+	action.Paths = paths
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
@@ -195,43 +96,33 @@ func parseCommitArgs(action *gitAction) {
 			}
 		}
 	}
-	for i, message := range messages {
-		messages[i] = substitutedMessage(message)
+	// Format checks are skipped for a message only the shell can tell.
+	if message := strings.Join(messages, "\n\n"); !strings.Contains(message, unresolvedText) {
+		action.Message = message
 	}
-	action.Message = strings.Join(messages, "\n\n")
 }
 
-// substitutedMessage resolves `$(cat <<'TAG' … TAG)`, the form agents use for
-// multi-line commit messages. Any other command substitution yields "", so
-// format checks are skipped rather than run on shell syntax.
-func substitutedMessage(message string) string {
-	trimmed := strings.TrimSpace(message)
-	if !strings.HasPrefix(trimmed, "$(") && !strings.Contains(trimmed, "`") {
-		return message
+// splitCommitPaths separates a commit's flags from the paths after `--` that
+// it is limited to. There are none when it also takes the index, or when only
+// the shell can tell a path.
+func splitCommitPaths(args []string) (flags, paths []string) {
+	end := slices.Index(args, "--")
+	if end < 0 {
+		return args, nil
 	}
-	marker := strings.Index(trimmed, "<<")
-	newline := strings.IndexByte(trimmed, '\n')
-	if !strings.HasPrefix(trimmed, "$(cat") || marker < 0 || newline < marker {
-		return ""
+	flags, paths = args[:end], args[end+1:]
+	if slices.Contains(flags, "-i") || slices.Contains(flags, "--include") ||
+		slices.ContainsFunc(paths, func(name string) bool { return strings.Contains(name, unresolvedText) }) {
+		return flags, nil
 	}
-	tag := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed[marker+2:newline], "-")), `'"`)
-	body := trimmed[newline+1:]
-	end := strings.Index(body, "\n"+tag)
-	if strings.HasPrefix(body, tag) {
-		end = 0
-	}
-	if tag == "" || end < 0 {
-		return ""
-	}
-	return strings.TrimRight(body[:end], "\n")
+	return flags, paths
 }
 
-// matchGuardPattern matches a repository-relative path against a
+func matchGuardPattern(pattern, name string) bool { return guardPatternMatcher(pattern)(name) }
+
+// guardPatternMatcher matches repository-relative paths against a
 // gitignore-style glob; a pattern without a slash matches the file name.
-func matchGuardPattern(pattern, name string) bool {
-	if !strings.Contains(pattern, "/") {
-		name = path.Base(name)
-	}
+func guardPatternMatcher(pattern string) func(name string) bool {
 	var expr strings.Builder
 	expr.WriteString("^")
 	for i := 0; i < len(pattern); i++ {
@@ -251,6 +142,11 @@ func matchGuardPattern(pattern, name string) bool {
 		}
 	}
 	expr.WriteString("$")
-	matched, err := regexp.MatchString(expr.String(), name)
-	return err == nil && matched
+	compiled, err := regexp.Compile(expr.String())
+	return func(name string) bool {
+		if !strings.Contains(pattern, "/") {
+			name = path.Base(name)
+		}
+		return err == nil && compiled.MatchString(name)
+	}
 }

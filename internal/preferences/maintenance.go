@@ -46,7 +46,7 @@ func oldestCandidates(rules []rule) []string {
 
 //nolint:gocyclo // Maintenance phases preserve the shared lock and publication recovery boundary.
 func (s *Store) pending(repair bool) ([]map[string]any, error) {
-	if err := checkDirectoryChain(s.config.Root, s.dataPath("observations")); err != nil {
+	if err := checkDirectoryChain(filepath.Dir(s.dir), s.dataPath("observations")); err != nil {
 		if os.IsNotExist(err) {
 			return []map[string]any{}, nil
 		}
@@ -270,9 +270,6 @@ func (s *Store) maintain(mode string, proposal []byte) (map[string]any, error) {
 }
 
 func (s *Store) finishMaintenance(current *generation, localDate string) error {
-	if err := s.refreshPersonaMirror(current.PersonaFiles, current); err != nil {
-		return err
-	}
 	if err := s.compactPending(current.ProcessedIDs, localDate); err != nil {
 		return err
 	}
@@ -368,7 +365,7 @@ func (s *Store) pruneRetention(currentID string) error {
 	}
 	for _, dir := range []string{"logs", "runs", "generations", "sessions"} {
 		root := s.dataPath(dir)
-		if err := checkDirectoryChain(s.config.Root, root); err != nil {
+		if err := checkDirectoryChain(filepath.Dir(s.dir), root); err != nil {
 			if os.IsNotExist(err) {
 				continue
 			}
@@ -418,11 +415,11 @@ func (s *Store) pruneRetention(currentID string) error {
 			}
 			if info.ModTime().Before(s.config.Clock().Add(-time.Duration(days) * 24 * time.Hour)) {
 				if dir == "generations" {
-					if _, err := s.loadGeneration(filepath.Join(root, entry.Name()), entry.Name()); err != nil {
-						return err
-					}
+					err = s.removeGeneration(entry.Name())
+				} else {
+					err = os.RemoveAll(filepath.Join(root, entry.Name()))
 				}
-				if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
+				if err != nil {
 					return err
 				}
 			}

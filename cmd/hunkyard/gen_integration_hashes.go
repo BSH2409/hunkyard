@@ -24,33 +24,29 @@ func main() {
 	integrationsDir := filepath.Join(repoRoot, "integrations")
 	outFile := filepath.Join(cmdHunkyardDir, "integration_hashes_gen.go")
 
-	// Keep directly installable and plugin-packaged skills byte-identical.
-	copyAsset(filepath.Join(repoRoot, "internal", "preferences", "assets", "maintenance-proposal.json"), filepath.Join(integrationsDir, "preferences", "schemas", "maintenance-proposal.json"))
-	copyAsset(filepath.Join(integrationsDir, "preferences", "references", "local-maintenance.md"), filepath.Join(repoRoot, "internal", "preferences", "assets", "maintenance-instructions.md"))
-	for _, dir := range []string{"codex/plugin/hunkyard/skills/hunkyard-preferences", "claude-code/skills/hunkyard-preferences"} {
-		for _, name := range []string{"SKILL.md", "references/local-maintenance.md", "schemas/maintenance-proposal.json"} {
-			copyAsset(filepath.Join(integrationsDir, "preferences", filepath.FromSlash(name)), filepath.Join(integrationsDir, filepath.FromSlash(dir), filepath.FromSlash(name)))
+	// Every packaged copy of the skill carries the same references. The
+	// engine embeds three of them for the Yard and automatic maintenance; it
+	// owns the schema and the rule-writing convention, the skill the rest.
+	references := filepath.Join(integrationsDir, "shared", "references")
+	engineAssets := filepath.Join(repoRoot, "internal", "preferences", "assets")
+	copyAsset(filepath.Join(engineAssets, "maintenance-proposal.json"), filepath.Join(references, "maintenance-proposal.json"))
+	copyAsset(filepath.Join(engineAssets, "rule-writing.md"), filepath.Join(references, "rule-writing.md"))
+	copyAsset(filepath.Join(references, "maintenance.md"), filepath.Join(engineAssets, "maintenance-instructions.md"))
+	copyAsset(filepath.Join(references, "polish.md"), filepath.Join(engineAssets, "polish-method.md"))
+	pluginSkill := filepath.Join(integrationsDir, "codex", "plugin", "hunkyard", "skills", "hunkyard")
+	codexSkill := filepath.Join(integrationsDir, "codex", "skills", "hunkyard")
+	copyAsset(filepath.Join(codexSkill, "SKILL.md"), filepath.Join(pluginSkill, "SKILL.md"))
+	shared, err := os.ReadDir(references)
+	if err != nil {
+		panic(err)
+	}
+	for _, skill := range []string{codexSkill, pluginSkill, filepath.Join(integrationsDir, "claude-code", "skills", "hunkyard")} {
+		for _, reference := range shared {
+			copyAsset(filepath.Join(references, reference.Name()), filepath.Join(skill, "references", reference.Name()))
 		}
-	}
-	// The polish skill's method is written in its SKILL.md, which the engine
-	// embeds for the Yard's Polish. The rule-writing convention is written in
-	// the engine's assets, and the skill carries it as a reference.
-	polishSkill := filepath.Join(integrationsDir, "preferences-polish")
-	copyAsset(filepath.Join(polishSkill, "SKILL.md"), filepath.Join(repoRoot, "internal", "preferences", "assets", "polish-skill.md"))
-	copyAsset(filepath.Join(repoRoot, "internal", "preferences", "assets", "rule-writing.md"), filepath.Join(polishSkill, "references", "rule-writing.md"))
-	for _, dir := range []string{"codex/plugin/hunkyard/skills", "claude-code/skills"} {
-		for _, name := range []string{"SKILL.md", "references/rule-writing.md"} {
-			copyAsset(filepath.Join(polishSkill, filepath.FromSlash(name)), filepath.Join(integrationsDir, filepath.FromSlash(dir), "hunkyard-preferences-polish", filepath.FromSlash(name)))
-		}
-	}
-	for _, name := range []string{"hunkyard", "hunkyard-cli"} {
-		copyAsset(filepath.Join(integrationsDir, "codex", "skills", name, "SKILL.md"), filepath.Join(integrationsDir, "codex", "plugin", "hunkyard", "skills", name, "SKILL.md"))
-	}
-	for _, dir := range []string{"codex/skills/hunkyard", "codex/plugin/hunkyard/skills/hunkyard", "claude-code/skills/hunkyard"} {
-		copyAsset(filepath.Join(integrationsDir, "shared", "review-workflow.md"), filepath.Join(integrationsDir, filepath.FromSlash(dir), "references", "review-workflow.md"))
 	}
 	hashes := map[string]string{}
-	err := filepath.Walk(integrationsDir, func(path string, info os.FileInfo, err error) error {
+	err = filepath.Walk(integrationsDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}

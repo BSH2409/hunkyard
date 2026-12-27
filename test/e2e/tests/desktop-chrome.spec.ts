@@ -30,8 +30,7 @@ test.describe('Desktop chrome invariants', () => {
     await expect(goSec.locator('code[data-deletions]')).toBeVisible();
     await expect(goSec.locator('code[data-unified]')).toHaveCount(0);
 
-    // F6 hides .file-header-viewed on mobile only, and splits the path into
-    // .dir / .filename spans (universal, not media-gated).
+    // The path is split into .dir / .filename spans (universal, not media-gated).
     await expect(page.locator('.file-header-viewed').first()).toBeVisible();
     await expect(page.locator('.pierre-file-header').first().locator('.file-header-name .filename')).toHaveCount(1);
 

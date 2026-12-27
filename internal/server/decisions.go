@@ -57,7 +57,7 @@ func (s *Server) handleDecisions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+	if sourceOf(r) != sourceReviewPage {
 		http.Error(w, "decisions are answered from the review page", http.StatusForbidden)
 		return
 	}

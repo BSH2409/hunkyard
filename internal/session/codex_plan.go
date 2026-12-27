@@ -14,8 +14,6 @@ type codexStopHookEvent struct {
 	SessionID            string  `json:"session_id"`
 	TurnID               string  `json:"turn_id"`
 	TranscriptPath       *string `json:"transcript_path"`
-	PermissionMode       string  `json:"permission_mode"`
-	StopHookActive       bool    `json:"stop_hook_active"`
 	LastAssistantMessage *string `json:"last_assistant_message"`
 }
 

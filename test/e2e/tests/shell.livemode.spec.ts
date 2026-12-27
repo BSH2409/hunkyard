@@ -82,7 +82,7 @@ test.describe('live-mode shell — viewport selector', () => {
     await page.goto('/live');
     const viewport = page.getByRole('group', { name: 'Viewport size' });
     await expect(viewport.getByRole('button')).toHaveText(['Mobile', 'Tablet', 'Desktop', 'Fit', 'Custom']);
-    await expect(viewport.getByRole('button', { name: 'Desktop', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(viewport.getByRole('button', { name: 'Fit', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
     const frame = page.locator('.hunkyard-live-iframe-frame');
     await setViewportPreset(page, 'mobile');

@@ -152,10 +152,10 @@
     bar.innerHTML =
       '<input type="text" class="hunkyard-find-input" placeholder="Find in diff" aria-label="Find in diff" spellcheck="false" autocomplete="off">' +
       '<span class="hunkyard-find-count" aria-live="polite"></span>' +
-      '<button type="button" class="hunkyard-find-btn hunkyard-find-case" aria-pressed="false" title="Match case (Alt+C)" aria-label="Match case">Aa</button>' +
-      '<button type="button" class="hunkyard-find-btn hunkyard-find-prev" title="Previous (Shift+Enter)" aria-label="Previous match">&#8593;</button>' +
-      '<button type="button" class="hunkyard-find-btn hunkyard-find-next" title="Next (Enter)" aria-label="Next match">&#8595;</button>' +
-      '<button type="button" class="hunkyard-find-btn hunkyard-find-close" title="Close (Esc)" aria-label="Close find">&times;</button>';
+      '<button type="button" class="icon-btn hunkyard-find-case" aria-pressed="false" title="Match case (Alt+C)" aria-label="Match case">Aa</button>' +
+      '<button type="button" class="icon-btn hunkyard-find-prev" title="Previous (Shift+Enter)" aria-label="Previous match">' + window.hunkyard.icons.ICON_CHEVRON + '</button>' +
+      '<button type="button" class="icon-btn hunkyard-find-next" title="Next (Enter)" aria-label="Next match">' + window.hunkyard.icons.ICON_CHEVRON + '</button>' +
+      '<button type="button" class="icon-btn hunkyard-find-close" title="Close (Esc)" aria-label="Close find">' + window.hunkyard.icons.ICON_CLOSE + '</button>';
     document.body.appendChild(bar);
     const input = bar.querySelector('.hunkyard-find-input');
     const count = bar.querySelector('.hunkyard-find-count');
@@ -327,10 +327,21 @@
       if (query) loadPending();
     }
 
+    // Under the toolbar and in line with the file cards, whichever panels are open.
+    function placeOverList() {
+      const list = document.getElementById('filesContainer');
+      if (!list) return;
+      const box = list.getBoundingClientRect();
+      const inline = parseFloat(getComputedStyle(list).paddingRight) || 0;
+      bar.style.setProperty('--hunkyard-find-top', (box.top + 8) + 'px');
+      bar.style.setProperty('--hunkyard-find-right', (document.documentElement.clientWidth - box.right + inline) + 'px');
+    }
+
     function show() {
       if (!open && document.activeElement !== input) returnFocus = document.activeElement;
       open = true;
       bar.hidden = false;
+      placeOverList();
       const selected = selectedText(hostSelector).trim();
       if (selected && selected.indexOf('\n') === -1 && selected.length <= 200) input.value = selected;
       input.focus();

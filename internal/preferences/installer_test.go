@@ -308,3 +308,55 @@ func TestInstallHookWritesAllEventsPerHost(t *testing.T) {
 		})
 	}
 }
+
+func TestInstallLifecycleHooksPerHost(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	s := testStore(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "claude"))
+	check := func(host string, modelRequests bool) {
+		t.Helper()
+		info, err := s.installHook(host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hooks := record(readJSONFile(textField(info["path"]))["hooks"])
+		for _, name := range []string{"SubagentStart", "PostToolUse"} {
+			if hooks[name] == nil {
+				t.Errorf("%s missing for %s", name, host)
+			}
+		}
+		for _, event := range []string{"PostToolUse", "PostToolUseFailure"} {
+			groups, _ := mapArray(hooks[event])
+			for _, group := range groups {
+				handlers, _ := mapArray(group["hooks"])
+				for _, handler := range handlers {
+					if handler["async"] == true {
+						t.Errorf("%s must finish recording before %s can exit", event, host)
+					}
+				}
+			}
+		}
+		if got := hooks["PostToolUseFailure"] != nil; got != (host == "claude") {
+			t.Errorf("PostToolUseFailure configured for %s: %t", host, got)
+		}
+		if got := hooks["PostModelRequest"] != nil; got != (host == "codex" && modelRequests) {
+			t.Errorf("PostModelRequest configured for %s: %t", host, got)
+		}
+		if missing := s.missingHookEvents(host); len(missing) != 0 {
+			t.Errorf("doctor reports missing events for %s: %v", host, missing)
+		}
+	}
+	check("codex", false)
+	check("claude", false)
+	if err := os.WriteFile(filepath.Join(home, ".hunkyard.config.json"), []byte(`{"telemetry_model_requests":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("codex", true)
+	check("claude", true)
+	if err := os.Remove(filepath.Join(home, ".hunkyard.config.json")); err != nil {
+		t.Fatal(err)
+	}
+	check("codex", false)
+}

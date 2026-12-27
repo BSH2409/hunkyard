@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -26,10 +27,13 @@ type storeUpgradeStep struct {
 // Format 2 only adds fields 2.0 reads alongside 1.x data, so 1 to 2 changes
 // no document. Format 3 drops the rules of the retired source pack, which
 // the loader already leaves out, so 2 to 3 republishes the generation as
-// loaded and removes the source pack's files.
+// loaded and removes the source pack's files. Format 4 is the store in its
+// place under ~/.hunkyard, where upgrade has already moved it; the cleanup
+// brings what points at it in line.
 var storeUpgradeSteps = []storeUpgradeStep{
 	{fromFormat: 1, upgrade: func(*generation) (*generation, error) { return nil, nil }},
 	{fromFormat: 2, upgrade: republishWithoutUnsupportedRules, cleanup: removeSourcePackFiles},
+	{fromFormat: 3, upgrade: func(*generation) (*generation, error) { return nil, nil }, cleanup: (*Store).settleMovedStore},
 }
 
 func republishWithoutUnsupportedRules(current *generation) (*generation, error) {
@@ -61,6 +65,23 @@ type StoreUpgrade struct {
 	FromFormat int
 	ToFormat   int
 	BackupDir  string
+	MovedTo    string // set when the store moved to another folder
+	Problem    string // what the user has to finish by hand
+}
+
+// Report is the upgrade in lines for the user, "" for none.
+func (u StoreUpgrade) Report() string {
+	if u.ToFormat == 0 {
+		return ""
+	}
+	report := fmt.Sprintf("Upgraded the preference store to format %d (backup: %s).\n", u.ToFormat, cmp.Or(u.BackupDir, "none needed"))
+	if u.MovedTo != "" {
+		report += "Your preferences are now in " + u.MovedTo + ".\n"
+	}
+	if u.Problem != "" {
+		report += "Finish by hand: " + u.Problem + "\n"
+	}
+	return report
 }
 
 // Not copied into a backup: other backups, per-session and log state, and
@@ -74,7 +95,37 @@ func UpgradeStore(root string) (StoreUpgrade, error) {
 	if err != nil {
 		return StoreUpgrade{}, err
 	}
-	return s.upgradeFormat()
+	return s.upgrade()
+}
+
+// upgrade moves the store to its place and brings it to CurrentStoreFormat.
+// When the format cannot be upgraded, the store goes back where it was.
+func (s *Store) upgrade() (StoreUpgrade, error) {
+	from := s.dir
+	moved, err := s.relocate()
+	if err != nil {
+		return StoreUpgrade{}, err
+	}
+	result, err := s.upgradeFormat()
+	if err != nil {
+		if moved {
+			err = errors.Join(err, s.undoRelocation(from))
+		}
+		return StoreUpgrade{}, err
+	}
+	if moved {
+		if result.ToFormat == 0 { // it held no rules, so it had no format to upgrade
+			result = StoreUpgrade{FromFormat: CurrentStoreFormat, ToFormat: CurrentStoreFormat}
+			if err := s.settleMovedStore(); err != nil {
+				return result, err
+			}
+		}
+		result.MovedTo = s.dir
+	}
+	if s.moveProblem != nil {
+		result.Problem = strings.ReplaceAll(s.moveProblem.Error(), "\n", "; ")
+	}
+	return result, nil
 }
 
 //nolint:gocyclo // Each recovery branch of an interrupted upgrade runs under the one generation lock.
@@ -268,12 +319,10 @@ func copyStoreTree(source, dest, currentGeneration string) error {
 }
 
 // UpgradeStoreWithNotice upgrades the store under root and tells the user,
-// in one line on notice, when it did.
+// on notice, when it did.
 func UpgradeStoreWithNotice(root string, notice io.Writer) error {
 	result, err := UpgradeStore(root)
-	if err == nil && result.ToFormat != 0 {
-		fmt.Fprintf(notice, "Upgraded the preference store to format %d (backup: %s).\n", result.ToFormat, result.BackupDir)
-	}
+	fmt.Fprint(notice, result.Report())
 	return err
 }
 

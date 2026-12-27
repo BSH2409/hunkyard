@@ -1,9 +1,6 @@
 (function () {
   'use strict';
 
-  var escapeHtml = (typeof window !== 'undefined' && window.hunkyard && window.hunkyard.commentCardHelpers)
-    ? window.hunkyard.commentCardHelpers.escapeHtml
-    : function(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
   var DiffMatchPatch = (typeof window !== 'undefined') ? window.DiffMatchPatch : null;
 
   // Compute similarity between two strings using token multiset Dice coefficient.
