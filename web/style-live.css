@@ -276,10 +276,17 @@
 .hunkyard-mode-live .comments-panel-file-name { cursor: default; }
 .hunkyard-mode-live .hunkyard-live-checklist {
   flex: 0 0 auto;
-  max-height: 35vh;
+  max-height: 45vh;
   overflow: auto;
-  padding: 10px 12px;
+  overscroll-behavior: contain;
+  scroll-padding-top: 44px;
+  padding: 0 16px 8px;
   border-bottom: 1px solid var(--hunkyard-border);
+  /* The page colour scrolls with the list and covers the shadow at its end, so
+     a shadow shows only while items are hidden below. */
+  background:
+    linear-gradient(var(--hunkyard-bg-card), var(--hunkyard-bg-card)) bottom / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--hunkyard-border-strong)) bottom / 100% 10px no-repeat scroll;
   color: var(--hunkyard-editor-fg);
   font-size: 13px;
 }
@@ -287,6 +294,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 40px;
+  background: var(--hunkyard-bg-card);
   cursor: pointer;
   font-weight: 600;
   list-style: none;
@@ -306,10 +318,11 @@
   column-gap: 8px;
   align-items: start;
   padding: 7px 6px;
-  border-bottom: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-sm);
 }
-.hunkyard-live-checklist-item--current { background: var(--hunkyard-brand-subtle); }
+.hunkyard-live-checklist-item + .hunkyard-live-checklist-item { border-top: 1px solid var(--hunkyard-border); }
+.hunkyard-live-checklist-item--current { border-radius: var(--hunkyard-r-sm); background: var(--hunkyard-brand-subtle); }
+.hunkyard-live-checklist-item.hunkyard-live-checklist-item--current,
+.hunkyard-live-checklist-item--current + .hunkyard-live-checklist-item { border-top-color: transparent; }
 .hunkyard-live-checklist-action {
   grid-column: 2;
   grid-row: 1;
@@ -670,6 +683,10 @@
   overflow-y: auto;
 }
 .hunkyard-live-composer-actions { flex-shrink: 0; }
+/* The agent's questions share the panel's bottom corner: they wait while a
+   comment is written, and the list scrolls clear of them. */
+.hunkyard-mode-live body:has(.hunkyard-live-composer-host[data-active], :is(.comment-form, .reply-form):focus-within) .decision-dock { visibility: hidden; }
+.hunkyard-mode-live body:has(.decision-dock:not([hidden])) .comments-panel-body { padding-bottom: 84px; }
 .hunkyard-live-composer .comment-form-header {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1137,6 +1154,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     max-height: none;
     overflow: visible;
   }
+  .hunkyard-live-checklist summary { position: static; min-height: 44px; }
   .hunkyard-live-checklist-action { min-width: 44px; min-height: 44px; }
   .hunkyard-live-checklist-action--complete { min-width: 58px; }
   .hunkyard-mode-live .main-layout { --hunkyard-live-panel-resizer-width: 0px; }

@@ -20,7 +20,15 @@ import (
 
 const checklistUsage = `Usage: hunkyard checklist --session ID --file PATH
 
-Replace the agent-authored checklist in a running live review. Use --file - to read JSON from stdin; [] clears the checklist.`
+Give a running live review an ordered list of screens, states or design
+options to check. Each title opens its page and the reviewer marks it
+reviewed; the next feedback batch says which were, as "review_checklist".
+The file replaces the earlier list; --file - reads stdin and [] clears it.
+
+  [{"id": "declined", "title": "Card declined", "route": "/pay?state=declined",
+    "note": "Check the error message and the retry button."}]
+
+route is a path on the reviewed app, with any query and hash; note is optional.`
 
 func runChecklist(args []string) {
 	ctx, stop := signal.NotifyContext(context.Background(), daemon.ShutdownSignals()...)
@@ -71,7 +79,11 @@ func checklistCommand(ctx context.Context, args []string, out io.Writer) error {
 	if err := sendChecklist(ctx, *key, input); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "Updated review checklist (%d items).\n", len(items))
+	if len(items) == 0 {
+		_, err = fmt.Fprintln(out, "Cleared the review checklist.")
+		return err
+	}
+	_, err = fmt.Fprintf(out, "The reviewer sees %d item(s) to check. What they marked reviewed arrives with the next published review.\n", len(items))
 	return err
 }
 

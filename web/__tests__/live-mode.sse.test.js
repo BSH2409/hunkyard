@@ -417,25 +417,31 @@ test('notifies review shutdown and pause so transient data can be discarded', ()
   }
 });
 
-test('refreshes the canonical checklist on change and SSE reconnect', async () => {
+test('reloads the checklist and the questions on change and on every connection', async () => {
   const previousWindow = global.window;
   let handlers;
   let options;
   let refreshes = 0;
+  let questionLoads = 0;
   global.window = { hunkyard: { sse: {
     createSSE(_path, callbacks, opts) {
       handlers = callbacks;
       options = opts;
       return { close() {} };
     },
-    coalesced(run) { return run; },
   } } };
   try {
-    const ctl = create({ state: {}, refreshChecklist() { refreshes++; return Promise.resolve(); } });
+    const ctl = create({
+      state: {},
+      refreshChecklist() { refreshes++; return Promise.resolve(); },
+      loadQuestions() { questionLoads++; return Promise.resolve(); },
+    });
     ctl.install();
     await handlers['review-checklist-changed']();
+    await handlers['decisions-changed']();
     await options.onOpen();
     assert.equal(refreshes, 2);
+    assert.equal(questionLoads, 2);
   } finally {
     if (previousWindow === undefined) delete global.window;
     else global.window = previousWindow;

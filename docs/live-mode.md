@@ -212,6 +212,12 @@ open. Progress stays in the reviewer's browser until the review is submitted.
 Replacing the list is safe to repeat, and `[]` clears it. Clearing the review's
 comments keeps it. HTML previews have no checklist.
 
+To compare design options, the agent gives each one its own route or state,
+lists them here, and asks which to keep with
+`hunkyard ask --session ID --option A --option B 'Question?'`. The question opens
+in the bottom-right corner, and a `--blocking` one holds back approval until it
+is answered. Questions work in HTML previews too.
+
 ## Submitting a live review
 
 The submission dialog lists any checklist items still open. You can submit

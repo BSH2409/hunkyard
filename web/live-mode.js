@@ -3679,6 +3679,10 @@
     state.pendingByPath[path] = ids.length;
   }
 
+  var agentQuestions = window.hunkyard.decisions.connect(document.getElementById('decisionDock'), {
+    onAnswered: function () { state.userActedThisRound = true; },
+  });
+
   // SSE subscription + per-round-start state reset. /api/events emits
   // `live-round-start` { round: N }; file-changed and other event kinds
   // are owned by app.js's code-review handlers and ignored here.
@@ -3709,7 +3713,7 @@
     // Checklist authoring happens through the owner-only CLI. Refresh only
     // this field so an asynchronous session fetch cannot roll back round/UI
     // state updated by a concurrent SSE event.
-    refreshChecklist: function () {
+    refreshChecklist: window.hunkyard.sse.coalesced(function () {
       return shared.fetchJSON('/api/session').then(function (fresh) {
         if (!fresh || typeof fresh !== 'object') return;
         state.session = state.session || {};
@@ -3722,7 +3726,8 @@
       }).catch(function (err) {
         if (window.console && window.console.warn) window.console.warn('[live-mode] checklist refresh failed:', err);
       });
-    },
+    }),
+    loadQuestions: agentQuestions.load,
     // Reload the proxied target page on round transition so reviewers see
     // the agent's freshly-rendered UI. Same-origin between agent and
     // proxied page is guaranteed by proxy.go, so contentWindow.location

@@ -9,6 +9,7 @@ The commands print each next step as `next_command` and `instruction`. This page
 - [Pinned comments](#pinned-comments)
 - [Replying](#replying)
 - [Asking the reviewer to decide](#asking-the-reviewer-to-decide)
+- [Listing the screens to check in a live review](#listing-the-screens-to-check-in-a-live-review)
 - [Showing test and lint results](#showing-test-and-lint-results)
 - [Rounds and approval](#rounds-and-approval)
 
@@ -48,6 +49,7 @@ Each batch names the chosen ones in `selected_skills[batch.id]`. Apply them thro
 - `scope: "edit"` is a change the reviewer made on disk: `quote` is your version, the body is theirs. Keep it. It takes a preference decision and no reply.
 - A record with a `parent_id` is the reviewer's reply in a thread. Agent replies are never preference evidence.
 - `source` `tool` or `rule` marks a machine comment, which takes no decision.
+- `review_checklist` says which listed screens the reviewer marked `reviewed`.
 - `decisions` holds the answers to questions you asked: `status` is `answered`, `dismissed` or `open`. Read `text` as well as `chosen`.
 
 Every reviewer comment, including the review summary and resolved threads, takes exactly one decision in `hunkyard feedback learn`. If some fail, fix the reported problem and run the same decisions again; nothing is counted twice. Do not also save the same comment with `hunkyard preferences capture`.
@@ -80,7 +82,9 @@ When a live review covers several pages or states, give the reviewer an ordered 
 
 `hunkyard checklist --session ID --file FILE` (`--file -` reads stdin)
 
-FILE is a JSON array of `{"id", "title", "route", "note"}`: `route` is a path on the app with any query and hash, and `note` is optional. Sending the file again replaces the list, and `[]` clears it. The next batch's `review_checklist` says for each item whether the reviewer marked it `reviewed`; an open item was not checked, so never report it as approved.
+FILE is a JSON array of `{"id", "title", "route", "note"}`: `route` is a path on the app with any query and hash, and `note` is optional. Sending the file again replaces the list, and `[]` clears it. An item the reviewer left open was not checked, so never report it as approved.
+
+To compare design options, give each one its own route or state, list them all, and ask which to keep with `hunkyard ask`. HTML previews show questions but have no checklist.
 
 ## Showing test and lint results
 

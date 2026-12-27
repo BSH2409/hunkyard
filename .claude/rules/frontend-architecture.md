@@ -47,6 +47,7 @@ All custom JS uses the IIFE + dual-export pattern:
 | `comment-html.js` | `window.hunkyard.commentHtml` | DOMPurify allowlist for comment HTML (GitHub-compatible) |
 | `hunkyard-shortcuts.js` | `window.hunkyard.shortcuts` | Keyboard shortcut registry and persistence |
 | `hunkyard-activity.js` | `window.hunkyard.activity` | Reports reviewer activity so an attended tab postpones the idle pause |
+| `hunkyard-decisions.js` | `window.hunkyard.decisions` | Questions from `hunkyard ask` in the bottom-right dock: loads them, sends the answers, counts the blocking ones |
 | `hunkyard-reload.js` | `window.hunkyard.reload` | One page reload at a time; a new reload aborts the one in flight |
 | `hunkyard-tab-ready.js` | `window.hunkyard.createTabReady` | Tab title badge when a round becomes ready while the page is hidden |
 | `hunkyard-glob-match.js` | `window.hunkyard.globMatch` | Gitignore-style glob matcher for auto-viewed patterns |
@@ -63,7 +64,6 @@ All custom JS uses the IIFE + dual-export pattern:
 | `hunkyard-diagram-overlay.js` | `window.hunkyard.diagramOverlay` | Fullscreen pan/zoom view for rendered SVG output |
 | `hunkyard-find.js` | `window.hunkyard.find` | Find bar for the review list (Cmd/Ctrl+F): searches the file model, highlights matches in Pierre's shadow roots |
 | `hunkyard-annotations.js` | `window.hunkyard.annotations` | Tool marks from `hunkyard annotate`: coverage line for the file header, uncovered ranges for line tints |
-| `hunkyard-decisions.js` | `window.hunkyard.decisions` | "Decisions needed" section: questions from `hunkyard ask`, answer buttons, blocking count |
 | `hunkyard-image-diff.js` | `window.hunkyard.imageDiff` | Image diff for changed PNG/JPEG/GIF/WebP: side by side, slider, onion skin |
 | `hunkyard-impact.js` | `window.hunkyard.impact` | Impact pill and panel: callers and tests of what a file's diff changes |
 | `hunkyard-risk.js` | `window.hunkyard.risk` | Explainable risk score per file for the overview's "By risk" order |
