@@ -28,7 +28,7 @@ cat > "$HOME/crontab"
 
 func doctorHome(t *testing.T) (string, machineSetup) {
 	t.Helper()
-	home := statuslineHome(t, "exit 0\n")
+	home := claudeHome(t)
 	t.Setenv("CODEX_HOME", "")
 	for name, script := range map[string]string{"codex": "#!/bin/sh\n", "crontab": fakeCrontab} {
 		if err := os.WriteFile(filepath.Join(home, "bin", name), []byte(script), 0o755); err != nil {
@@ -69,7 +69,7 @@ func writeFile(t *testing.T, path, text string) {
 
 func TestDoctorSetsUpAnEmptyHome(t *testing.T) {
 	_, setup := doctorHome(t)
-	for _, id := range []string{"claude_skill", "claude_hooks", "codex_skill", "codex_hooks"} {
+	for _, id := range []string{"claude_skill", "claude_hooks", checkTools, "codex_skill", "codex_hooks"} {
 		check := checkNamed(t, setup, id)
 		if check.State != doctortui.Broken || check.Fix == nil {
 			t.Fatalf("%s before the fix: %+v", id, check)

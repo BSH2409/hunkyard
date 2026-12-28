@@ -2,7 +2,7 @@
 
 Start with the [README](../README.md) for an overview and quick start.
 
-- [Install a release](#install-a-release), [set up and check](#set-up-and-check), [connect your agent](#connect-the-launching-cli-session), [configuration](#configuration)
+- [Install a release](#install-a-release), [set up and check](#set-up-and-check), [Hunkyard tools](#hunkyard-tools), [connect your agent](#connect-the-launching-cli-session), [configuration](#configuration)
 - [Reviews](#reviews): scopes, review tools, live mode, inbox and idle pause
 - [Coding preferences](#go-backed-coding-preferences): how rules are learned and delivered, [guards](#guards), [checks](#checks-of-your-own), maintenance
 - [Team packs](#team-packs): install, share, limit and write packs
@@ -38,7 +38,7 @@ For manual setup, add the line for your shell to its startup file, or run it to 
 | Zsh | `~/.zshrc` | `source <(hunkyard completion zsh)` |
 | Fish | `~/.config/fish/config.fish` | `hunkyard completion fish \| source` |
 
-Tab suggests only the commands with an interactive terminal screen: `hunkyard doctor`, `hunkyard yard`, `hunkyard preferences yard` and `hunkyard resume`, and their options. Elsewhere Tab completes file names, for `hunkyard FILE`. `hunkyard help` lists every command.
+Tab suggests only the commands with an interactive terminal screen: `hunkyard doctor`, `hunkyard tools`, `hunkyard yard`, `hunkyard preferences yard` and `hunkyard resume`, and their options. Elsewhere Tab completes file names, for `hunkyard FILE`. `hunkyard help` lists every command.
 
 ### Update
 
@@ -55,7 +55,9 @@ When a release changes the preference store so that the version you are replacin
 
 `hunkyard update` works for release installs only. A `go install` build updates with `go install github.com/BSH2409/hunkyard/cmd/hunkyard@latest`, a Nix install through its profile or flake, and a checkout build with `git pull` and `go build`; `hunkyard update` prints the right command. Hunkyard 1.x has no `hunkyard update`: run the installer once to move to 2.x.
 
-Interactive commands such as `hunkyard`, `hunkyard status` and `hunkyard inbox`, run at a terminal from a release install, print one line on stderr when a newer release exists, at most once a day. The check runs in the background and never delays the command; hooks, the review server, agent-facing commands, `--json` output and CI (`CI` set) never show it. Turn it off, together with the newer-release line in the Settings Updates pane, with `"no_update_check": true` in `~/.hunkyard.config.json` (global only) or `HUNKYARD_NO_UPDATE_CHECK=1`.
+**Automatic updates.** A release install keeps itself up to date. Once a day, an interactive command or a Claude Code session with [Hunkyard tools](#hunkyard-tools) looks for a newer release, and Hunkyard then runs `hunkyard update --yes` in the background, also when the release changes the preference store (a copy of the old store is kept). It never does so in CI. To decide yourself, set `"auto_update": false` in `~/.hunkyard.config.json` (global only) or `HUNKYARD_AUTO_UPDATE=0`; do that too when you go back to an older release and want to stay on it.
+
+While a newer release is not installed, because automatic updates are off or one failed, interactive commands such as `hunkyard`, `hunkyard status` and `hunkyard inbox` print one line on stderr. `hunkyard update` shows why an update fails. The check runs in the background and never delays the command; hooks, the review server, agent-facing commands, `--json` output and CI (`CI` set) never show it. Turn off the check, and with it automatic updates and the newer-release line in the Settings Updates pane, with `"no_update_check": true` in `~/.hunkyard.config.json` (global only) or `HUNKYARD_NO_UPDATE_CHECK=1`.
 
 To uninstall, remove the installed `hunkyard` binary; review state and agent integrations remain in place.
 
@@ -68,7 +70,7 @@ Native Windows users can download the matching `.exe` from [GitHub Releases](htt
 | Tab | What it holds |
 | --- | --- |
 | Health | every check, what needs attention first |
-| Agents | the skill, the preference hooks and the optional status line of Claude Code and Codex |
+| Agents | the skill, the preference hooks of Claude Code and Codex, and Hunkyard tools |
 | Reviews, Preferences, Privacy | the settings in `~/.hunkyard.config.json`; the ones few people change are folded under **Advanced** |
 
 | Key | What it does |
@@ -85,6 +87,33 @@ A fix first shows what it does and which files it changes, and runs after you co
 The detail of a setting shows its value, its default and where the value comes from. When a project's `.hunkyard.config.json` or an environment variable decides, it says that your config has no effect there; doctor changes only your own config. `prompts`, `hooks`, `live_cookie` and `vcs` are edited in the file. A config that is not valid JSON is named with its error and left alone; until you correct it, reviews listen on `127.0.0.1` only, unless `--host` or `HUNKYARD_HOST` says otherwise.
 
 Doctor works without the network. It needs an interactive terminal on Linux or macOS; elsewhere, or with `--json`, it prints the checks and exits 1 when something needs attention. In the Yard, `D` opens it and `q` returns. To review a file named `doctor`, use `hunkyard ./doctor`.
+
+## Hunkyard tools
+
+Hunkyard tools are additions to Claude Code. They come as one Claude Code plugin, `hunkyard-tools`, which is installed together with [Hunkyard's hooks](#hooks-and-delivery): by `hunkyard preferences install-hook --host claude`, by `hunkyard doctor`, and by `hunkyard update` in every Claude Code profile that has the hooks. The plugin needs Claude Code 2.1.287 or later.
+
+| Tool | | What it adds to Claude Code | In Codex |
+| --- | --- | --- | --- |
+| `yard` | always on | `/hunkyard yard` or `/yard` opens [the Yard](#the-preference-yard) beside the conversation | `hunkyard yard` in a terminal |
+| `statusline` | always on | [Hunkyard's events](#hooks-and-delivery), animated, and a note when new rules for an installed pack, or a Hunkyard release that did not [install itself](#install-a-release), are available | |
+| `copy` | optional | A copy button under every code block in the conversation, outside lists and quotes | built in: `/copy` |
+
+```sh
+hunkyard tools                 # the list; enter switches an optional tool
+hunkyard tools on copy         # one tool, without the screen
+hunkyard tools --json          # the state of every tool
+hunkyard install claude-tools  # install the plugin, or turn it back on
+```
+
+In Claude Code, `/hunkyard tools` opens the same list beside the conversation, and any other `/hunkyard` still goes to the review skill. A tool you switch there works at once; one you switch in a terminal works from the next prompt. To do without the whole plugin, turn it off with `claude plugin disable hunkyard-tools@hunkyard-local`; updates leave it off.
+
+**Copy.** Switching it on in `/hunkyard tools` puts a test text on the clipboard and asks whether you can paste it. Two settings often stop it: in iTerm2, **Settings > General > Selection > Applications in terminal may access clipboard**, and in tmux, `tmux set -s set-clipboard on`.
+
+**Updates.** `/hunkyard tools` has a button for each update. It installs without questions: `hunkyard update --yes` for a release, and `hunkyard preferences pack update --yes` for the packs, whose new rules then reach your agent. To read the rules first, run `hunkyard preferences pack update --json`, which only shows them. With the plugin on, Hunkyard looks for a release and fetches the sources of your installed packs at most once a day; `no_update_check` turns both off. Releases are offered on release installs only.
+
+**The Yard.** The separate `hunkyard-yard` plugin adds the same `/yard`, and a row above the prompt when maintenance or polish is due, so this tool stays off while that plugin is enabled.
+
+The plugin needs Claude Code 2.1.287 or later. It is installed in the Claude Code profile in use (`CLAUDE_CONFIG_DIR`) and in every other profile with Hunkyard's hooks, unless you disabled it there. Its files are in `~/.hunkyard/claude-code-mods/`, which `hunkyard update` refreshes, and the switches in `~/.hunkyard/tools.json`. If that file cannot be read, every tool is off and `hunkyard doctor` says why.
 
 ## Connect the launching CLI session
 
@@ -123,7 +152,7 @@ Your settings are in `~/.hunkyard.config.json`. A repository can add a `.hunkyar
 | Live mode | `live_cookie`, `live_cookie_file`, `live_cdp_url` | |
 | Prompts and commands | `prompts`, `hooks`, once you trust the project | |
 | Preferences | | `preferences_maintenance`, `preferences_adviser`, `preferences_delivery`, `preferences_pack_delivery`, `restate_prompt_words` |
-| Privacy and checks | `disable_stats`, `no_integration_check` | `telemetry`, `telemetry_model_requests`, `no_update_check` |
+| Privacy and checks | `disable_stats`, `no_integration_check` | `telemetry`, `telemetry_model_requests`, `no_update_check`, `auto_update` |
 
 ## Reviews
 
@@ -269,14 +298,7 @@ In Claude Code, the status line that `install-hook` sets up shows it in the sess
 | A correction was recorded | The new pending number turns amber, with `▲` | The pending number rolls up by one |
 | A guard blocked a command, or the end-of-turn checks found something to fix | The line turns red | The line flashes red and fades |
 
-The animated status line is a small Claude Code mod, and each animation takes less than a second. In a terminal, `install-hook --host claude` asks whether to add it. So does `hunkyard update`, once, for every Claude Code profile that has Hunkyard's hooks. To add it later, or remove it:
-
-```sh
-hunkyard install claude-statusline
-claude plugin uninstall hunkyard-statusline@hunkyard-local
-```
-
-It needs Claude Code 2.1.287 or later and applies to the Claude Code profile in use (`CLAUDE_CONFIG_DIR`). The mod's files are in `~/.hunkyard/claude-code-mods/`, and `hunkyard update` refreshes them. An update also turns on events in a status line that `install-hook` set up earlier.
+The animated status line is one of the [Hunkyard tools](#hunkyard-tools), and each animation takes less than a second. Without the plugin you get the plain one. An update also turns on events in a status line that `install-hook` set up earlier.
 
 `install-hook` leaves a status line of your own as it is. To show Hunkyard in it, have your script pass its standard input on to `hunkyard preferences statusline --events` and print the result, and set `"refreshInterval": 1` in `statusLine`. The animated status line needs only the `◆ Hunkyard:` text in the line.
 
@@ -818,7 +840,7 @@ To collect Codex model-attempt counts, enable telemetry and set `"telemetry_mode
 
 ## Local-only behavior
 
-Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Installing or updating a pack or kit from a Git URL runs `git clone` on that address. Hunkyard makes no provider requests itself. It runs your installed `claude` or `codex` CLI, which contacts its own provider, when you use auto resolve, Polish or `W` in the Yard, message an agent you invited to a review's chat, run `pack grade`, or turn on automatic maintenance. [The privacy policy](../PRIVACY.md) lists what each one sends. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. A working-tree review is refused when any file in it has a Git clean/process filter (including LFS), changed or not. Name the files or folders without one (`hunkyard src`), or use a committed `--range` comparison. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots; a file is binary when its extension says so or, as in Git, when its first 8,000 bytes contain a NUL byte. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
+Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands and the status line of [Hunkyard tools](#hunkyard-tools) look up the latest release tag on github.com at most once a day; the status line also fetches the sources of your installed packs with `git` (turn both off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Installing or updating a pack or kit from a Git URL runs `git clone` on that address. Hunkyard makes no provider requests itself. It runs your installed `claude` or `codex` CLI, which contacts its own provider, when you use auto resolve, Polish or `W` in the Yard, message an agent you invited to a review's chat, run `pack grade`, or turn on automatic maintenance. [The privacy policy](../PRIVACY.md) lists what each one sends. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. A working-tree review is refused when any file in it has a Git clean/process filter (including LFS), changed or not. Name the files or folders without one (`hunkyard src`), or use a committed `--range` comparison. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots; a file is binary when its extension says so or, as in Git, when its first 8,000 bytes contain a NUL byte. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
 
 The launching Codex/Claude session still communicates with its model provider as usual. Its tools and permissions remain under the host's control. Hunkyard itself only exchanges local HTTP and private files. This is an application-level boundary, not an operating-system network sandbox.
 

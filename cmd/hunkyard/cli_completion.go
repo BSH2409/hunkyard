@@ -40,13 +40,14 @@ complete -c hunkyard -a '(__hunkyard_complete)'
 // completionSubcommands names only the commands with an interactive terminal
 // screen, and the words that lead to one. hunkyard help lists every command.
 var completionSubcommands = map[string]string{
-	"":            "doctor preferences resume yard",
+	"":            "doctor preferences resume tools yard",
 	"preferences": "yard",
 }
 
 var completionFlags = map[string]string{
 	"yard":             "--no-mouse --root",
 	"doctor":           "--no-mouse --json",
+	"tools":            "--no-mouse --json",
 	"preferences yard": "--no-mouse --root",
 	"resume":           "--list --no-open",
 }

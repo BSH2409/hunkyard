@@ -69,7 +69,7 @@ func (s *Store) installKit(source packSource, file string, with []string, reach 
 	}
 	defer func() { _ = os.RemoveAll(work) }()
 	source.Subdir = ""
-	root, _, commit, err := source.fetch(filepath.Join(work, "source"))
+	root, commit, err := source.fetch(filepath.Join(work, "source"))
 	if err != nil {
 		return nil, err
 	}

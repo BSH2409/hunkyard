@@ -285,9 +285,6 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 			return errors.Join(installErr, rollback)
 		}
 		result = map[string]any{"installed": true, "path": target, "backup_path": backup, "command": commands["UserPromptSubmit"], "commands": commands, "trust_required": true, "trust_instruction": "Inspect each Hunkyard preferences command in the host's /hooks view and trust it only if its absolute paths match this report."}
-		if host == "claude" {
-			result["animated_status_line_command"] = "hunkyard install claude-statusline"
-		}
 		return nil
 	})
 	return result, err

@@ -2,7 +2,7 @@
 
 Files that connect Claude Code and Codex to Hunkyard: a skill for browser reviews and coding preferences, hooks that deliver your rules and check commits, and optional Claude Code panes.
 
-You need the `hunkyard` binary on your PATH first (see the [main README](../README.md)). `hunkyard doctor` then installs and checks the skill, the hooks and the status line from one menu.
+You need the `hunkyard` binary on your PATH first (see the [main README](../README.md)). `hunkyard doctor` then installs and checks the skill, the hooks and Hunkyard tools from one menu.
 
 **Which do I need?**
 
@@ -10,7 +10,7 @@ You need the `hunkyard` binary on your PATH first (see the [main README](../READ
 - To register Hunkyard as a local Codex plugin, run `hunkyard install codex-plugin`.
 - Your rules in every session, guards and rule checks: `hunkyard preferences install-hook --host claude` (or `codex`).
 - Curate rules: `hunkyard yard` in a terminal, or the [`hunkyard-yard` mod](./claude-code-yard/README.md) in a Claude Code pane.
-- Animated status line for Claude Code: `hunkyard install claude-statusline` ([details](../docs/guide.md#hooks-and-delivery)).
+- Yard sidebar, animated status line, updates and an optional copy button for Claude Code: installed with the hooks, listed by `hunkyard tools` ([details](../docs/guide.md#hunkyard-tools)).
 - Skill only: `hunkyard install claude-code` or `hunkyard install codex` adds the skill, and you ask for a review with `/hunkyard` (or `$hunkyard` in Codex).
 
 ## Quick install

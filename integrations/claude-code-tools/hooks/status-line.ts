@@ -1,4 +1,4 @@
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, On } from 'claude-code'
 
 import { FRAMES, type Motion, frameOf, parseSignal, settledOf } from './animation'
 
@@ -31,7 +31,8 @@ function play($: EngineInterface, motion: Motion) {
   $.clock.after(FRAME_MS, step)
 }
 
-async function playSignal($: EngineInterface, signalDir: string, session: string) {
+export async function playSignal($: EngineInterface, signalDir: string, session: string) {
+  if (signalDir === '') return
   let text: string
   try {
     text = await $.fs.read(`${signalDir}/${session}.json`)
@@ -44,22 +45,13 @@ async function playSignal($: EngineInterface, signalDir: string, session: string
   if ((await $.clock.now()) - signal.at < FRESH_MS) play($, signal.motion)
 }
 
-export const register: Register = (on, options) => {
-  const signalDir = String(options.signalDir ?? '')
-  if (signalDir === '') return
+/** Hunkyard's own status command leaves the events to this mod when the variable is set. */
+export async function announceAnimation($: EngineInterface) {
+  await $.env.set('HUNKYARD_STATUSLINE_ANIMATED', '1')
+}
 
-  on('session.start', async ($, e, next) => {
-    // Hunkyard's own status command then leaves the events to this mod.
-    await $.env.set('HUNKYARD_STATUSLINE_ANIMATED', '1')
-    return next(e)
-  })
-
+export function addStatuslineAnimation(on: On, signalDir: string) {
   on('classic.SessionStart', async ($, e, next) => {
-    const result = await next(e)
-    await playSignal($, signalDir, e.session_id)
-    return result
-  })
-  on('classic.UserPromptSubmit', async ($, e, next) => {
     const result = await next(e)
     await playSignal($, signalDir, e.session_id)
     return result

@@ -43,6 +43,7 @@ type Config struct {
 	ReviewSuggestions       string                 `json:"review_suggestions,omitempty"`
 	PlanApproveMode         string                 `json:"plan_approve_mode,omitempty"`
 	CleanupOnApprove        *bool                  `json:"cleanup_on_approve,omitempty"`
+	AutoUpdate              *bool                  `json:"auto_update,omitempty"`
 	NotifyOnRoundReady      *bool                  `json:"notify_on_round_ready,omitempty"`
 	DisableStats            bool                   `json:"disable_stats,omitempty"`
 	StaleReviewDays         *int                   `json:"stale_review_days,omitempty"`
@@ -86,6 +87,8 @@ func (p PreferencesMaintenance) Resolved() PreferencesMaintenance {
 	}
 	return p
 }
+
+func (c Config) AutoUpdateEnabled() bool { return c.AutoUpdate == nil || *c.AutoUpdate }
 
 func (c Config) CleanupOnApproveEnabled() bool {
 	if c.CleanupOnApprove != nil {
@@ -347,8 +350,8 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// preferences_adviser so a repo cannot choose which model runs, or at
 	// what cost; preferences_delivery and preferences_pack_delivery, which
 	// shape what every session's agent is given; restate_prompt_words and
-	// review_suggestions, which change what the user reads; no_update_check, so a
-	// repository cannot turn the user's update checks on or off; telemetry, so a
+	// review_suggestions, which change what the user reads; no_update_check and
+	// auto_update, so a repository cannot decide what gets installed; telemetry, so a
 	// repository cannot switch on recording of the user's activity.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local
 	// dev auth.
@@ -558,7 +561,11 @@ func SaveGlobalConfig(apply func(m map[string]json.RawMessage) error) error {
 }
 
 func lockGlobalConfig(path string) (func(), error) {
-	lockPath := filepath.Join(filepath.Dir(path), ".hunkyard", "locks", "config.lock")
+	return LockFile(filepath.Join(filepath.Dir(path), ".hunkyard", "locks", "config.lock"))
+}
+
+// LockFile waits up to 5 seconds for other processes and returns the release.
+func LockFile(lockPath string) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
 		return nil, fmt.Errorf("creating the lock folder: %w", err)
 	}

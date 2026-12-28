@@ -80,13 +80,13 @@ func runPostUpdate(args []string) {
 		fmt.Fprintln(os.Stderr, "Usage: hunkyard _post-update --from VERSION")
 		clicmd.ExitCode(1)
 	}
-	if err := finishUpdate(args[1], os.Stdout, askInForeground); err != nil {
+	if err := finishUpdate(args[1], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		clicmd.ExitCode(1)
 	}
 }
 
-func finishUpdate(from string, out io.Writer, ask func(question string) (yes, answered bool)) error {
+func finishUpdate(from string, out io.Writer) error {
 	fmt.Fprintf(out, "Updated Hunkyard %s → %s\n", from, buildinfo.Version)
 	if preferences.SupportedPlatform {
 		upgrade, err := preferences.UpgradeStore("")
@@ -113,8 +113,8 @@ func finishUpdate(from string, out io.Writer, ask func(question string) (yes, an
 		fmt.Fprintln(out, hint)
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		if err := updateClaudeStatusline(home, out, ask); err != nil {
-			fmt.Fprintf(out, "Could not set up the Claude Code status line: %v\n", err)
+		if err := refreshClaudeTools(home, out); err != nil {
+			fmt.Fprintf(out, "Could not update Hunkyard tools for Claude Code: %v\n", err)
 		}
 	}
 	fmt.Fprintf(out, "Release notes: %s\n", selfupdate.BuildReleaseManifest().NotesURL)
@@ -270,4 +270,32 @@ func beforeCommand(args []string) {
 	selfupdate.ShowUpdateNotice(command, args, os.Stderr)
 }
 
-func runUpdateCheck([]string) { clicmd.ExitCode(selfupdate.RefreshUpdateCheck()) }
+func runUpdateCheck(args []string) {
+	if !slices.Equal(args, []string{"--daily"}) {
+		clicmd.ExitCode(selfupdate.CheckAndUpdate())
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(dailyUpdates()); err != nil {
+		clicmd.ExitCode(1)
+	}
+}
+
+// availableUpdates is read by integrations/claude-code-tools/hooks/updates.ts.
+type availableUpdates struct {
+	Release string                   `json:"available"`
+	Packs   []preferences.PackUpdate `json:"packs"`
+}
+
+func dailyUpdates() availableUpdates {
+	found := availableUpdates{Release: selfupdate.DailyRelease(), Packs: []preferences.PackUpdate{}}
+	if selfupdate.ChecksOff() {
+		return found
+	}
+	store, err := preferences.Open(preferences.Config{})
+	if err != nil {
+		return found
+	}
+	if packs, err := store.PackUpdates(); err == nil {
+		found.Packs = append(found.Packs, packs...)
+	}
+	return found
+}

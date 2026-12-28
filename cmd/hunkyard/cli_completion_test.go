@@ -10,7 +10,7 @@ func TestCompletionCandidates(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{[]string{""}, []string{"doctor", "preferences", "resume", "yard"}},
+		{[]string{""}, []string{"doctor", "preferences", "resume", "tools", "yard"}},
 		{[]string{"pref"}, []string{"preferences"}},
 		{[]string{"stat"}, nil},
 		{[]string{"--"}, nil},

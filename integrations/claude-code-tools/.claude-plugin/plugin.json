@@ -1,0 +1,30 @@
+{
+  "name": "hunkyard-tools",
+  "version": "0.1.0",
+  "description": "Hunkyard's tools for Claude Code: the Yard sidebar, the animated status line with updates, and an optional copy button under code blocks.",
+  "author": {
+    "name": "BSH2409"
+  },
+  "homepage": "https://github.com/BSH2409/hunkyard",
+  "types": "./yard/types/index.d.ts",
+  "userConfig": {
+    "switchesFile": {
+      "type": "string",
+      "title": "Switches file",
+      "description": "Which optional tools are on. hunkyard tools sets it.",
+      "default": ""
+    },
+    "signalDir": {
+      "type": "string",
+      "title": "Signal folder",
+      "description": "Where Hunkyard's hooks say what they just did. hunkyard tools sets it.",
+      "default": ""
+    },
+    "hunkyardBin": {
+      "type": "string",
+      "title": "hunkyard binary",
+      "description": "Path or name of the hunkyard CLI. hunkyard tools sets it.",
+      "default": "hunkyard"
+    }
+  }
+}

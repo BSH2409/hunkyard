@@ -2,10 +2,12 @@ package selfupdate
 
 import (
 	"bytes"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
@@ -108,5 +110,37 @@ func TestUpdateSavesCheck(t *testing.T) {
 	}
 	if cached, ok := ReadUpdateCheck(); !ok || cached.Latest != "v2.1.0" {
 		t.Fatalf("cache = %+v, %v", cached, ok)
+	}
+}
+
+func TestUpdatesInstallThemselvesUnlessTurnedOff(t *testing.T) {
+	for _, tc := range []struct {
+		name, config string
+		env          map[string]string
+		want         bool
+	}{
+		{"by default", "", nil, true},
+		{"turned off", `{"auto_update":false}`, nil, false},
+		{"turned off by the environment", "", map[string]string{"HUNKYARD_AUTO_UPDATE": "0"}, false},
+		{"turned on by the environment", `{"auto_update":false}`, map[string]string{"HUNKYARD_AUTO_UPDATE": "1"}, true},
+		{"without update checks", `{"no_update_check":true}`, nil, false},
+		{"in CI", "", map[string]string{"CI": "true"}, false},
+		{"config that cannot be read", `{"auto_update":false`, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			testutil.SetHome(t, home)
+			for _, name := range []string{"CI", "HUNKYARD_AUTO_UPDATE", "HUNKYARD_NO_UPDATE_CHECK"} {
+				t.Setenv(name, tc.env[name])
+			}
+			if tc.config != "" {
+				if err := os.WriteFile(config.GlobalConfigPath(), []byte(tc.config), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := installsAutomatically(); got != tc.want {
+				t.Errorf("installsAutomatically() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

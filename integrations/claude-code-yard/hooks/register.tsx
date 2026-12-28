@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, ProcessRunResult, Register } from 'claude-code'
+import type { EngineInterface, On, PluginOptions, ProcessRunResult, Register } from 'claude-code'
 
 import type { BatchItem, CommandOp, InputEntry, Inventory, Job, Op, RunNow, Schedule, ViewState, YardProps } from '../types'
 import {
@@ -306,21 +306,39 @@ async function onInput($: $, entry: InputEntry) {
   await apply($, (view, inventory) => clicked(view, inventory, entry.click.x, entry.click.y, columns, rows))
 }
 
-export const register: Register = (on, options) => {
-  hunkyardBin = typeof options.hunkyardBin === 'string' && options.hunkyardBin !== '' ? options.hunkyardBin : 'hunkyard'
+/** Registers `/yard` and keeps the schedule fresh. */
+export async function startYard($: $) {
+  await $.command.register({
+    name: 'yard',
+    description: 'hunkyard: curate your preference rules in a pane',
+    argumentHint: '[close]',
+    immediate: true,
+  })
+  void refreshSchedule($)
+  $.clock.every(SCHEDULE_REFRESH_MS, () => void refreshSchedule($))
+}
 
+export async function openYard($: $) {
+  await serially(() => load($))
+  await serially(() => apply($, view => ({ view, op: null })))
+  await update($, isOpenA, () => true)
+  await $.ui.open({ id: PANE, title: 'Yard', focus: true, rows: 30 })
+  return { text: 'Yard pane open. Click it to give it the keys.' }
+}
+
+export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
-    await $.command.register({
-      name: 'yard',
-      description: 'hunkyard: curate your preference rules in a pane',
-      argumentHint: '[close]',
-      immediate: true,
-    })
-    void refreshSchedule($)
-    $.clock.every(SCHEDULE_REFRESH_MS, () => void refreshSchedule($))
+    await startYard($)
     return started
   })
+  addYardHooks(on, options)
+  addScheduleBand(on)
+}
+
+/** Everything but the row above the prompt, which hunkyard-tools leaves out. */
+export function addYardHooks(on: On, options: PluginOptions) {
+  hunkyardBin = typeof options.hunkyardBin === 'string' && options.hunkyardBin !== '' ? options.hunkyardBin : 'hunkyard'
 
   on('command.run', { command: 'yard' }, async ($, e) => {
     const word = e.args.trim()
@@ -331,11 +349,7 @@ export const register: Register = (on, options) => {
     if (word !== '') {
       return { text: `Unknown /yard argument "${word}". Use /yard or /yard close.` }
     }
-    await serially(() => load($))
-    await serially(() => apply($, view => ({ view, op: null })))
-    await update($, isOpenA, () => true)
-    await $.ui.open({ id: PANE, title: 'Yard', focus: true, rows: 30 })
-    return { text: 'Yard pane open. Click it to give it the keys.' }
+    return openYard($)
   })
 
   on('ui.close', { id: PANE }, async ($, e, next) => {
@@ -416,7 +430,9 @@ export const register: Register = (on, options) => {
     const dim = `\x1b[2m${tail}\x1b[22m`
     return next({ ...e, props: { ...e.props, text: text ? `${text} · ${dim}` : dim } })
   })
+}
 
+function addScheduleBand(on: On) {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const schedule = await read($, scheduleA)
     const band = e.props.hasSurvey || !schedule ? null : bandOf(withStarted(schedule, await read($, runNowA)))

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -58,9 +59,9 @@ func gitRun(dir string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func (source packSource) fetch(into string) (root, pack, commit string, err error) {
+func (source packSource) fetch(into string) (root, commit string, err error) {
 	if source.Git == "" {
-		return source.Path, source.Path, "", nil
+		return source.Path, "", nil
 	}
 	if source.Ref == "" {
 		_, err = gitRun("", "clone", "--quiet", "--depth", "1", "--no-tags", "--", source.Git, into)
@@ -71,12 +72,12 @@ func (source packSource) fetch(into string) (root, pack, commit string, err erro
 		}
 	}
 	if err != nil {
-		return "", "", "", err
+		return "", "", err
 	}
 	if commit, err = gitRun(into, "rev-parse", "HEAD"); err != nil {
-		return "", "", "", err
+		return "", "", err
 	}
-	return into, filepath.Join(into, filepath.FromSlash(source.Subdir)), commit, nil
+	return into, commit, nil
 }
 
 // The copy in the store is imported, so the pack no longer depends on where it
@@ -87,17 +88,50 @@ func (s *Store) installPack(source packSource, reach []packReach, apply bool) (m
 			return nil, err
 		}
 	}
-	work, err := os.MkdirTemp("", "hunkyard-pack-")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = os.RemoveAll(work) }()
-	_, folder, commit, err := source.fetch(filepath.Join(work, "source"))
+	var checkouts packCheckouts
+	defer checkouts.remove()
+	folder, commit, err := checkouts.fetch(source)
 	if err != nil {
 		return nil, err
 	}
 	source.Commit = commit
 	return s.installPackFolder(folder, source, reach, apply)
+}
+
+// packCheckouts fetches each repository once, however many of its packs are read.
+type packCheckouts struct {
+	work    string
+	fetched map[packSource]packCheckout
+}
+
+type packCheckout struct {
+	root, commit string
+	err          error
+}
+
+func (c *packCheckouts) fetch(source packSource) (folder, commit string, err error) {
+	if source.Git == "" {
+		return source.Path, "", nil
+	}
+	if c.work == "" {
+		if c.work, err = os.MkdirTemp("", "hunkyard-pack-"); err != nil {
+			return "", "", err
+		}
+		c.fetched = map[packSource]packCheckout{}
+	}
+	repository := packSource{Git: source.Git, Ref: source.Ref}
+	checkout, isFetched := c.fetched[repository]
+	if !isFetched {
+		checkout.root, checkout.commit, checkout.err = repository.fetch(filepath.Join(c.work, strconv.Itoa(len(c.fetched))))
+		c.fetched[repository] = checkout
+	}
+	return filepath.Join(checkout.root, filepath.FromSlash(source.Subdir)), checkout.commit, checkout.err
+}
+
+func (c *packCheckouts) remove() {
+	if c.work != "" {
+		_ = os.RemoveAll(c.work)
+	}
 }
 
 func (s *Store) installPackFolder(folder string, source packSource, reach []packReach, apply bool) (map[string]any, error) {
@@ -193,6 +227,8 @@ func (s *Store) updatePacks(names []string, apply bool) ([]map[string]any, error
 		}
 		sort.Strings(names)
 	}
+	var checkouts packCheckouts
+	defer checkouts.remove()
 	results := []map[string]any{}
 	for _, name := range names {
 		entry, known := registry.Packs[name]
@@ -201,8 +237,12 @@ func (s *Store) updatePacks(names []string, apply bool) ([]map[string]any, error
 		}
 		source := *entry.Source
 		previous := source.Commit
-		source.Commit = ""
-		result, err := s.installPack(source, nil, apply)
+		folder, commit, err := checkouts.fetch(source)
+		if err != nil {
+			return results, fmt.Errorf("%s: %w", name, err)
+		}
+		source.Commit = commit
+		result, err := s.installPackFolder(folder, source, nil, apply)
 		if err != nil {
 			return results, fmt.Errorf("%s: %w", name, err)
 		}

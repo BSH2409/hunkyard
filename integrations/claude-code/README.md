@@ -60,7 +60,7 @@ Everything happens locally. This section lists everything the plugin and the `hu
 **Changes to Claude Code and system settings.** Only when you ask:
 
 - `hunkyard preferences install-hook --host claude` adds `SessionStart`, `UserPromptSubmit`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` and `Stop` hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), and Hunkyard's spinner verbs and tips. The hooks deliver your rules, block a command that breaks a guard you have set, such as a commit or a push, run rule checks at the end of a turn, and wake an idle session when review feedback is published.
-- The same command sets `statusLine` when you have none, and in a terminal asks whether to add the animated status line. `hunkyard install claude-statusline` adds it too: it writes a small Claude Code mod to `~/.hunkyard/claude-code-mods/` and installs it with `claude plugin install`.
+- The same command sets `statusLine` when you have none, and installs [Hunkyard tools](../../docs/guide.md#hunkyard-tools): it writes the `hunkyard-tools` plugin to `~/.hunkyard/claude-code-mods/` and runs `claude plugin install`, also in your other Claude Code profiles that have Hunkyard's hooks.
 - `hunkyard preferences install-cron` adds an hourly crontab entry for preference maintenance.
 - `plan_approve_mode` in `~/.hunkyard.config.json` lets an approved plan review switch Claude Code's permission mode for the session. It is off unless you set it, and only takes effect if you wire Hunkyard's plan hook into your own settings ([details](https://github.com/BSH2409/hunkyard/blob/main/integrations/README.md#claude-code-plan-approval-mode)).
 
