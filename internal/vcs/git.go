@@ -1089,7 +1089,15 @@ func FileDiffUnifiedCtx(ctx context.Context, path, oldPath, baseRef, dir string,
 	return ParseUnifiedDiff(string(out)), nil
 }
 
+// IsBinary is Git's own test: a NUL byte in the first 8,000 bytes.
+func IsBinary(content string) bool {
+	return strings.IndexByte(content[:min(len(content), 8000)], 0) >= 0
+}
+
 func FileDiffUnifiedNewFile(content string) []DiffHunk {
+	if IsBinary(content) {
+		return nil
+	}
 	lines := strings.Split(content, "\n")
 	if len(lines) > 0 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]

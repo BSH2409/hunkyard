@@ -479,6 +479,7 @@ func (s *Session) buildFilesForFocus(f Focus, v vcs.VCS, repoRoot string) ([]*Fi
 			}
 			fe.Content = string(data)
 			fe.FileHash = fileHash(data)
+			fe.FileType = fileTypeOf(fc.Path, fe.Content)
 		}
 		switch {
 		case fe.FileType == "binary":
@@ -802,7 +803,7 @@ func (s *Session) GetSessionInfoScoped(ctx context.Context, scope, commit string
 			Path:         fc.Path,
 			OldPath:      fc.OldPath,
 			Status:       fc.Status,
-			FileType:     detectFileType(fc.Path),
+			FileType:     countedFileType(fc.Path, stats[fc.Path]),
 			CommentCount: snap.commentCounts[fc.Path],
 			Generated:    vcs.IsGenerated(fc.Path, snap.generatedRules),
 		}
@@ -974,6 +975,9 @@ func (s *Session) GetFileDiffSnapshotScoped(path, scope, commit string, ignoreWh
 	result := map[string]any{"hunks": hunks}
 	if commit == "" {
 		if previousContent, scopedContent, ok := scopedDiffContents(path, scope, repoRoot, content, vc); ok {
+			if fileTypeOf(path, scopedContent) == "binary" || vcs.IsBinary(previousContent) {
+				previousContent, scopedContent = "", ""
+			}
 			result["previous_content"] = previousContent
 			result["content"] = scopedContent
 		}
