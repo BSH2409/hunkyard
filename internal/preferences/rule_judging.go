@@ -82,7 +82,10 @@ func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts 
 	for _, prompt := range prompts {
 		kept = append(kept, prompt.ID)
 	}
-	judged, err := g.judgeLog(ctx, g.store.intentProjectPath(key, "rule_labels.jsonl"), kept, ruleJudgeInstructions, editJudgeReserve, func(done map[string]bool) map[string][]ruleJudgeItem {
+	path := g.store.intentProjectPath(key, "rule_labels.jsonl")
+	earlier := map[string]bool{}
+	judged, err := g.judgeLog(ctx, path, kept, ruleJudgeInstructions, editJudgeReserve, func(done map[string]bool) map[string][]ruleJudgeItem {
+		earlier = done
 		waiting := map[string][]ruleJudgeItem{}
 		for _, prompt := range prompts {
 			if done[prompt.ID] || !slices.Contains(intentLabelHosts, prompt.Host) {
@@ -101,6 +104,9 @@ func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts 
 		return waiting
 	})
 	g.run.Counts.Judged += judged
+	if judged > 0 && err == nil {
+		g.recordRuleCoverage(prompts, slices.DeleteFunc(readJSONLines[ruleJudgement](path), func(j ruleJudgement) bool { return earlier[j.ID] }))
+	}
 	return err
 }
 

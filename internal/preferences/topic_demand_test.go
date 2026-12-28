@@ -53,7 +53,7 @@ func TestTopicDemandChoosesPromptsByIDAtLogTime(t *testing.T) {
 		{"vega-0123456789ab", work, []string{"shared-investigation/evidence", "shared-ops/backups"}},
 	} {
 		for i := range 200 {
-			s.logIntentPrompt(tc.repo, tc.cwd, "session", fmt.Sprintf("why did the nightly import fail %d", i), "", "", nil, map[string][]string{ruleJudgeLiveArm: nil})
+			s.logIntentPrompt(tc.repo, tc.cwd, "session", fmt.Sprintf("why did the nightly import fail %d", i), "", "", nil, map[string][]string{ruleJudgeLiveArm: nil}, nil)
 		}
 		chosen := 0
 		for _, prompt := range readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(tc.repo), "prompts.jsonl")) {
@@ -396,7 +396,7 @@ func TestIntentModelJobRetriesAfterAnOfflineLabeller(t *testing.T) {
 	movableClock(s, halfDayStart)
 	captureRule(t, s, backupRule, "devops")
 	backup := storeRuleIDs(t, s)[backupRule]
-	s.logIntentPrompt("/work/shop", "", "session", "check the nightly backup", "", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
+	s.logIntentPrompt("/work/shop", "", "session", "check the nightly backup", "", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}}, nil)
 	judgeFailed := false
 	runner := func(_ context.Context, _ []string, _ []string, _ string, stdin []byte) ([]byte, error) {
 		if strings.Contains(string(stdin), "\nRules:\n") {

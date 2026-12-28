@@ -26,6 +26,10 @@ type UsageSummary struct {
 	ToolResults       map[string]map[string]int   `json:"tool_results,omitempty"`
 	ModelRequests     *modelRequestUsage          `json:"model_requests,omitempty"`
 	PackShadow        map[string]*packShadowUsage `json:"pack_shadow,omitempty"`
+	// PromptChoices is keyed by delivery and choice, and RuleCoverage by
+	// those and whether the rules are the user's own or a pack's.
+	PromptChoices map[string]*promptChoiceUsage `json:"prompt_choices,omitempty"`
+	RuleCoverage  map[string]*ruleCoverageUsage `json:"rule_coverage,omitempty"`
 }
 
 type deliveryUsage struct {
@@ -55,6 +59,18 @@ type packUsage struct {
 	UnknownScopeReads int            `json:"unknown_scope_reads"`
 	AttributedReads   int            `json:"attributed_reads"`
 	Topics            map[string]int `json:"topics,omitempty"`
+}
+
+type promptChoiceUsage struct {
+	Prompts          int `json:"prompts"`
+	HeldBack         int `json:"held_back"`
+	HeldBackUnjudged int `json:"held_back_unjudged"`
+}
+
+type ruleCoverageUsage struct {
+	Prompts   int `json:"prompts"`
+	Needed    int `json:"needed"`
+	InContext int `json:"in_context"`
 }
 
 type packShadowUsage struct {
@@ -154,6 +170,9 @@ func (s *UsageSummary) addEvent(line []byte) {
 	case "pack_shadow":
 		s.countPackShadow(event.packShadowObservation)
 		return
+	case "prompt_choice", "rule_coverage":
+		s.countPromptRules(event.Kind, line)
+		return
 	case "pack_hint_decision":
 		s.countPackHintDecision(event.Outcome, event.HintBlocks)
 		return
@@ -164,11 +183,7 @@ func (s *UsageSummary) addEvent(line []byte) {
 	if event.Kind != "delivery" || event.Trigger == "" {
 		return
 	}
-	delivery := s.Delivery[event.Trigger]
-	if delivery == nil {
-		delivery = &deliveryUsage{}
-		s.Delivery[event.Trigger] = delivery
-	}
+	delivery := s.delivery(event.Trigger)
 	delivery.Events++
 	delivery.Rules += event.Rules
 	delivery.RestoredRules += event.Restored
@@ -189,6 +204,43 @@ func (s *UsageSummary) addEvent(line []byte) {
 			pack.recordRead(event.Scope, event.Topic, event.Session != "")
 		}
 	}
+}
+
+func (s *UsageSummary) countPromptRules(kind string, line []byte) {
+	var event struct {
+		ruleCoverageUsage
+		Delivery         string `json:"delivery"`
+		Choice           string `json:"choice"`
+		Layer            string `json:"layer"`
+		HeldBack         int    `json:"held_back"`
+		HeldBackUnjudged int    `json:"held_back_unjudged"`
+	}
+	if json.Unmarshal(line, &event) != nil || event.Delivery == "" {
+		return
+	}
+	key := event.Delivery + ":" + event.Choice
+	if kind == "rule_coverage" {
+		if s.RuleCoverage == nil {
+			s.RuleCoverage = map[string]*ruleCoverageUsage{}
+		}
+		key += ":" + event.Layer
+		if s.RuleCoverage[key] == nil {
+			s.RuleCoverage[key] = &ruleCoverageUsage{}
+		}
+		s.RuleCoverage[key].Prompts += event.Prompts
+		s.RuleCoverage[key].Needed += event.Needed
+		s.RuleCoverage[key].InContext += event.InContext
+		return
+	}
+	if s.PromptChoices == nil {
+		s.PromptChoices = map[string]*promptChoiceUsage{}
+	}
+	if s.PromptChoices[key] == nil {
+		s.PromptChoices[key] = &promptChoiceUsage{}
+	}
+	s.PromptChoices[key].Prompts++
+	s.PromptChoices[key].HeldBack += event.HeldBack
+	s.PromptChoices[key].HeldBackUnjudged += event.HeldBackUnjudged
 }
 
 type packShadowObservation struct {
@@ -275,6 +327,13 @@ func (p *packUsage) recordRead(scope, topic string, attributed bool) {
 	default:
 		p.UnknownScopeReads++
 	}
+}
+
+func (s *UsageSummary) delivery(trigger string) *deliveryUsage {
+	if s.Delivery[trigger] == nil {
+		s.Delivery[trigger] = &deliveryUsage{}
+	}
+	return s.Delivery[trigger]
 }
 
 func (s *UsageSummary) pack(name string) *packUsage {

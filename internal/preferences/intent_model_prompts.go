@@ -28,6 +28,8 @@ type loggedPrompt struct {
 	Kind    string              `json:"kind,omitempty"`
 	Signals *promptSignals      `json:"signals,omitempty"`
 	Picks   map[string][]string `json:"picks,omitempty"`
+	// Delivery is nil on prompts logged before it was kept.
+	Delivery *promptDelivery `json:"delivery,omitempty"`
 	// PackState fingerprints the installed packs when the prompt was
 	// logged, and OutOfReach names those whose reach left the prompt out.
 	PackState  string   `json:"pack_state,omitempty"`
@@ -67,14 +69,14 @@ func loggedExcerpt(prompt string) string {
 	return ""
 }
 
-func (s *Store) logIntentPrompt(repo, cwd, session, prompt, reply, kind string, signals *promptSignals, picks map[string][]string) {
+func (s *Store) logIntentPrompt(repo, cwd, session, prompt, reply, kind string, signals *promptSignals, picks map[string][]string, delivery *promptDelivery) {
 	excerpt := loggedExcerpt(prompt)
 	if excerpt == "" {
 		return
 	}
 	registry := s.loadPackRegistry()
 	place := sync.OnceValue(func() workingPlace { return s.workingPlace(cwd) })
-	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: excerpt, Kind: kind, Signals: signals, Picks: picks, PackState: registry.state()}
+	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: excerpt, Kind: kind, Signals: signals, Picks: picks, Delivery: delivery, PackState: registry.state()}
 	for _, name := range slices.Sorted(maps.Keys(registry.Packs)) {
 		if registry.Packs[name].packScopeBlock(repo, place) == "outside_reach" {
 			entry.OutOfReach = append(entry.OutOfReach, name)

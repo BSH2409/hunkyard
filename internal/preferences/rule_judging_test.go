@@ -85,11 +85,11 @@ func TestRuleJudgeScoresTheUnionOfPicksWithoutNamingArms(t *testing.T) {
 	s.hostKind = "claude"
 	promptsAt := time.Date(2026, 8, 19, 12, 1, 0, 0, time.UTC)
 	s.config.Clock = func() time.Time { return promptsAt }
-	s.logIntentPrompt(repo, "", "session", "check the nightly backup", "", "", nil, map[string][]string{ruleJudgeLiveArm: {predicate}, packShadowVectorPush: {backup, predicate}, packShadowIntent: nil})
-	s.logIntentPrompt(repo, "", "session", "a prompt nobody picked a rule for", "", "", nil, map[string][]string{ruleJudgeLiveArm: nil})
-	s.logIntentPrompt(repo, "", "session", "a prompt logged before picks were kept", "", "", nil, nil)
+	s.logIntentPrompt(repo, "", "session", "check the nightly backup", "", "", nil, map[string][]string{ruleJudgeLiveArm: {predicate}, packShadowVectorPush: {backup, predicate}, packShadowIntent: nil}, nil)
+	s.logIntentPrompt(repo, "", "session", "a prompt nobody picked a rule for", "", "", nil, map[string][]string{ruleJudgeLiveArm: nil}, nil)
+	s.logIntentPrompt(repo, "", "session", "a prompt logged before picks were kept", "", "", nil, nil, nil)
 	s.hostKind = "codex"
-	s.logIntentPrompt(repo, "", "session", "a codex prompt about the backup", "", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
+	s.logIntentPrompt(repo, "", "session", "a codex prompt about the backup", "", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}}, nil)
 	var seen []string
 	global := config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}
 	report := s.runIntentModelJob(context.Background(), global, true, judgeRunner(t, &seen))
@@ -146,7 +146,7 @@ func TestRuleJudgeStopsAtTheRunLimit(t *testing.T) {
 	backup := storeRuleIDs(t, s)[backupRule]
 	for project := range 2 {
 		for i := range ruleJudgeRunLimit/2 + 3 {
-			s.logIntentPrompt(fmt.Sprintf("/work/project-%d", project), "", "session", fmt.Sprintf("check the backup %d", i), "", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
+			s.logIntentPrompt(fmt.Sprintf("/work/project-%d", project), "", "session", fmt.Sprintf("check the backup %d", i), "", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}}, nil)
 		}
 	}
 	for i := range 3 {
@@ -197,7 +197,7 @@ func TestRuleJudgementsFollowThePromptPrune(t *testing.T) {
 	s := testStore(t)
 	s.hostKind = "claude"
 	key := intentProjectKey("/work/ops")
-	s.logIntentPrompt("/work/ops", "", "session", "check the backup", "", "", nil, nil)
+	s.logIntentPrompt("/work/ops", "", "session", "check the backup", "", "", nil, nil, nil)
 	if err := writeJSONLines(s.intentProjectPath(key, "rule_labels.jsonl"), []ruleJudgement{{ID: "gone", Judged: []string{"r1"}, Relevant: []string{}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t
 	promptsAt := time.Date(2026, 8, 19, 12, 1, 0, 0, time.UTC)
 	s.config.Clock = func() time.Time { return promptsAt }
 	for n := range 40 {
-		s.logIntentPrompt(repo, work, fmt.Sprintf("session %d", n), fmt.Sprintf("go ahead %d", n), "I can check the nightly backup next.", "", nil, map[string][]string{ruleJudgeLiveArm: {offered}, packShadowIntentModel: {offeredPack}})
+		s.logIntentPrompt(repo, work, fmt.Sprintf("session %d", n), fmt.Sprintf("go ahead %d", n), "I can check the nightly backup next.", "", nil, map[string][]string{ruleJudgeLiveArm: {offered}, packShadowIntentModel: {offeredPack}}, nil)
 	}
 	later := time.Date(2026, 8, 20, 12, 0, 0, 0, time.UTC)
 	s.config.Clock = func() time.Time { return later }
@@ -564,7 +564,7 @@ func TestLoggedPromptsRecordWhichPacksTheyCouldBeOffered(t *testing.T) {
 	var logged []loggedPrompt
 	logPrompt := func(change func()) loggedPrompt {
 		change()
-		s.logIntentPrompt(repo, cwd, "session", fmt.Sprintf("go ahead %d", len(logged)), "", "", nil, nil)
+		s.logIntentPrompt(repo, cwd, "session", fmt.Sprintf("go ahead %d", len(logged)), "", "", nil, nil, nil)
 		all := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
 		logged = append(logged, all[len(all)-1])
 		return all[len(all)-1]

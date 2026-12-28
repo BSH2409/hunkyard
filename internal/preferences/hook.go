@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -430,7 +431,11 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			}
 		}
 		var chosen, held []string
-		scored := false
+		choice, judgedPrompts := choiceMatched, 0
+		var verdicts map[string][2]int
+		if scoredMode {
+			choice = choiceNoModel
+		}
 		if scoredMode && ranked {
 			for _, r := range shadowRules {
 				if state.isPresent(r) {
@@ -440,20 +445,25 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		}
 		// The delivery's limit is for rules the context lacks; the shadow arm
 		// goes on choosing standing rules, for the judge to see.
-		score := func(arm string, pairs int, loadStarted time.Time, pick func(held []string) ([]string, bool)) {
+		score := func(arm string, rates *rerankModel, pairs int, loadStarted time.Time, pick func(held []string) ([]string, bool)) {
 			if slices.Contains(arms, arm) {
 				picked, _ := pick(nil)
 				picks[arm] = s.recordScoredShadow(arm, picked, pairs, loadStarted, turnID, modelKind, armState, armOptions, shadowRules, live, picks)
 			}
 			if packMode == arm {
-				chosen, scored = pick(held)
+				var scorable bool
+				chosen, scorable = pick(held)
+				choice, judgedPrompts, verdicts = choiceUnscorable, rates.Prompts, rates.Rules
+				if scorable {
+					choice = choiceScored
+				}
 			}
 		}
 		runs := func(arm string) bool { return packMode == arm || slices.Contains(arms, arm) }
 		if runs(packShadowRerank) {
 			loadStarted := time.Now()
 			if model := s.loadRerankModel(); model != nil {
-				score(packShadowRerank, model.Pairs, loadStarted, func(held []string) ([]string, bool) {
+				score(packShadowRerank, model, model.Pairs, loadStarted, func(held []string) ([]string, bool) {
 					return model.pick(picks, modelKind, held), true
 				})
 			}
@@ -461,20 +471,26 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		if runs(packShadowPastPrompts) {
 			loadStarted := time.Now()
 			if past := s.loadPastPrompts(); past != nil {
-				score(packShadowPastPrompts, past.Pairs, loadStarted, func(held []string) ([]string, bool) {
+				score(packShadowPastPrompts, &past.Rates, past.Pairs, loadStarted, func(held []string) ([]string, bool) {
 					return past.pick(picks, modelKind, authored, shadowRules, held)
 				})
 			}
 		}
-		if signals != nil {
-			s.logIntentPrompt(repo, cwd, session, authored, previousReply(), modelKind, signals, picks)
-		}
+		sentBy := promptDelivery{Mode: packMode, Choice: choice}
 		if scoredMode {
-			delivery := scoreDelivery(chosen, scored, picks, modelKind, shadowRules)
+			delivery := scoreDelivery(chosen, choice == choiceScored, picks, modelKind, shadowRules)
 			if ranked {
 				delivery.added = absentRules(delivery.added, state)
 			}
 			if turned && delivery.wanted != nil {
+				for _, r := range live.rules {
+					if !delivery.wanted(r) {
+						sentBy.Held++
+						if verdicts[textField(r["id"])][1] == 0 {
+							sentBy.HeldUnjudged++
+						}
+					}
+				}
 				options.wanted = delivery.wanted
 				deliver(selectPersona(promptRules(rules, options.placed, packMode), query, repo, options))
 			}
@@ -483,6 +499,17 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 				shown = selection.rules
 				health["emitted_tokens"] = selection.EstimatedTokens
 			}
+		}
+		recordPromptChoice(sentBy, judgedPrompts, shadowRules)
+		if signals != nil {
+			for _, r := range shadowRules {
+				id := textField(r["id"])
+				picked := slices.ContainsFunc(slices.Collect(maps.Values(picks)), func(ids []string) bool { return slices.Contains(ids, id) })
+				if picked && (state.isPresent(r) || slices.Contains(selection.RuleIDs, id) || slices.Contains(picks[ruleJudgeRestored], id)) {
+					sentBy.InContext = append(sentBy.InContext, id)
+				}
+			}
+			s.logIntentPrompt(repo, cwd, session, authored, previousReply(), modelKind, signals, picks, &sentBy)
 		}
 	}
 	if len(recovered) > 0 {
