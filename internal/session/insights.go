@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/feedback"
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
@@ -143,8 +144,44 @@ func readReviewInsight(t *reviewTally, out *ReviewInsights) []string {
 				countHumanComment(c, out)
 			}
 		}
+	} else if os.IsNotExist(err) {
+		readPublishedComments(folder, t, out)
 	}
 	return capturedObservations(folder)
+}
+
+// Cleanup leaves a published review only its feedback and closing record.
+func readPublishedComments(folder string, t *reviewTally, out *ReviewInsights) {
+	if record, ok := ReadClosedRecord(folder); ok && record.CWD != "" {
+		t.repository = filepath.Base(record.CWD)
+	}
+	var state struct {
+		Publications []struct {
+			Batch feedback.Batch `json:"batch"`
+		} `json:"publications"`
+	}
+	data, err := os.ReadFile(filepath.Join(folder, "feedback", "state.json"))
+	if err != nil || json.Unmarshal(data, &state) != nil {
+		return
+	}
+	approved := false
+	latest := map[string]Comment{}
+	for _, p := range state.Publications {
+		approved = p.Batch.Disposition == "approve"
+		for _, c := range p.Batch.Comments {
+			comment := Comment{Label: c.Label, Source: c.Source}
+			if c.ClaimUnchanged {
+				comment.ClaimUnchangedRound = p.Batch.Round
+			}
+			if c.ParentID == "" {
+				latest[c.ID] = comment
+			}
+		}
+	}
+	for _, c := range latest {
+		c.Resolved = approved
+		countHumanComment(c, out)
+	}
 }
 
 func countHumanComment(c Comment, out *ReviewInsights) {

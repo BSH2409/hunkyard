@@ -12,6 +12,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/browser"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/daemon"
+	"github.com/BSH2409/hunkyard/internal/feedback"
 )
 
 var startDaemonForConnect = daemon.StartDaemon
@@ -186,8 +187,9 @@ func removeStaleReviewPath(path string) bool {
 		return false
 	}
 	if info.IsDir() {
-		// Published feedback is durable user data; implicit cleanup must preserve it.
-		if _, err := os.Lstat(filepath.Join(path, "feedback", "state.json")); err == nil || !os.IsNotExist(err) {
+		if _, err := os.Lstat(filepath.Join(path, "feedback", "state.json")); err == nil {
+			return removeAllButFeedback(path)
+		} else if !os.IsNotExist(err) {
 			return false
 		}
 		return os.RemoveAll(path) == nil
@@ -199,6 +201,34 @@ func removeStaleReviewPath(path string) bool {
 	return true
 }
 
+// Published feedback is durable user data, and closed.json tells which folder
+// it was for. The copies of the reviewed files and everything else go.
+func removeAllButFeedback(folder string) bool {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return false
+	}
+	removed := true
+	for _, entry := range entries {
+		if name := entry.Name(); name != "feedback" && name != closedRecordName {
+			removed = os.RemoveAll(filepath.Join(folder, name)) == nil && removed
+		}
+	}
+	return removed
+}
+
+func awaitsDelivery(reviewPath string) bool {
+	if _, err := os.Lstat(filepath.Join(reviewPath, "feedback", "state.json")); err != nil {
+		return false
+	}
+	store, err := feedback.Open(reviewPath)
+	if err != nil {
+		return true
+	}
+	_, pending, err := store.LatestDisposition()
+	return err != nil || pending > 0
+}
+
 // The approving client calls it once the daemon has exited; a daemon that
 // closes itself after an approval calls it last, once it has stopped serving
 // and written the review. Pin screenshots are deleted on approval either way:
@@ -207,9 +237,9 @@ func CleanupOnApproval(approved bool, reviewPath string, cleanupEnabled bool) {
 	if !approved || reviewPath == "" {
 		return
 	}
-	// First: a folder kept for its published feedback keeps nothing else.
 	removePinScreenshots(reviewPath)
-	if cleanupEnabled {
+	// Feedback the agent has not handled yet can refer to images in the folder.
+	if cleanupEnabled && !awaitsDelivery(reviewPath) {
 		_ = removeStaleReviewPath(reviewPath)
 	}
 }
