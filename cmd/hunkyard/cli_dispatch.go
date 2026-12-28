@@ -54,6 +54,14 @@ Curate rules
   For edit and merge, use --prefer TEXT --avoid TEXT or --no-example.
   Only the user may run edit, merge, resolve, rescope, retire or unpin.
 
+Learn which rules you need
+  learning on [--yes]   Send the rules you needed on similar prompts. Says what
+                        is kept and sent, and asks first.
+  learning status       Show how many prompts are judged and whether it is active.
+  learning off [--forget]
+                        Stop; --forget also deletes what was kept and learned.
+  Only the user may turn it on or off.
+
 Manage packs and kits
   pack list | show NAME [--topic TOPIC] | scores | grade [--limit N]
   pack install SOURCE [--yes] | update [NAME...] [--yes]

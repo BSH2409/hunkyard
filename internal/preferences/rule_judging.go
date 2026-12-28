@@ -121,7 +121,7 @@ func (g *intentModelGrowth) judgeLog(ctx context.Context, path string, kept []st
 	waiting, judged := waitingItems(done), 0
 	for _, host := range intentLabelHosts {
 		items := waiting[host]
-		for start := 0; start < len(items) && g.judges[host] && g.judgeLeft > reserve; start += ruleJudgeBatch {
+		for start := 0; start < len(items) && g.judges[host] && g.judgeLeft > reserve && g.mayAsk(); start += ruleJudgeBatch {
 			batch := items[start:min(start+ruleJudgeBatch, len(items), start+g.judgeLeft-reserve)]
 			got, class := g.judgeBatch(ctx, host, batch, ruleJudgePrompt(instructions, batch))
 			judged += len(got)

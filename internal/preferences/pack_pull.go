@@ -43,10 +43,7 @@ func packPromptDeliveryConfig() (string, []string) {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	mode := os.Getenv("HUNKYARD_PACK_PROMPT_DELIVERY")
 	if !slices.Contains(config.PreferencesPackDeliveryModes, mode) {
-		mode = global.PreferencesPackDelivery
-	}
-	if mode == "" {
-		mode = packPromptPull
+		mode = global.PackDelivery()
 	}
 	return mode, global.PreferencesPackShadow
 }

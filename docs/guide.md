@@ -122,7 +122,7 @@ Your settings are in `~/.hunkyard.config.json`. A repository can add a `.hunkyar
 | Reviews | `port`, `no_open`, `quiet`, `output`, `author`, `base_branch`, `ignore_patterns`, `auto_viewed_patterns`, `risk_patterns`, `default_markdown_view`, `notify_on_round_ready`, `cleanup_on_approve` | `host`, `public_url`, `open_cmd`, `idle_pause_minutes`, `stale_review_days`, `close_on_approve_after_ms`, `plan_approve_mode`, `review_suggestions` |
 | Live mode | `live_cookie`, `live_cookie_file`, `live_cdp_url` | |
 | Prompts and commands | `prompts`, `hooks`, once you trust the project | |
-| Preferences | | `preferences_maintenance`, `preferences_adviser`, `preferences_delivery`, `preferences_pack_delivery`, `restate_prompt_words` |
+| Preferences | | `preferences_maintenance`, `preferences_adviser`, `preferences_delivery`, `preferences_pack_delivery`, `preferences_rule_learning`, `preferences_standing_rules`, `restate_prompt_words` |
 | Privacy and checks | `disable_stats`, `no_integration_check` | `telemetry`, `telemetry_model_requests`, `no_update_check` |
 
 ## Reviews
@@ -540,9 +540,26 @@ In pull mode, explicit workflow phrases such as “triage this issue” or “in
 
 In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. With `"intent"` or `"intent-model"`, the agent keeps the pack list and also gets, with each prompt, a few rules for the kind of request it is (a question, an investigation, a change, a review, an operation, a plan): `intent` tells the kind from the prompt's wording, and `intent-model` also from a model trained on your labelled prompts. `"rerank"` and `"past-prompts"` also choose among your own rules, and add those that likely apply: `rerank` at most six, by how often each was judged relevant to earlier prompts, and `past-prompts` at most eight, by how much the prompt also reads like the earlier ones each rule was relevant to. Rules already in the context take none of those places. One of your own rules that matches the prompt's words but was not chosen is sent as well, until at least 20 verdicts show it was needed less than one time in 20. Both need the verdicts a development build collects while its `intent-model` [shadow arm](#how-the-intent-model-grows) runs, and send what `intent-model` does until there are some; `past-prompts` also does for a prompt the privacy filter keeps out of the log. Edit-time and core rules are sent either way.
 
-Rules that govern an action, such as checking the account before a push, have to be in the context before the prompt that leads to it. Set `"preferences_standing_rules": 20` in `~/.hunkyard.config.json` to send the 20 rules most often judged relevant to your earlier prompts, yours or a pack's, at the start of every context: with the core rules when a session or a working subagent starts, and again after a compaction. They are not sent again within the context. The shadow arms still choose among them, so the count behind the list keeps up with your work. The setting is global only, works with `ranked` delivery, and sends nothing (the default is `0`) until a development build has collected verdicts.
+Rules that govern an action, such as checking the account before a push, have to be in the context before the prompt that leads to it. Set `"preferences_standing_rules": 20` in `~/.hunkyard.config.json` to send the 20 rules most often judged relevant to your earlier prompts, yours or a pack's, at the start of every context: with the core rules when a session or a working subagent starts, and again after a compaction. They are not sent again within the context. The shadow arms still choose among them, so the count behind the list keeps up with your work. The setting is global only, works with `ranked` delivery, and sends nothing until [rule learning](#rule-learning) has collected verdicts. The default is `0`, or `25` with rule learning on.
 
 An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them. The rules `rerank` and `past-prompts` choose, and those `intent` and `intent-model` add for the kind of request, come on top of the limit; a rule held back takes no room in it and is not counted in that line.
+
+### Rule learning
+
+`hunkyard preferences learning on` makes Hunkyard send the rules you needed on similar prompts. It shows what is kept and sent, and asks before it starts; `--yes` agrees in a script. Only you can run it: the hook refuses the command from an agent.
+
+- **Kept:** your prompts and the end of the agent's previous reply, under `~/.hunkyard/preferences/intent-model/`, for 30 days. A prompt that looks like it holds a secret is left out.
+- **Sent:** twice a day, those prompts and replies go with your rules to the `claude` or `codex` program you typed them in, which judges which rules each prompt needed. That is about 3 model calls for every 10 prompts, and at most 200 a day. No model runs while you wait for a prompt.
+- **Delivered:** after 60 judged prompts, some of which needed a rule others did not, each prompt brings up to 8 rules that similar prompts needed, yours or a pack's, beside your matching rules. A matching rule is held back only when at least 20 judged prompts show it is needed less than once in 20. The 25 rules needed most often go with the core rules at the start of every context. The pack index stays.
+
+Until then, rules are matched by keyword, and with the public `shared-*` packs a few come for the kind of request. Judging needs the preference hooks installed and works without the usage log. An explicit `preferences_pack_delivery` or `preferences_standing_rules` in `~/.hunkyard.config.json` wins over what rule learning would use.
+
+```bash
+hunkyard preferences learning on
+hunkyard preferences learning status        # judged prompts, state, calls today; --json for all fields
+hunkyard preferences learning off           # stops at once; what was kept expires after its 30 days
+hunkyard preferences learning off --forget  # also deletes the prompts, verdicts and what was learned
+```
 
 ### Signals: rules that bear on the code
 

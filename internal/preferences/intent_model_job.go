@@ -52,12 +52,14 @@ type intentLayerCheck struct {
 }
 
 type intentModelRun struct {
-	At         string            `json:"at"`
-	LocalDate  string            `json:"local_date"`
-	Slot       string            `json:"slot"`
-	Outcome    string            `json:"outcome"`
-	ErrorClass string            `json:"error_class,omitempty"`
-	RetryAt    string            `json:"retry_at,omitempty"`
+	At         string `json:"at"`
+	LocalDate  string `json:"local_date"`
+	Slot       string `json:"slot"`
+	Outcome    string `json:"outcome"`
+	ErrorClass string `json:"error_class,omitempty"`
+	RetryAt    string `json:"retry_at,omitempty"`
+	// CallsToday counts the model calls of every run on LocalDate.
+	CallsToday int               `json:"calls_today"`
 	Counts     intentModelCounts `json:"counts"`
 }
 
@@ -190,7 +192,7 @@ func (s *Store) runIntentModelJob(ctx context.Context, global config.Config, for
 	}
 	var report map[string]any
 	err := s.withAutoLock(JobIntentModel, func() error {
-		report = s.intentModelJobLocked(ctx, runner, on && !offline)
+		report = s.intentModelJobLocked(ctx, runner, on && !offline, global.PreferencesRuleLearning && !slices.Contains(global.PreferencesPackShadow, packShadowIntentModel))
 		return nil
 	})
 	switch {
@@ -218,6 +220,39 @@ type intentModelGrowth struct {
 	judgeLeft    int
 	rules        map[string]rule
 	demand       *packDemand
+	// earlierCalls were made by the day's runs before this one.
+	earlierCalls int
+	// skipsTopics is on for rule learning alone, which does not use the
+	// answers.
+	skipsTopics bool
+	// wasOn is whether the user's settings had judging on as the run began.
+	wasOn bool
+}
+
+// modelCallsPerDay stops repeated or retried runs from spending more: the
+// two scheduled runs of a day make about 60 at most.
+const modelCallsPerDay = 200
+
+func (g *intentModelGrowth) callsToday() int {
+	return g.earlierCalls + g.run.Counts.LabelCalls + g.run.Counts.JudgeCalls
+}
+
+// mayAsk is asked before every model call: the user can turn judging off
+// during a run.
+func (g *intentModelGrowth) mayAsk() bool {
+	return g.callsToday() < modelCallsPerDay && (!g.wasOn || judgingOn())
+}
+
+func judgingOn() bool {
+	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	return intentModelOn(global)
+}
+
+func (r intentModelRun) callsOn(day time.Time) int {
+	if r.LocalDate != day.Local().Format("2006-01-02") {
+		return 0
+	}
+	return r.CallsToday
 }
 
 var intentLabelHosts = []string{"claude", "codex"}
@@ -245,9 +280,10 @@ func (g *intentModelGrowth) fail(class string) {
 func intentLabellerArgv(host string) []string {
 	model := config.AdviserDefault(config.AdviserResolve, host)
 	if host == "codex" {
-		return maintenanceArgv(config.PreferencesMaintenance{Host: host, Model: model.Model, Effort: model.Effort})
+		argv := maintenanceArgv(config.PreferencesMaintenance{Host: host, Model: model.Model, Effort: model.Effort})
+		return slices.Insert(argv, len(argv)-1, "--ephemeral")
 	}
-	return []string{"claude", "-p", "--model", model.Model, "--effort", model.Effort, "--output-format", "text", "--tools", ""}
+	return []string{"claude", "-p", "--model", model.Model, "--effort", model.Effort, "--output-format", "text", "--tools", "", "--no-session-persistence"}
 }
 
 func (g *intentModelGrowth) askInstalledHosts() {
@@ -258,11 +294,13 @@ func (g *intentModelGrowth) askInstalledHosts() {
 	}
 }
 
-func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunner, asksModels bool) map[string]any {
+func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunner, asksModels, skipsTopics bool) map[string]any {
 	start := time.Now()
 	now := s.config.Clock()
 	growth := &intentModelGrowth{store: s, runner: runner, global: loadGlobalIntentLayer(), now: now, labellers: map[string]bool{}, callsLeft: intentLabelMaxBatches, judges: map[string]bool{}, judgeLeft: ruleJudgeRunLimit,
 		run: intentModelRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Slot: halfDaySlot(now), Outcome: "success"}}
+	growth.skipsTopics, growth.wasOn = skipsTopics, judgingOn()
+	growth.earlierCalls = s.lastIntentModelRun().callsOn(now)
 	if asksModels {
 		growth.askInstalledHosts()
 	}
@@ -296,6 +334,7 @@ func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunn
 		growth.run.Outcome, growth.run.ErrorClass = "skipped", "no_labeller"
 	}
 	run := growth.run
+	run.CallsToday = growth.callsToday()
 	if run.Outcome == "failed" {
 		run.ErrorClass = machineFailure(run.ErrorClass, start)
 	}
@@ -397,7 +436,7 @@ func (g *intentModelGrowth) labelPrompts(ctx context.Context, prompts []loggedPr
 		if len(waiting[host]) > 0 && !g.labellers[host] {
 			g.unlabellable = true
 		}
-		for start := 0; start < len(waiting[host]) && g.labellers[host] && g.callsLeft > 0; start += intentLabelBatch {
+		for start := 0; start < len(waiting[host]) && g.labellers[host] && g.callsLeft > 0 && g.mayAsk(); start += intentLabelBatch {
 			batch := waiting[host][start:min(start+intentLabelBatch, len(waiting[host]))]
 			got, class := g.labelBatch(ctx, host, batch, done)
 			labelled = append(labelled, got...)

@@ -203,14 +203,17 @@ var settings = []Setting{
 	{Key: "restate_prompt_words", Label: "Restate prompts from", Group: PreferenceSettings, WhenZero: "off", Kind: SettingNumber, Unit: "words", fallback: "0", check: checkWithin(0, 600),
 		Help: "Ask the agent to open its answer to a prompt this long with the requests it understood. 0 never asks."},
 
-	{Key: "preferences_standing_rules", Label: "Standing rules", Group: PreferenceSettings, WhenZero: "none", Kind: SettingNumber, Unit: "rules", fallback: "0", check: checkWithin(0, 200),
+	{Key: "preferences_rule_learning", Label: "Learn which rules you need", Group: PreferenceSettings, Kind: SettingSwitch, fallback: switchOff,
+		Help: "Send the rules you needed on similar prompts. Keeps your prompts here for 30 days, and twice a day has your own Claude or Codex judge which rules they needed: about 3 model calls for 10 prompts."},
+	{Key: "preferences_standing_rules", Label: "Standing rules", Group: PreferenceSettings, WhenZero: "none", Kind: SettingNumber, Unit: "rules",
+		fallbackOf: whenLearning(strconv.Itoa(learningStandingRules), "0"), check: checkWithin(0, 200),
 		Help: "Send this many of the rules that mattered most often at the start of every session. Each takes room in the agent's context."},
 
 	{Key: "preferences_delivery", Label: "Send rules", Group: PreferenceSettings, IsAdvanced: true, Kind: SettingChoice, fallback: "ranked",
 		options:     []SettingOption{{"ranked", "once, and again after a compaction"}, {"classic", "every rule with every prompt"}},
 		environment: "HUNKYARD_PREFERENCES_DELIVERY", fromEnv: oneOf(PreferencesDeliveryModes),
 		Help: "How your rules reach the agent."},
-	{Key: "preferences_pack_delivery", Label: "Send pack rules", Group: PreferenceSettings, IsAdvanced: true, Kind: SettingChoice, fallback: "pull",
+	{Key: "preferences_pack_delivery", Label: "Send pack rules", Group: PreferenceSettings, IsAdvanced: true, Kind: SettingChoice, fallbackOf: whenLearning(learningPackDelivery, "pull"),
 		options:     []SettingOption{{"pull", "the agent reads a pack when it needs it"}, {"push", "matched to each prompt"}, {"intent", "also a few for the kind of request"}, {"intent-model", "also a few, the request sorted by your trained model"}, {"rerank", "your matching rules less the rarely needed, plus the most often needed"}, {"past-prompts", "your matching rules less the rarely needed, plus those similar prompts needed"}},
 		environment: "HUNKYARD_PACK_PROMPT_DELIVERY", fromEnv: oneOf(PreferencesPackDeliveryModes),
 		Help: "How rules from installed packs reach the agent."},
@@ -394,6 +397,15 @@ func (s Setting) decoded(raw json.RawMessage) (string, error) {
 		return "", fmt.Errorf("%s in the file is not a %s", raw, map[SettingKind]string{SettingSwitch: "true or false", SettingNumber: "whole number", SettingList: "list of texts"}[s.Kind])
 	}
 	return s.checked(text)
+}
+
+func whenLearning(on, off string) func(func(string) string) string {
+	return func(valueOf func(string) string) string {
+		if valueOf("preferences_rule_learning") == switchOn {
+			return on
+		}
+		return off
+	}
 }
 
 func FindSetting(key string) (Setting, bool) {

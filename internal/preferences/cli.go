@@ -53,6 +53,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "intent-model" {
 		return runIntentModelCLI(args[1:], stdout)
 	}
+	if len(args) > 0 && args[0] == "learning" {
+		return runLearningCLI(args[1:], stdin, stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "doctor" {
 		parser := flag.NewFlagSet("doctor", flag.ContinueOnError)
 		parser.SetOutput(io.Discard)
@@ -281,7 +284,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			if value["status"] == "failed" {
 				exit = 4
 			}
-		case err == nil && (global.PreferencesMaintenance.Host != "" || intentModelOn(global)):
+		case err == nil && (global.PreferencesMaintenance.Host != "" || intentModelOn(global) || s.promptDataExpired()):
 			var value map[string]any
 			value, err = s.runAutoJobs(context.Background(), autoJobRequest{global: global, force: force, polish: autoPolishRequest{now: polishNow, all: polishAll}, only: onlyJob, runner: execMaintenanceRunner})
 			result = value

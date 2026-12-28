@@ -14,11 +14,11 @@ const exposedStanding = "standing"
 // standingRules are the rules judged relevant to the most earlier prompts,
 // most often first, which every new context gets with the core rules. An
 // agent then holds them before the action they govern, whichever prompt
-// leads to it. The preferences_standing_rules setting says how many; there
-// are none before the judge's first verdicts, and in classic delivery.
+// leads to it. The preferences_standing_rules setting says how many, or rule
+// learning when it is unset; there are none before the judge's first verdicts, and in classic delivery.
 func (s *Store) standingRules(rules []rule, repo string) []rule {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	if global.PreferencesStandingRules <= 0 || s.deliveryMode() != deliveryRanked {
+	if global.StandingRules() <= 0 || s.deliveryMode() != deliveryRanked {
 		return nil
 	}
 	model := s.loadRerankModel()
@@ -35,7 +35,7 @@ func (s *Store) standingRules(rules []rule, repo string) []rule {
 	slices.SortFunc(standing, func(a, b rule) int {
 		return cmp.Or(cmp.Compare(timesRelevant(b), timesRelevant(a)), cmp.Compare(textField(a["id"]), textField(b["id"])))
 	})
-	return standing[:min(len(standing), global.PreferencesStandingRules)]
+	return standing[:min(len(standing), global.StandingRules())]
 }
 
 // noteContextStart records what a context starts with besides the core

@@ -80,6 +80,9 @@ func (registry packRegistry) promptTopicsInScope(repo string, place func() worki
 }
 
 func (g *intentModelGrowth) sampleTopicDemand(ctx context.Context) {
+	if g.skipsTopics || !g.mayAsk() || g.callsToday()+topicDemandRunLimit > modelCallsPerDay {
+		return
+	}
 	labels, pending := g.topicDemandPending()
 	changed, answered := map[string]bool{}, map[string]int{}
 	settle := func(sample topicSample, demand topicDemand) {

@@ -44,7 +44,7 @@ type promptLabel struct {
 }
 
 func intentModelOn(global config.Config) bool {
-	return slices.Contains(global.PreferencesPackShadow, packShadowIntentModel)
+	return global.PreferencesRuleLearning || slices.Contains(global.PreferencesPackShadow, packShadowIntentModel)
 }
 
 func intentProjectKey(repo string) string { return digest(repo)[:12] }

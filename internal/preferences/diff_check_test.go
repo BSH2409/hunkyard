@@ -145,6 +145,18 @@ func TestScriptCheckSeesWholeFilesAndFlagsOnlyAddedLines(t *testing.T) {
 	}
 }
 
+func TestOnlyTheUserTurnsRuleLearningOnOrOff(t *testing.T) {
+	for command, want := range map[string]bool{
+		"hunkyard preferences learning on --yes":     true,
+		"hunkyard preferences learning off --forget": true,
+		"hunkyard preferences learning status":       false,
+	} {
+		if got := runsPreferenceOverride(command); got != want {
+			t.Errorf("%s: refused = %v", command, got)
+		}
+	}
+}
+
 func TestOnlyTheUserSavesAScriptCheck(t *testing.T) {
 	for command, want := range map[string]bool{
 		"hunkyard preferences guard add --kind diff_check --script a.py":  true,

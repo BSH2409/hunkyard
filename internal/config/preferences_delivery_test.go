@@ -84,7 +84,7 @@ func TestPreferencesStandingRulesIsGlobalOnly(t *testing.T) {
 	testutil.SetHome(t, homeDir)
 	writeAuditConfig(t, filepath.Join(homeDir, ".hunkyard.config.json"), `{"preferences_standing_rules": 20}`)
 	writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"preferences_standing_rules": 1}`)
-	if got := LoadConfig(projectDir).PreferencesStandingRules; got != 20 {
+	if got := LoadConfig(projectDir).StandingRules(); got != 20 {
 		t.Fatalf("preferences_standing_rules = %d, want the global 20", got)
 	}
 }

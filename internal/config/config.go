@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -48,24 +49,28 @@ type Config struct {
 	PreferencesPackDelivery string   `json:"preferences_pack_delivery,omitempty"`
 	PreferencesPackShadow   []string `json:"preferences_pack_shadow,omitempty"`
 	// PreferencesStandingRules is how many of the rules judged relevant most
-	// often go to the agent at the start of every context. Global-only; 0,
-	// the default, sends none.
-	PreferencesStandingRules int               `json:"preferences_standing_rules,omitempty"`
-	ReviewSuggestions        string            `json:"review_suggestions,omitempty"`
-	RestatePromptWords       int               `json:"restate_prompt_words,omitempty"`
-	PlanApproveMode          string            `json:"plan_approve_mode,omitempty"`
-	CleanupOnApprove         *bool             `json:"cleanup_on_approve,omitempty"`
-	NotifyOnRoundReady       *bool             `json:"notify_on_round_ready,omitempty"`
-	DisableStats             bool              `json:"disable_stats,omitempty"`
-	StaleReviewDays          *int              `json:"stale_review_days,omitempty"`
-	IdlePauseMinutes         *int              `json:"idle_pause_minutes,omitempty"`
-	CloseOnApproveAfterMs    *int              `json:"close_on_approve_after_ms,omitempty"`
-	VCS                      string            `json:"vcs,omitempty"`
-	LiveCookie               string            `json:"live_cookie,omitempty"`
-	LiveCookieFile           string            `json:"live_cookie_file,omitempty"`
-	LiveCDPURL               string            `json:"live_cdp_url,omitempty"`
-	Prompts                  map[string]string `json:"prompts,omitempty"`
-	Hooks                    map[string]string `json:"hooks,omitempty"`
+	// often go to the agent at the start of every context. Global-only; 0
+	// sends none, and unset sends none without PreferencesRuleLearning.
+	PreferencesStandingRules *int `json:"preferences_standing_rules,omitempty"`
+	// PreferencesRuleLearning keeps the user's prompts, has their own model
+	// CLI judge which rules those needed, and sends rules by that.
+	// Global-only: a repository must not start sending prompts to a model.
+	PreferencesRuleLearning bool              `json:"preferences_rule_learning,omitempty"`
+	ReviewSuggestions       string            `json:"review_suggestions,omitempty"`
+	RestatePromptWords      int               `json:"restate_prompt_words,omitempty"`
+	PlanApproveMode         string            `json:"plan_approve_mode,omitempty"`
+	CleanupOnApprove        *bool             `json:"cleanup_on_approve,omitempty"`
+	NotifyOnRoundReady      *bool             `json:"notify_on_round_ready,omitempty"`
+	DisableStats            bool              `json:"disable_stats,omitempty"`
+	StaleReviewDays         *int              `json:"stale_review_days,omitempty"`
+	IdlePauseMinutes        *int              `json:"idle_pause_minutes,omitempty"`
+	CloseOnApproveAfterMs   *int              `json:"close_on_approve_after_ms,omitempty"`
+	VCS                     string            `json:"vcs,omitempty"`
+	LiveCookie              string            `json:"live_cookie,omitempty"`
+	LiveCookieFile          string            `json:"live_cookie_file,omitempty"`
+	LiveCDPURL              string            `json:"live_cdp_url,omitempty"`
+	Prompts                 map[string]string `json:"prompts,omitempty"`
+	Hooks                   map[string]string `json:"hooks,omitempty"`
 }
 
 type PreferencesMaintenance struct {
@@ -259,6 +264,30 @@ func warnf(format string, args ...any) {
 	}
 }
 
+// What rule learning uses for the settings the user left unset.
+const (
+	learningPackDelivery  = "past-prompts"
+	learningStandingRules = 25
+)
+
+// PackDelivery is how prompt-time pack rules reach the agent.
+func (c Config) PackDelivery() string {
+	if c.PreferencesPackDelivery == "" && c.PreferencesRuleLearning {
+		return learningPackDelivery
+	}
+	return cmp.Or(c.PreferencesPackDelivery, "pull")
+}
+
+func (c Config) StandingRules() int {
+	switch {
+	case c.PreferencesStandingRules != nil:
+		return *c.PreferencesStandingRules
+	case c.PreferencesRuleLearning:
+		return learningStandingRules
+	}
+	return 0
+}
+
 func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 	var cfg Config
 	var presence ConfigPresence
@@ -381,7 +410,8 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// preferences_adviser so a repo cannot choose which model runs, or at
 	// what cost; preferences_delivery, preferences_pack_delivery and
 	// preferences_standing_rules, which shape what every session's agent is
-	// given; review_suggestions and restate_prompt_words,
+	// given; preferences_rule_learning, so a repository cannot start sending
+	// the user's prompts to a model; review_suggestions and restate_prompt_words,
 	// which change what the user reads; no_update_check, so a
 	// repository cannot turn the user's update checks on or off; telemetry, so a
 	// repository cannot switch on recording of the user's activity.

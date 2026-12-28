@@ -13,7 +13,7 @@ import (
 // path, a comment body, an unknown word) is user text and never recorded.
 var (
 	subcommandWords = map[string][]string{
-		"preferences": strings.Fields("capture search select build audit retire maintain migrate install-hook install-cron status guard allow doctor pack kit export list accept pin unpin restore resolve rescope merge edit separate ignore create yard check"),
+		"preferences": strings.Fields("capture search select build audit retire maintain migrate install-hook install-cron status guard allow doctor pack kit export list accept pin unpin restore resolve rescope merge edit separate ignore create yard check learning"),
 		"feedback":    {"await", "learn", "ack"},
 		"telemetry":   {"on", "off", "status", "summary", "export"},
 	}

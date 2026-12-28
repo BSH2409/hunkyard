@@ -35,8 +35,8 @@ func gitActions(command string) []gitAction {
 	return actions
 }
 
-// Only the user may grant an override, switch off enforcement or have a script
-// run unattended.
+// Only the user may grant an override, switch off enforcement, have a script
+// run unattended or let their prompts go to a model.
 func runsPreferenceOverride(command string) bool {
 	for _, run := range readShellCommands(command) {
 		for i := 0; i+1 < len(run.words); i++ {
@@ -46,6 +46,10 @@ func runsPreferenceOverride(command string) bool {
 			switch run.words[i+1] {
 			case "allow", "retire", "merge", "resolve", "edit", "rescope", "unpin":
 				return true
+			case "learning":
+				if slices.Contains(run.words[i+2:], "on") || slices.Contains(run.words[i+2:], "off") {
+					return true
+				}
 			case "guard":
 				flags := run.words[i+2:]
 				savesScript := slices.Contains(flags, "add") && slices.ContainsFunc(flags, func(word string) bool {

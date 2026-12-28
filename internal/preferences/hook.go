@@ -207,6 +207,11 @@ func (s *Store) healthLine(current *generation, maintenance config.PreferencesMa
 		parts = append(parts, fmt.Sprintf("auto polish %s (%s), next %s", polish.Outcome, polish.ErrorClass, schedule.Polish.Next))
 	}
 	lines := []string{}
+	if global, _, _ := config.LoadConfigFile(config.GlobalConfigPath()); global.PreferencesRuleLearning {
+		if status := s.learningStatus(global); status.State == learningStopped {
+			lines = append(lines, status.line())
+		}
+	}
 	if len(parts) > 0 {
 		lines = append(lines, "Hunkyard preferences: "+strings.Join(parts, "; ")+".")
 	}
@@ -374,6 +379,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	hints := s.evaluatePackHints(authored, repo, cwd, packMode, measureHints)
 	turnID := textField(payload["turn_id"])
 	deliveryArms, scoredMode := scoredDeliveryArms[packMode]
+	learning := ruleLearningOn()
+	if learning {
+		deliveryArms = rerankArms[1:]
+	}
 	arms := slices.Clone(deliveryArms)
 	if measureHints {
 		hints.record(packMode, turnID, state, hintStarted)
@@ -417,7 +426,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			case packShadowIntent:
 				picks[shadowMode], _ = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), armState, armOptions, shadowRules, live)
 			case packShadowIntentModel:
-				if measureHints && slices.Contains(shadowModes, packShadowIntentModel) {
+				if learning || measureHints && slices.Contains(shadowModes, packShadowIntentModel) {
 					turn := turnSignals(s.transcriptTail(payload), session, authored, cwd, s.config.Clock())
 					turn.Turn = state.Turn
 					signals = &turn
