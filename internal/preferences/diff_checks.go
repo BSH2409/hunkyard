@@ -25,6 +25,8 @@ func gitOutput(dir string, args ...string) string {
 	return string(out)
 }
 
+// Git lists untracked files only below the folder it runs in, so dir is the
+// repository root here and in changedFiles.
 func workingDiffDigest(dir string) string {
 	var state strings.Builder
 	state.WriteString(gitOutput(dir, append([]string{"diff", "HEAD"}, plainDiff...)...))
@@ -89,12 +91,11 @@ func readPatch(patch io.Reader, added func(AddedLine), other func(string)) error
 }
 
 func changedFiles(dir string) []ChangedFile {
-	root := strings.TrimSpace(gitOutput(dir, "rev-parse", "--show-toplevel"))
 	var files []ChangedFile
 	patch := gitOutput(dir, append([]string{"-c", "core.quotepath=off", "diff", "HEAD"}, plainDiff...)...)
 	_ = readPatch(strings.NewReader(patch), func(line AddedLine) {
 		if len(files) == 0 || files[len(files)-1].Path != line.Path {
-			content, _ := os.ReadFile(filepath.Join(root, line.Path))
+			content, _ := os.ReadFile(filepath.Join(dir, line.Path))
 			files = append(files, ChangedFile{Path: line.Path, Content: string(content)})
 		}
 		last := &files[len(files)-1]

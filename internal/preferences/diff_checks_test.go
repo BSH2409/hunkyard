@@ -189,3 +189,29 @@ func TestStopChecksNewUntrackedFiles(t *testing.T) {
 		t.Fatalf("new untracked file not checked: %v", response["reason"])
 	}
 }
+
+func TestStopChecksTheWholeRepositoryFromASubfolder(t *testing.T) {
+	s, repo := stopRepo(t)
+	web := filepath.Join(repo, "web")
+	for _, dir := range []string{web, filepath.Join(repo, "lib")} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(repo, filepath.FromSlash(name)), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("lib/earlier.rb", "def early; 1; end\n")
+	hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "s1", "cwd": web, "prompt": "add the new service files please"})
+	if response := stopResponse(t, s, web, false); response["decision"] == "block" {
+		t.Fatalf("blocked although this turn changed nothing: %v", response["reason"])
+	}
+	write("lib/new.rb", "def a; 1; end\n")
+	write("web/new.rb", "def b; 1; end\n")
+	reason := textField(stopResponse(t, s, web, false)["reason"])
+	if !strings.Contains(reason, "- lib/new.rb:1") || !strings.Contains(reason, "- web/new.rb:1") || strings.Contains(reason, "earlier.rb") {
+		t.Fatalf("checks from a subfolder: %q", reason)
+	}
+}

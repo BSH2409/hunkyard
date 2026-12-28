@@ -34,7 +34,8 @@ func (s *Store) stopHook(input io.Reader, output io.Writer) {
 		return
 	}
 	state := s.loadSession(session)
-	current := workingDiffDigest(cwd)
+	root := repositoryRoot(cwd)
+	current := workingDiffDigest(root)
 	if current == state.TurnDiffDigest || current == state.StopBlockedTurn {
 		return
 	}
@@ -42,7 +43,7 @@ func (s *Store) stopHook(input io.Reader, output io.Writer) {
 	for _, key := range state.TurnAddedLines {
 		existing[key] = true
 	}
-	changed := changedFiles(cwd)
+	changed := changedFiles(root)
 	for i := range changed {
 		changed[i].Added = slices.DeleteFunc(changed[i].Added, func(line AddedLine) bool { return existing[line.key()] })
 	}
