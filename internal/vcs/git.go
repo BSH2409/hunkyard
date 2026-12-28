@@ -257,11 +257,16 @@ func changedFilesStaged() ([]FileChange, error) {
 }
 
 func changedFilesUnstaged() ([]FileChange, error) {
-	untracked, err := workingTreeListing("", nil)
+	// ls-files lists only the folder it runs in, with paths relative to it.
+	root, err := RepoRoot()
 	if err != nil {
 		return nil, err
 	}
-	out, err := runGit(context.Background(), "", "diff", "--name-status", "-z")
+	untracked, err := workingTreeListing(root, nil)
+	if err != nil {
+		return nil, err
+	}
+	out, err := runGit(context.Background(), root, "diff", "--name-status", "-z")
 	if err != nil {
 		return nil, fmt.Errorf("git diff failed: %w", err)
 	}

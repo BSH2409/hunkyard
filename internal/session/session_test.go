@@ -1129,6 +1129,29 @@ func TestNewSessionFromGit_SubdirectoryCwd_UntrackedFiles(t *testing.T) {
 	t.Errorf("expected to find src/new.go in session files, got: %v", paths)
 }
 
+func TestUnstagedScopeFromASubfolderShowsTheWholeRepository(t *testing.T) {
+	dir := initTestRepo(t)
+	resetDefaultBranchOnce()
+	writeFile(t, filepath.Join(dir, "top.txt"), "top\n")
+	writeFile(t, filepath.Join(dir, "sub", "new.txt"), "new\n")
+	t.Chdir(filepath.Join(dir, "sub"))
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.QuiesceForTest)
+
+	for _, scope := range []string{"all", "unstaged"} {
+		additions := map[string]int{}
+		for _, f := range s.GetSessionInfoScoped(context.Background(), scope, "").Files {
+			additions[f.Path] = f.Additions
+		}
+		if want := map[string]int{"top.txt": 1, "sub/new.txt": 1}; !reflect.DeepEqual(additions, want) {
+			t.Errorf("%s: added lines per file = %v, want %v", scope, additions, want)
+		}
+	}
+}
+
 func TestNewSessionFromGit_BaseBranchParam(t *testing.T) {
 	dir := initTestRepo(t)
 
