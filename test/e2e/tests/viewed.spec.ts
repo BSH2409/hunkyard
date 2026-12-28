@@ -98,6 +98,24 @@ test.describe('Viewed Checkbox — Git Mode', () => {
     await expect(viewedBox(page, 'plan.md')).toBeChecked();
   });
 
+  test('viewed state survives a round that adds a file', async ({ page, request }) => {
+    const added = `${readFixtureState().HUNKYARD_FIXTURE_DIR}/added-by-viewed-test.txt`;
+    await revealFile(page, 'plan.md');
+    await viewedBox(page, 'plan.md').click();
+    await expect(viewedBox(page, 'plan.md')).toBeChecked();
+    fs.writeFileSync(added, 'new\n');
+    try {
+      await roundComplete(request);
+      await expect(treeFile(page, 'added-by-viewed-test.txt')).toHaveCount(1);
+      await loadPage(page);
+      await expect(treeFile(page, 'plan.md')).toHaveClass(/viewed/);
+      await expect(treeFile(page, 'added-by-viewed-test.txt')).not.toHaveClass(/viewed/);
+    } finally {
+      fs.rmSync(added);
+      await roundComplete(request);
+    }
+  });
+
   test('viewed state resets when file content changes between rounds', async ({ page, request }) => {
     const fixtureDir = readFixtureState().HUNKYARD_FIXTURE_DIR;
     expect(fixtureDir).toBeTruthy();
