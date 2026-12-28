@@ -526,12 +526,12 @@ func (s *Store) syncRepositoryPack(cwd, repoKey string) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "SKILL.md")); err != nil {
 		if imported {
-			s.forgetPack(name)
+			s.withdrawRepositoryPack(name)
 		}
 		return
 	}
 	content, err := readPackDir(dir)
-	if err != nil || imported && known.Digest == content.digest {
+	if err != nil || imported && known.Digest == content.digest && (known.Declined || s.hasPackRules(name)) {
 		return
 	}
 	_, _ = s.importPack(dir, packTarget{scope: "repository", repoKey: repoKey, repository: true}, false)
@@ -548,27 +548,13 @@ func (s *Store) removePack(name string) (packResult, error) {
 			return err
 		}
 		registry := s.loadPackRegistry()
-		removed := map[string]bool{}
-		var rules []rule
-		if current != nil {
-			for _, r := range current.Rules.rules {
-				if r["pack"] == name {
-					removed[textField(r["id"])] = true
-				}
-			}
-			rules = withoutRules(current.Rules.rules, removed)
-		}
 		entry, known := registry.Packs[name]
-		if (!known || entry.Declined) && len(removed) == 0 {
-			return fmt.Errorf("no team pack named %s", name)
+		result.Removed, result.GenerationID, err = s.commitWithoutPack(current, name)
+		if err != nil {
+			return err
 		}
-		result.Removed = len(removed)
-		if len(removed) > 0 {
-			id, err := s.commitPackRules(current, rules, map[string]any{"pack": name, "action": "remove"})
-			if err != nil {
-				return err
-			}
-			result.GenerationID = id
+		if (!known || entry.Declined) && result.Removed == 0 {
+			return fmt.Errorf("no team pack named %s", name)
 		}
 		if entry.Kind == "repository" && known {
 			// The repository still ships the pack: remember the decline at
@@ -641,13 +627,57 @@ func (s *Store) MutePackRule(pack, key string, mute bool) (map[string]any, error
 	return result, err
 }
 
-func (s *Store) forgetPack(name string) {
-	_, _ = s.removePack(name)
+// The folder may only be missing from this branch or linked worktree, which
+// share the pack, so what the user decided about it stays for its return.
+func (s *Store) withdrawRepositoryPack(name string) {
 	_ = s.withGenerationLock(func() error {
+		current, err := s.loadCurrent()
+		if err != nil {
+			return err
+		}
+		removed, _, err := s.commitWithoutPack(current, name)
+		if err != nil {
+			return err
+		}
 		registry := s.loadPackRegistry()
-		delete(registry.Packs, name)
-		return s.savePackRegistry(registry)
+		entry := registry.Packs[name]
+		switch {
+		case !entry.Declined && len(entry.Muted) == 0:
+			delete(registry.Packs, name)
+		case entry.Rules == 0:
+			return nil
+		default:
+			entry.Rules = 0
+			registry.Packs[name] = entry
+		}
+		if err := s.savePackRegistry(registry); err != nil {
+			return err
+		}
+		s.recordPack("remove", name, gitOf(entry.Source), removed)
+		return nil
 	})
+}
+
+func (s *Store) hasPackRules(name string) bool {
+	current, err := s.loadCurrent()
+	return err == nil && current != nil && slices.ContainsFunc(current.Rules.rules, func(r rule) bool { return r["pack"] == name })
+}
+
+func (s *Store) commitWithoutPack(current *generation, name string) (count int, generationID string, err error) {
+	if current == nil {
+		return 0, "", nil
+	}
+	removed := map[string]bool{}
+	for _, r := range current.Rules.rules {
+		if r["pack"] == name {
+			removed[textField(r["id"])] = true
+		}
+	}
+	if len(removed) == 0 {
+		return 0, "", nil
+	}
+	generationID, err = s.commitPackRules(current, withoutRules(current.Rules.rules, removed), map[string]any{"pack": name, "action": "remove"})
+	return len(removed), generationID, err
 }
 
 func (s *Store) listPacks() []packEntry {

@@ -52,7 +52,7 @@ func (s *Store) packIndex(repo, cwd string) string {
 	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
 	for _, name := range names {
 		entry := registry.Packs[name]
-		if entry.packScopeBlock(repo, place) != "" {
+		if entry.Rules == 0 || entry.packScopeBlock(repo, place) != "" {
 			continue
 		}
 		topics := []string{}

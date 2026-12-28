@@ -2,11 +2,14 @@ package preferences
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writePack(t *testing.T, dir, name, version string, bySurface map[string][]string) {
@@ -249,6 +252,158 @@ func TestRemovedRepositoryPackStaysDeclinedUntilItChanges(t *testing.T) {
 	sessionStartResponse(t, s, repo)
 	if got := packRules(s, "repo-"+key); len(got) != 2 {
 		t.Fatalf("a changed pack was not offered again: %+v", got)
+	}
+}
+
+// Under testStore's fixed clock, going back to an earlier rule set is refused
+// as a generation that already exists.
+func tickingStore(t *testing.T) *Store {
+	t.Helper()
+	s := testStore(t)
+	now := s.config.Clock()
+	s.config.Clock = func() time.Time {
+		now = now.Add(time.Second)
+		return now
+	}
+	return s
+}
+
+func activePackRules(s *Store, name string) []string {
+	directives := []string{}
+	for _, r := range packRules(s, name) {
+		if r["status"] == "active" {
+			directives = append(directives, textField(r["directive"]))
+		}
+	}
+	slices.Sort(directives)
+	return directives
+}
+
+func TestDecisionsOnARepositoryPackSurviveACheckoutWithoutIt(t *testing.T) {
+	const index, intent = "Add an index for every foreign key.", "Name migrations by intent."
+	switchBranch := func(t *testing.T, repo string, without func(dir string)) {
+		gitIn(t, repo, "switch", "-q", "before-pack")
+		without(repo)
+		gitIn(t, repo, "switch", "-q", "main")
+	}
+	linkedWorktree := func(t *testing.T, repo string, without func(dir string)) {
+		linked := filepath.Join(t.TempDir(), "linked")
+		gitIn(t, repo, "worktree", "add", "-q", linked, "before-pack")
+		without(linked)
+	}
+	decline := func(t *testing.T, s *Store, pack string) {
+		if _, err := s.removePack(pack); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mute := func(t *testing.T, s *Store, pack string) {
+		if _, err := s.MutePackRule(pack, textField(storedRule(t, s, index)["id"]), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		name          string
+		visit         func(t *testing.T, repo string, without func(dir string))
+		decide, there func(t *testing.T, s *Store, pack string)
+		want          []string
+		wantChanged   []string
+	}{
+		{name: "declined, other branch", visit: switchBranch, decide: decline, want: []string{}, wantChanged: []string{index, intent, "Use bigint keys."}},
+		{name: "declined, linked worktree", visit: linkedWorktree, decide: decline, want: []string{}, wantChanged: []string{index, intent, "Use bigint keys."}},
+		{name: "muted, other branch", visit: switchBranch, decide: mute, want: []string{intent}, wantChanged: []string{intent, "Use bigint keys."}},
+		{name: "muted, linked worktree", visit: linkedWorktree, decide: mute, want: []string{intent}, wantChanged: []string{intent, "Use bigint keys."}},
+		{name: "muted, then declined on the other branch", visit: switchBranch, decide: mute, there: decline, want: []string{}, wantChanged: []string{intent, "Use bigint keys."}},
+		{name: "no decision", visit: switchBranch, want: []string{index, intent}, wantChanged: []string{index, intent, "Use bigint keys."}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := tickingStore(t)
+			repo := t.TempDir()
+			gitIn(t, repo, "init", "-q", "-b", "main")
+			gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "start")
+			gitIn(t, repo, "branch", "before-pack")
+			packDir := filepath.Join(repo, filepath.FromSlash(RepositoryPackDir))
+			commitPack := func(version string, bullets ...string) {
+				writePack(t, packDir, "ignored", version, map[string][]string{"database": bullets})
+				gitIn(t, repo, "add", "-A")
+				gitIn(t, repo, "commit", "-q", "-m", "pack "+version)
+			}
+			commitPack("1", index, intent)
+			key, err := RepositoryKey(repo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pack := "repo-" + key
+			sessionStartResponse(t, s, repo)
+			if tt.decide != nil {
+				tt.decide(t, s, pack)
+			}
+			tt.visit(t, repo, func(dir string) {
+				if elsewhere, _ := RepositoryKey(dir); elsewhere != key {
+					t.Fatalf("repository key %s, want the shared %s", elsewhere, key)
+				}
+				for range 2 {
+					sessionStartResponse(t, s, dir)
+					if got := packRules(s, pack); len(got) != 0 {
+						t.Fatalf("the pack applies where its folder is missing: %+v", got)
+					}
+				}
+				if tt.there != nil {
+					tt.there(t, s, pack)
+				}
+			})
+			for range 2 {
+				sessionStartResponse(t, s, repo)
+				if got := activePackRules(s, pack); !slices.Equal(got, tt.want) {
+					t.Fatalf("active rules after coming back = %q, want %q", got, tt.want)
+				}
+			}
+			commitPack("2", index, intent, "Use bigint keys.")
+			sessionStartResponse(t, s, repo)
+			if got := activePackRules(s, pack); !slices.Equal(got, tt.wantChanged) {
+				t.Fatalf("active rules of the changed pack = %q, want %q", got, tt.wantChanged)
+			}
+		})
+	}
+}
+
+func TestPackIndexLeavesOutARepositoryPackWithoutRules(t *testing.T) {
+	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "pull")
+	tests := []struct {
+		name   string
+		change func(s *Store, pack, dir string) error
+	}{
+		{name: "declined", change: func(s *Store, pack, _ string) error {
+			_, err := s.removePack(pack)
+			return err
+		}},
+		{name: "folder missing, one rule muted", change: func(s *Store, pack, dir string) error {
+			_, err := s.MutePackRule(pack, "no-star", true)
+			return errors.Join(err, os.RemoveAll(dir))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := tickingStore(t)
+			repo := guardRepo(t)
+			key, err := RepositoryKey(repo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pack, dir := "repo-"+key, filepath.Join(repo, filepath.FromSlash(RepositoryPackDir))
+			writeHeaderedPack(t, s, dir, "ignored", map[string]string{"queries": "---\nsurface: database\ntier: prompt\n---\n- [bound-values] Pass input-derived SQL values as bound parameters.\n- [no-star] Name the columns a query reads.\n"})
+			sessionStartResponse(t, s, repo)
+			if index := s.packIndex(key, repo); !strings.Contains(index, pack) {
+				t.Fatalf("index without the pack: %q", index)
+			}
+			if err := tt.change(s, pack, dir); err != nil {
+				t.Fatal(err)
+			}
+			sessionStartResponse(t, s, repo)
+			if index := s.packIndex(key, repo); index != "" {
+				t.Fatalf("the index offers a pack that has no rules here: %q", index)
+			}
+		})
 	}
 }
 
