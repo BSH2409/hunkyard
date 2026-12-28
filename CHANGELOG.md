@@ -1,5 +1,38 @@
 # Changelog
 
+## v2.4.1 — 2026-12-28
+
+### Before you update
+
+- The first review you start after updating deletes the copies of reviewed files that published reviews older than 14 days had kept. The feedback you published stays.
+- Viewed marks in reviews that are open during the update start empty once.
+
+### Security and privacy
+
+- A syntax error in `~/.hunkyard.config.json` no longer opens the review to the network. Until the file is fixed, Hunkyard listens on this machine only.
+- Published reviews are deleted when `PRIVACY.md` says so: on approval, after 14 days or with `hunkyard cleanup`. Only the published feedback and a note of its folder stay. An approval the agent has not handled yet keeps its review until it has.
+
+### Reviews
+
+- Comments move with their code after Refresh, after a change of base and when a stopped review is resumed, not only at the end of a round. A comment whose code is gone is marked as drifted.
+- Refresh keeps the review of uncommitted work after the agent commits it on the default branch.
+- Viewed marks stay when a round adds or removes files, and a changed file past the 25th comes back un-viewed. `auto_viewed_patterns` apply once to each file, also to files added later.
+- A new file with binary content is listed as binary whatever its extension, instead of as thousands of added lines.
+- One unreadable file past the 25th no longer blocks publishing.
+- The Unstaged view is complete when Hunkyard starts in a subfolder.
+- Selecting from a removed to an added line with the keyboard comments on the lines you selected.
+- Running `hunkyard annotate` again keeps a thread you replied to when the tool no longer reports it.
+- In a repository that uses Git LFS, the message says that you can name the files or folders to review.
+
+### Rules and guards
+
+- The guard on commits sees files that the same command writes, `git add -f`, `git commit FILE`, braces and loops, commits behind `timeout`, `env` and similar commands, and messages given with `-F`. Deleting a forbidden file is allowed.
+- A guard moves with its rule when maintenance merges it, and `hunkyard doctor` reports a guard that is off because its rule is no longer active.
+- Checks at the end of a turn include the lines the agent committed in that turn.
+- Checks in a review cover every file, not only the first 25.
+- Rules and checks work for the whole repository when the agent is in a subfolder.
+- A repository pack you declined stays declined after you switch branches.
+
 ## v2.4.0 — 2026-12-27
 
 ### Before you update
