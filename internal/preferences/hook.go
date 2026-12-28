@@ -478,24 +478,20 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		}
 		sentBy := promptDelivery{Mode: packMode, Choice: choice}
 		if scoredMode {
-			delivery := scoreDelivery(chosen, choice == choiceScored, picks, modelKind, shadowRules)
+			delivery := scoreDelivery(chosen, verdicts, choice == choiceScored, picks, modelKind, shadowRules)
+			sentBy.Held = delivery.held
 			if ranked {
-				delivery.added = absentRules(delivery.added, state)
+				delivery.chosen = absentRules(delivery.chosen, state)
 			}
 			if turned && delivery.wanted != nil {
-				for _, r := range live.rules {
-					if !delivery.wanted(r) {
-						sentBy.Held++
-						if verdicts[textField(r["id"])][1] == 0 {
-							sentBy.HeldUnjudged++
-						}
-					}
-				}
 				options.wanted = delivery.wanted
 				deliver(selectPersona(promptRules(rules, options.placed, packMode), query, repo, options))
 			}
-			if len(delivery.added) > 0 {
-				selection = prependedSelection(delivery.added, delivery.reason, selection)
+			delivery.chosen = slices.DeleteFunc(delivery.chosen, func(r rule) bool {
+				return slices.Contains(selection.RuleIDs, textField(r["id"]))
+			})
+			if len(delivery.chosen) > 0 {
+				selection = prependedSelection(delivery.chosen, delivery.reason, selection)
 				shown = selection.rules
 				health["emitted_tokens"] = selection.EstimatedTokens
 			}

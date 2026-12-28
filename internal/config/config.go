@@ -42,7 +42,8 @@ type Config struct {
 	// and sent with it), "intent" / "intent-model" (the pull index, plus
 	// the rules of the prompt's request type as that arm gives it, pushed),
 	// or "rerank" / "past-prompts" (the pull index, plus the pack and
-	// personal rules that arm scores relevant to the prompt).
+	// personal rules that arm scores relevant to the prompt, beside the
+	// matching rules not known to be rarely needed).
 	// Global-only.
 	PreferencesPackDelivery string   `json:"preferences_pack_delivery,omitempty"`
 	PreferencesPackShadow   []string `json:"preferences_pack_shadow,omitempty"`

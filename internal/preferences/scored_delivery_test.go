@@ -52,12 +52,12 @@ func scoredStore(t *testing.T) (*Store, *rerankModel) {
 }
 
 // writeScoringModels gives both scored deliveries the same rates; past-prompts
-// scores by a rule's rate alone.
+// scores by a rule's rate for the request type alone.
 func writeScoringModels(t *testing.T, s *Store, model *rerankModel) {
 	t.Helper()
 	writeRerankModel(t, s, model)
 	past := &pastPromptsModel{Pairs: 1, Weights: make([]float64, pastPromptsFeatures()), pastPromptsEvidence: pastPromptsEvidence{Rates: *model}}
-	past.Weights[1] = 1
+	past.Weights[2] = 1
 	growth := &intentModelGrowth{store: s}
 	if growth.savePastPrompts(past); growth.run.Outcome == "failed" {
 		t.Fatal("past-prompts model not written")
@@ -93,8 +93,8 @@ func TestScoredDeliverySendsWhatItsArmScoresRelevant(t *testing.T) {
 		model func(*rerankModel) *rerankModel
 		want  []string
 	}{
-		{"past-prompts", packShadowPastPrompts, func(m *rerankModel) *rerankModel { return m }, []string{scoredTyped, scoredPushed, scoredProven, scoredCore}},
-		{"rerank", packShadowRerank, func(m *rerankModel) *rerankModel { return m }, []string{scoredTyped, scoredPushed, scoredProven, scoredCore}},
+		{"past-prompts", packShadowPastPrompts, func(m *rerankModel) *rerankModel { return m }, []string{scoredTyped, scoredPushed, scoredProven, scoredUnknown, scoredCore}},
+		{"rerank", packShadowRerank, func(m *rerankModel) *rerankModel { return m }, []string{scoredTyped, scoredPushed, scoredProven, scoredUnknown, scoredCore}},
 		{"past-prompts with no model", packShadowPastPrompts, nil, unscored},
 		{"rerank with no model", packShadowRerank, nil, unscored},
 		{"pull, the default", "", func(m *rerankModel) *rerankModel { return m }, []string{scoredProven, scoredRare, scoredUnknown, scoredCore}},
@@ -132,9 +132,12 @@ func TestScoredDeliverySendsWhatItsArmScoresRelevant(t *testing.T) {
 }
 
 func TestScoredDeliveryLogsTheRulesThatMatchedBeforeScoring(t *testing.T) {
-	for _, mode := range []string{packPromptPull, packShadowPastPrompts, packShadowRerank} {
-		t.Run(mode, func(t *testing.T) {
-			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
+	for _, tc := range []struct {
+		mode      string
+		delivered float64
+	}{{packPromptPull, 4}, {packShadowPastPrompts, 5}, {packShadowRerank, 5}} {
+		t.Run(tc.mode, func(t *testing.T) {
+			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", tc.mode)
 			s, model := scoredStore(t)
 			read := telemetryOn(t)
 			writeScoringModels(t, s, model)
@@ -156,8 +159,8 @@ func TestScoredDeliveryLogsTheRulesThatMatchedBeforeScoring(t *testing.T) {
 			if live := logged[0].Picks[ruleJudgeLiveArm]; len(live) != 4 {
 				t.Errorf("live picked %d rules, want the 4 that matched", len(live))
 			}
-			if delivered := onlyEvent(t, read(), "delivery"); delivered["rules"] != float64(4) {
-				t.Errorf("delivered %v rules, want 4", delivered["rules"])
+			if delivered := onlyEvent(t, read(), "delivery"); delivered["rules"] != tc.delivered {
+				t.Errorf("delivered %v rules, want %v", delivered["rules"], tc.delivered)
 			}
 			seen := map[any]int{}
 			for _, event := range eventsOf(read(), "pack_shadow") {
@@ -264,38 +267,12 @@ func TestScoredDeliverySendsTheSameWhateverShadowsAreConfigured(t *testing.T) {
 	}
 }
 
-func TestScoredDeliverySaysWhenRelevantRulesDidNotFit(t *testing.T) {
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packShadowPastPrompts)
-	s, model := scoredStore(t)
-	var steps []string
-	for i := range pastPromptsLimit {
-		directive := fmt.Sprintf("In database migration step %d, %s.", i, strings.Repeat("describe the table and its columns ", 11))
-		captureRule(t, s, directive, "database")
-		id := textField(storedRule(t, s, directive)["id"])
-		model.Rules[id] = [2]int{40, 40}
-		steps = append(steps, id)
-	}
-	writeScoringModels(t, s, model)
-	cwd := t.TempDir()
-	const prompt = "why is the database migration for this table failing since this morning"
-	first, second := promptContextIn(t, s, "s1", cwd, prompt), promptContextIn(t, s, "s1", cwd, prompt)
-	if !strings.Contains(first, "did not fit") {
-		t.Errorf("no notice for the relevant rules left out: %q", first)
-	}
-	for i := range steps {
-		step := fmt.Sprintf("step %d,", i)
-		if strings.Contains(first, step) == strings.Contains(second, step) {
-			t.Errorf("%q was not sent exactly once over two prompts", step)
-		}
-	}
-}
-
 func TestClassicScoredDeliveryKeepsTheRulesASessionLoaded(t *testing.T) {
 	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packShadowRerank)
 	t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", "classic")
 	s, model := scoredStore(t)
 	id := textField(storedRule(t, s, scoredProven)["id"])
-	model.Rules[id] = [2]int{20, 40}
+	model.Rules[id] = [2]int{1, 40}
 	model.Kinds = map[string][2]int{rerankKindKey(id, requestInvestigate): {20, 20}, rerankKindKey(id, requestImplement): {0, 20}}
 	writeScoringModels(t, s, model)
 	const investigate, implement = "why is the database migration for this table failing since this morning", "add the missing column to the database table and update the model"
@@ -334,7 +311,7 @@ func TestPromptDeliveriesLeaveOutOverruledPackRules(t *testing.T) {
 	}
 }
 
-func TestRerankDeliveryHoldsBackUnjudgedRulesWhateverArmsTrainedIt(t *testing.T) {
+func TestRerankDeliveryAddsNoUnjudgedRuleWhateverArmsTrainedIt(t *testing.T) {
 	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packShadowRerank)
 	s, _ := scoredStore(t)
 	typed := packRuleID("shared-investigation", "inspect-run-evidence")
@@ -344,10 +321,8 @@ func TestRerankDeliveryHoldsBackUnjudgedRulesWhateverArmsTrainedIt(t *testing.T)
 	if !strings.Contains(sent, scoredTyped) {
 		t.Errorf("the rule judged relevant was held back: %q", sent)
 	}
-	for _, unjudged := range []string{scoredPushed, scoredProven, scoredRare, scoredUnknown} {
-		if strings.Contains(sent, unjudged) {
-			t.Errorf("sent %q, which was never judged", unjudged)
-		}
+	if strings.Contains(sent, scoredPushed) {
+		t.Errorf("sent a rule that neither matched nor was ever judged: %q", sent)
 	}
 }
 
@@ -393,8 +368,10 @@ func TestScoredDeliveryGivesItsPlacesToRulesTheContextLacks(t *testing.T) {
 				counts[textField(storedRule(t, s, directive)["id"])] = [2]int{90, 90}
 			}
 			captureRule(t, s, scoredProven, "database")
-			counts[textField(storedRule(t, s, scoredProven)["id"])] = [2]int{30, 40}
-			writeScoringModels(t, s, &rerankModel{Pairs: 1, Rules: counts})
+			lacked := textField(storedRule(t, s, scoredProven)["id"])
+			counts[lacked] = [2]int{1, 40}
+			kinds := map[string][2]int{rerankKindKey(lacked, requestInvestigate): {20, 20}}
+			writeScoringModels(t, s, &rerankModel{Pairs: 1, Rules: counts, Kinds: kinds})
 			cwd := t.TempDir()
 			sessionStartFrom(t, s, cwd, "startup")
 			sent := promptContextIn(t, s, "s1", cwd, prompt)
@@ -417,6 +394,57 @@ func TestPastPromptsDeliverySendsTheMatchesOfAPromptItCannotScore(t *testing.T) 
 	for _, directive := range []string{scoredProven, scoredRare, scoredUnknown, scoredCore} {
 		if !strings.Contains(sent, directive) {
 			t.Errorf("%q was held back: %q", directive, sent)
+		}
+	}
+}
+
+func TestScoredDeliveryHoldsBackAnOwnRuleOnlyOnceVerdictsShowItIsRarelyNeeded(t *testing.T) {
+	const prompt = "why is the database migration for this table failing since this morning"
+	for _, tc := range []struct {
+		name    string
+		verdict [2]int
+		sent    bool
+	}{
+		{"never judged", [2]int{0, 0}, true},
+		{"too few verdicts", [2]int{0, 19}, true},
+		{"enough verdicts, never needed", [2]int{0, 20}, false},
+		{"needed one time in twenty", [2]int{5, 100}, true},
+		{"needed less often", [2]int{4, 100}, false},
+	} {
+		for _, mode := range []string{packShadowRerank, packShadowPastPrompts} {
+			t.Run(tc.name+", "+mode, func(t *testing.T) {
+				t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
+				s, model := scoredStore(t)
+				model.Rules[textField(storedRule(t, s, scoredRare)["id"])] = tc.verdict
+				writeScoringModels(t, s, model)
+				if sent := promptContextIn(t, s, "s1", t.TempDir(), prompt); strings.Contains(sent, scoredRare) != tc.sent {
+					t.Errorf("sent %v, want %v: %q", !tc.sent, tc.sent, sent)
+				}
+			})
+		}
+	}
+}
+
+func TestScoredDeliverySendsTheRuleItChoseWhenOtherMatchesFillTheBudget(t *testing.T) {
+	for _, mode := range []string{packShadowRerank, packShadowPastPrompts} {
+		for _, step := range []int{0, 7, 13} {
+			t.Run(fmt.Sprintf("%s, step %d", mode, step), func(t *testing.T) {
+				t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
+				s, model := scoredStore(t)
+				model.Rules[captureSteps(t, s)[step]] = [2]int{40, 40}
+				writeScoringModels(t, s, model)
+				cwd := t.TempDir()
+				const prompt = "why is the database migration for this table failing since this morning"
+				first, second := promptContextIn(t, s, "s1", cwd, prompt), promptContextIn(t, s, "s1", cwd, prompt)
+				if !strings.Contains(first, fmt.Sprintf("step %d,", step)) || !strings.Contains(first, "did not fit") {
+					t.Fatalf("want the chosen step, and a notice for those left out: %q", first)
+				}
+				for i := range 14 {
+					if strings.Count(first+second, fmt.Sprintf("step %d,", i)) != 1 {
+						t.Errorf("step %d was not sent exactly once over two prompts", i)
+					}
+				}
+			})
 		}
 	}
 }

@@ -21,7 +21,7 @@ import (
 // The intent and intent-model deliveries keep the pull index and push the
 // rules of the request type that arm gives each prompt. The rerank and
 // past-prompts deliveries keep it too and send what that arm scores relevant
-// (scoredDeliveryArms). Edit-time and core rules are pushed either way. The
+// (scoredDeliveryArms), beside the matching rules not known to be rarely needed. Edit-time and core rules are pushed either way. The
 // global setting preferences_pack_delivery chooses;
 // HUNKYARD_PACK_PROMPT_DELIVERY overrides it.
 

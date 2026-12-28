@@ -198,8 +198,8 @@ func TestUsageSummarySeparatesReadsFromDelivery(t *testing.T) {
 {"kind":"pack_hint_decision","outcome":"no_match"}
 {"kind":"pack_shadow","live_mode":"pull","shadow_mode":"push","hint_outcome":"push_mode","selection_evaluated":true,"live_hint_tokens":16,"shadow_pack_rules":2,"added_rules":2,"shadow_rule_tokens":50}
 {"kind":"pack_shadow","live_mode":"pull","shadow_mode":"push","hint_outcome":"push_mode"}
-{"kind":"prompt_choice","delivery":"past-prompts","choice":"scored","held_back":3,"held_back_unjudged":1}
-{"kind":"prompt_choice","delivery":"past-prompts","choice":"scored","held_back":2,"held_back_unjudged":0}
+{"kind":"prompt_choice","delivery":"past-prompts","choice":"scored","held_back":3}
+{"kind":"prompt_choice","delivery":"past-prompts","choice":"scored","held_back":2}
 {"kind":"prompt_choice","delivery":"past-prompts","choice":"no_model"}
 {"kind":"rule_coverage","delivery":"past-prompts","choice":"scored","layer":"own","prompts":4,"needed":6,"in_context":5}
 {"kind":"rule_coverage","delivery":"past-prompts","choice":"scored","layer":"own","prompts":1,"needed":2,"in_context":0}
@@ -219,7 +219,7 @@ bad json
 		got.LiveHintTokens != 16 || got.ShadowRuleTokens != 50 || got.ShadowPackRules != 2 || got.HintOutcomes["push_mode"] != 2 {
 		t.Fatalf("shadow usage: %+v", got)
 	}
-	if got := summary.PromptChoices["past-prompts:scored"]; got == nil || *got != (promptChoiceUsage{Prompts: 2, HeldBack: 5, HeldBackUnjudged: 1}) || summary.PromptChoices["past-prompts:no_model"].Prompts != 1 {
+	if got := summary.PromptChoices["past-prompts:scored"]; got == nil || *got != (promptChoiceUsage{Prompts: 2, HeldBack: 5}) || summary.PromptChoices["past-prompts:no_model"].Prompts != 1 {
 		t.Fatalf("prompt choices: %+v", got)
 	}
 	if got := summary.RuleCoverage["past-prompts:scored:own"]; got == nil || *got != (ruleCoverageUsage{Prompts: 5, Needed: 8, InContext: 5}) {

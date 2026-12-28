@@ -15,13 +15,11 @@ const (
 )
 
 // promptDelivery counts what a delivery did with the rules that matched a
-// prompt. HeldUnjudged are the held back rules the
-// model has no verdict on.
+// prompt.
 type promptDelivery struct {
-	Mode         string `json:"mode"`
-	Choice       string `json:"choice"`
-	Held         int    `json:"held"`
-	HeldUnjudged int    `json:"held_unjudged"`
+	Mode   string `json:"mode"`
+	Choice string `json:"choice"`
+	Held   int    `json:"held"`
 	// InContext are the rules any arm picked that the agent then had.
 	InContext []string `json:"in_context,omitempty"`
 }
@@ -39,7 +37,7 @@ func recordPromptChoice(delivery promptDelivery, judgedPrompts int, rules []rule
 		}
 	}
 	telemetry.Record("prompt_choice", map[string]any{
-		"delivery": delivery.Mode, "choice": delivery.Choice, "held_back": delivery.Held, "held_back_unjudged": delivery.HeldUnjudged,
+		"delivery": delivery.Mode, "choice": delivery.Choice, "held_back": delivery.Held,
 		"judged_prompts": judgedPrompts, "own_rules": own, "pack_rules": len(rules) - own,
 	})
 }
