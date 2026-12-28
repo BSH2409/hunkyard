@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -8,13 +9,14 @@ import (
 )
 
 type gitAction struct {
-	Verb     string
-	Dir      string
-	Message  string
-	All      bool
-	Args     []string
-	Paths    []string
-	Position int
+	Verb        string
+	Dir         string
+	Message     string
+	MessageFile string
+	All         bool
+	Args        []string
+	Paths       []string
+	Position    int
 }
 
 func gitActions(command string) []gitAction {
@@ -26,7 +28,7 @@ func gitActions(command string) []gitAction {
 		}
 		action := gitAction{Verb: rest[0], Dir: dir, Args: rest[1:], Position: position}
 		if action.Verb == "commit" {
-			parseCommitArgs(&action)
+			parseCommitArgs(&action, run)
 		}
 		actions = append(actions, action)
 	}
@@ -59,52 +61,113 @@ func runsPreferenceOverride(command string) bool {
 	return false
 }
 
-func parseCommitArgs(action *gitAction) {
-	var messages []string
-	args, paths := splitCommitPaths(action.Args)
-	action.Paths = paths
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case arg == "-m" || arg == "--message":
-			if i+1 < len(args) {
-				messages = append(messages, args[i+1])
-				i++
+var gitValueOptions = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
+
+func gitSubcommand(words []string, dir string) (segmentDir string, rest []string, ok bool) {
+	if len(words) < 2 || path.Base(words[0]) != "git" {
+		return "", nil, false
+	}
+	segmentDir = dir
+	i := 1
+	for i < len(words) && strings.HasPrefix(words[i], "-") {
+		if slices.Contains(gitValueOptions, words[i]) && i+1 < len(words) {
+			if words[i] == "-C" && !strings.Contains(words[i+1], unresolvedText) {
+				segmentDir = resolveDir(segmentDir, words[i+1])
 			}
-		case strings.HasPrefix(arg, "--message="):
-			messages = append(messages, strings.TrimPrefix(arg, "--message="))
-		case arg == "--all":
-			action.All = true
-		case strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--"):
-			flags := arg[1:]
-			if strings.Contains(flags, "a") {
-				action.All = true
-			}
-			if strings.HasSuffix(flags, "m") && i+1 < len(args) {
-				messages = append(messages, args[i+1])
-				i++
-			} else if j := strings.Index(flags, "m"); j >= 0 && j < len(flags)-1 {
-				messages = append(messages, flags[j+1:])
-			}
+			i++
+		}
+		i++
+	}
+	if i >= len(words) {
+		return "", nil, false
+	}
+	return segmentDir, words[i:], true
+}
+
+// The short options of git commit that take a value, in the same word or the
+// next one, and the long ones that may take it from the next word.
+const commitShortValues = "mFCct"
+
+var commitLongValues = []string{"--message", "--file", "--author", "--date", "--fixup", "--squash", "--template", "--cleanup", "--trailer", "--reuse-message", "--reedit-message"}
+
+//nolint:gocyclo // One case per form an option takes on the command line.
+func parseCommitArgs(action *gitAction, run shellCommand) {
+	var messages, paths []string
+	include := false
+	value := func(option, text string) {
+		switch option {
+		case "m", "--message":
+			messages = append(messages, text)
+		case "F", "--file":
+			action.readMessageFile(text, run)
 		}
 	}
+	args := expandAlternatives(action.Args)
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		next := func() string {
+			i++
+			if i < len(args) {
+				return args[i]
+			}
+			return ""
+		}
+		name, text, attached := strings.Cut(arg, "=")
+		switch {
+		case arg == "--":
+			paths, i = append(paths, args[i+1:]...), len(args)
+		case !strings.HasPrefix(arg, "-") || arg == "-":
+			paths = append(paths, arg)
+		case slices.Contains(commitLongValues, name):
+			if !attached {
+				text = next()
+			}
+			value(name, text)
+		case strings.HasPrefix(arg, "--"):
+			action.All = action.All || arg == "--all"
+			include = include || arg == "--include"
+		default:
+			flags, rest := arg[1:], ""
+			if at := strings.IndexAny(flags, commitShortValues+"Su"); at >= 0 {
+				option := flags[at : at+1]
+				flags, rest = flags[:at], flags[at+1:]
+				if strings.Contains(commitShortValues, option) {
+					if rest == "" {
+						rest = next()
+					}
+					value(option, rest)
+				}
+			}
+			action.All = action.All || strings.Contains(flags, "a")
+			include = include || strings.Contains(flags, "i")
+		}
+	}
+	if !include && !slices.ContainsFunc(paths, func(name string) bool { return strings.Contains(name, unresolvedText) }) {
+		action.Paths = paths
+	}
 	// Format checks are skipped for a message only the shell can tell.
-	if message := strings.Join(messages, "\n\n"); !strings.Contains(message, unresolvedText) {
+	if message := strings.Join(messages, "\n\n"); message != "" && !strings.Contains(message, unresolvedText) {
 		action.Message = message
 	}
 }
 
-func splitCommitPaths(args []string) (flags, paths []string) {
-	end := slices.Index(args, "--")
-	if end < 0 {
-		return args, nil
+func (a *gitAction) readMessageFile(name string, run shellCommand) {
+	text := run.input
+	if name != "-" {
+		text = run.files[resolveDir(a.Dir, name)]
+		a.MessageFile = name
 	}
-	flags, paths = args[:end], args[end+1:]
-	if slices.Contains(flags, "-i") || slices.Contains(flags, "--include") ||
-		slices.ContainsFunc(paths, func(name string) bool { return strings.Contains(name, unresolvedText) }) {
-		return flags, nil
+	if !strings.Contains(text, unresolvedText) {
+		a.Message = strings.TrimSpace(text)
 	}
-	return flags, paths
+}
+
+func (a gitAction) messageIn(dir string) string {
+	if a.Message != "" || a.MessageFile == "" || strings.Contains(a.MessageFile, unresolvedText) {
+		return a.Message
+	}
+	text, _ := os.ReadFile(resolveDir(dir, a.MessageFile))
+	return strings.TrimSpace(string(text))
 }
 
 func matchGuardPattern(pattern, name string) bool { return guardPatternMatcher(pattern)(name) }
