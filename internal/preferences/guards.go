@@ -610,10 +610,13 @@ func (s *Store) exampleFailure(g guard) string {
 
 func (s *Store) testGuards() []map[string]any {
 	results := []map[string]any{}
+	inactive := s.guardsWithoutActiveRule()
 	for _, g := range s.loadGuards() {
 		result := map[string]any{"guard_id": g.ID, "rule_id": g.RuleID, "kind": g.Kind, "status": "pass", "examples": len(g.Match) + len(g.NotMatch)}
 		if failure := s.exampleFailure(g); failure != "" {
 			result["status"], result["failure"] = "fail", failure
+		} else if slices.ContainsFunc(inactive, func(off guard) bool { return off.ID == g.ID }) {
+			result["status"], result["failure"] = "fail", "the guard is off because its rule is not active"
 		}
 		results = append(results, result)
 	}

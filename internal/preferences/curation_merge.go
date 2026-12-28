@@ -151,6 +151,41 @@ func (s *Store) repointGuards(fromIDs []string, toID string) error {
 	})
 }
 
+// The merges are published; a guard left behind is reported by doctor.
+func (s *Store) moveGuardsAfterMerges(actions []map[string]any) {
+	for _, action := range actions {
+		if action["type"] != "merge_rules" {
+			continue
+		}
+		kept := textField(action["rule_id"])
+		if err := s.repointGuards(without(stringValues(action["target_rule_ids"]), kept), kept); err != nil {
+			fmt.Fprintf(os.Stderr, "preferences: guards not re-pointed: %v\n", err)
+		}
+	}
+}
+
+func (s *Store) guardedRuleIDs() []string {
+	var ids []string
+	for _, g := range s.loadGuards() {
+		ids = append(ids, g.RuleID)
+	}
+	return sortedUnique(ids)
+}
+
+// Retiring a rule switches its guard off on purpose; every other way a rule
+// stops being active does not.
+func (s *Store) guardsWithoutActiveRule() []guard {
+	current, err := s.loadCurrent()
+	if err != nil || current == nil {
+		return nil
+	}
+	return slices.DeleteFunc(s.loadGuards(), func(g guard) bool {
+		return current.findActiveRule(g.RuleID) != nil || slices.ContainsFunc(current.Rules.rules, func(r rule) bool {
+			return r["id"] == g.RuleID && r["retired_at"] != nil
+		})
+	})
+}
+
 func (s *Store) guardIDsFor(ruleIDs []string) []string {
 	var ids []string
 	for _, g := range s.loadGuards() {

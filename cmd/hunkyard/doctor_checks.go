@@ -226,7 +226,7 @@ func storeCheck(found map[string]preferences.DoctorCheck, storeErr error) doctor
 		check.Fix = &doctortui.Fix{Action: "Upgrade the preference store", Changes: []string{"your rules, after a backup"}}
 		return check
 	}
-	for _, name := range []string{"store_format", "store", "legacy_store"} {
+	for _, name := range []string{"store_format", "store", "legacy_store", "guards"} {
 		if result := found[name]; result.Status == "fail" || result.Status == "warn" {
 			check.Detail = result.Detail
 			return check

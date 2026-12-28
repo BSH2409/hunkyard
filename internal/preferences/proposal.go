@@ -39,6 +39,7 @@ type maintenanceBatch struct {
 	rules           []rule
 	candidateReview []string
 	separatedPairs  [][2]string
+	guardedRules    []string
 	catalog         *catalog
 }
 type validatedProposal struct {
