@@ -41,18 +41,21 @@ type ownerRecord struct {
 	Credential string `json:"credential"`
 }
 
-func CurrentIdentity() Identity {
-	seed := os.Getenv("HUNKYARD_OWNER_ID")
-	if seed == "" {
-		if id := os.Getenv("CODEX_THREAD_ID"); id != "" {
-			seed = "codex:" + id
-		} else if id := os.Getenv("CODEX_SESSION_ID"); id != "" {
-			seed = "codex:" + id
-		} else if id := cmp.Or(os.Getenv("CLAUDE_CODE_SESSION_ID"), os.Getenv("CLAUDE_SESSION_ID")); id != "" {
-			seed = "claude:" + id
-		}
+func CurrentIdentity() Identity { return IdentityForSeed(LaunchingSession()) }
+
+// LaunchingSession is codex:ID or claude:ID when an agent runs this process,
+// the owner another host has set, or empty.
+func LaunchingSession() string {
+	if owner := os.Getenv("HUNKYARD_OWNER_ID"); owner != "" {
+		return owner
 	}
-	return IdentityForSeed(seed)
+	if id := cmp.Or(os.Getenv("CODEX_THREAD_ID"), os.Getenv("CODEX_SESSION_ID")); id != "" {
+		return "codex:" + id
+	}
+	if id := cmp.Or(os.Getenv("CLAUDE_CODE_SESSION_ID"), os.Getenv("CLAUDE_SESSION_ID")); id != "" {
+		return "claude:" + id
+	}
+	return ""
 }
 
 func IdentityForSeed(seed string) Identity {

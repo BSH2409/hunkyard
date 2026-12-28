@@ -56,7 +56,7 @@ func installClaudeTools(home string) error {
 	}
 	inUse := claudeHooks{profile: claudeProfileInUse()}
 	if pluginIsEnabled(inUse.profile, claudeToolsPlugin) {
-		return nil
+		return writeClaudeTools(home)
 	}
 	for _, hooks := range claudeHookProfiles(home) {
 		if hooks.profile == inUse.profile {

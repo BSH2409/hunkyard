@@ -1,16 +1,21 @@
 // Package toolstui is the screen of hunkyard tools.
 package toolstui
 
-import "github.com/BSH2409/hunkyard/internal/termui"
+import (
+	"github.com/BSH2409/hunkyard/internal/termui"
+	"github.com/BSH2409/hunkyard/internal/tools"
+)
 
 type State string
 
 const (
-	AlwaysOn     State = "always on"
-	On           State = "on"
-	Off          State = "off"
-	BuiltIn      State = "built in"
-	NotAvailable State = "not available"
+	AlwaysOn State = "always on"
+	On       State = "on"
+	Off      State = "off"
+	BuiltIn  State = "built in"
+	// NeedsApproval is a tool that is on but whose hooks the user has not trusted.
+	NeedsApproval State = "needs approval"
+	NotAvailable  State = "not available"
 )
 
 type HostState struct {
@@ -19,16 +24,24 @@ type HostState struct {
 }
 
 type Row struct {
-	ID         string    `json:"id"`
-	Name       string    `json:"name"`
-	IsOptional bool      `json:"optional"`
-	Claude     HostState `json:"claude"`
-	Codex      HostState `json:"codex"`
+	ID                string    `json:"id"`
+	Name              string    `json:"name"`
+	IsOptional        bool      `json:"optional"`
+	IsOptionalInCodex bool      `json:"optional_in_codex"`
+	Claude            HostState `json:"claude"`
+	Codex             HostState `json:"codex"`
+}
+
+func (r Row) on(host tools.Host) (state HostState, hasSwitch bool) {
+	if host == tools.Codex {
+		return r.Codex, r.IsOptionalInCodex
+	}
+	return r.Claude, r.IsOptional
 }
 
 type Setup interface {
 	Tools() ([]Row, error)
-	Switch(id string, on bool) error
+	Switch(host tools.Host, id string, on bool) error
 }
 
 const (
@@ -38,6 +51,7 @@ const (
 
 type effect struct {
 	kind string
+	host tools.Host
 	id   string
 	on   bool
 }
@@ -45,6 +59,8 @@ type effect struct {
 type Model struct {
 	rows   []Row
 	cursor int
+	// host is the column whose tools the keys switch.
+	host tools.Host
 	// busy is the tool being switched.
 	busy    string
 	failure string
@@ -81,13 +97,23 @@ func (m Model) update(key termui.Key) (Model, *effect) {
 		return m, nil
 	}
 	switch name {
+	case "tab":
+		if m.host == tools.Codex {
+			m.host = tools.Claude
+		} else {
+			m.host = tools.Codex
+		}
 	case "enter", " ":
-		if len(m.rows) == 0 || !m.rows[m.cursor].IsOptional {
+		if len(m.rows) == 0 {
 			return m, nil
 		}
 		row := m.rows[m.cursor]
+		state, hasSwitch := row.on(m.host)
+		if !hasSwitch {
+			return m, nil
+		}
 		m.busy, m.failure, m.message = row.ID, "", ""
-		return m, &effect{kind: effectSwitch, id: row.ID, on: row.Claude.State != On}
+		return m, &effect{kind: effectSwitch, host: m.host, id: row.ID, on: state.State != On && state.State != NeedsApproval}
 	default:
 		m.cursor = termui.MovedCursor(m.cursor, len(m.rows), name)
 	}
@@ -104,13 +130,16 @@ func (m Model) clicked(x, y, width, height int) (Model, *effect) {
 			return m, nil
 		}
 		m.cursor = target.Index
+		if host, ok := hostAt(x, width); ok {
+			m.host = host
+		}
 		return m.update(termui.KeyNamed("enter"))
 	}
 	return m.update(termui.KeyNamed(target.Key))
 }
 
-func (m Model) switched(id string, on bool, err error) Model {
-	if id == "copy" && on && err == nil {
+func (m Model) switched(change effect, err error) Model {
+	if change.host == tools.Claude && change.id == tools.CopyButton && change.on && err == nil {
 		m.message = "Test it with /hunkyard tools in Claude Code"
 	}
 	return m
@@ -121,7 +150,9 @@ func (m Model) areaLines(width int) []termui.Line {
 	case m.failure != "":
 		return stylish(termui.Wrap(m.failure, width), termui.AttrRed)
 	case len(m.rows) > 0:
-		return stylish(termui.Wrap(m.rows[m.cursor].Claude.Detail, width), termui.AttrDim)
+		if state, _ := m.rows[m.cursor].on(m.host); state.State != BuiltIn {
+			return stylish(termui.Wrap(state.Detail, width), termui.AttrDim)
+		}
 	}
 	return nil
 }

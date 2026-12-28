@@ -8,11 +8,13 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/termui"
+	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
 var rows = []Row{
 	{ID: "copy", Name: "Copy button", IsOptional: true, Claude: HostState{State: On}, Codex: HostState{State: BuiltIn, Detail: "/copy"}},
 	{ID: "guards", Name: "Guards", IsOptional: true, Claude: HostState{State: Off, Detail: "The plugin is not enabled"}, Codex: HostState{State: BuiltIn, Detail: "hunkyard yard"}},
+	{ID: "undo", Name: "Undo", IsOptional: true, IsOptionalInCodex: true, Claude: HostState{State: Off}, Codex: HostState{State: NeedsApproval, Detail: "Open /hooks"}},
 	{ID: "statusline", Name: "Status line", Claude: HostState{State: AlwaysOn}, Codex: HostState{State: NotAvailable}},
 }
 
@@ -31,7 +33,7 @@ func screenText(m Model, width, height int) string {
 }
 
 func TestEveryScreenFitsTheTerminal(t *testing.T) {
-	loaded := Model{}.loaded(rows, nil)
+	loaded := Model{host: tools.Claude}.loaded(rows, nil)
 	busy := loaded
 	busy.busy = "guards"
 	screens := map[string]Model{
@@ -54,26 +56,29 @@ func TestEveryScreenFitsTheTerminal(t *testing.T) {
 }
 
 func TestTheListShowsBothHosts(t *testing.T) {
-	text := screenText(Model{}.loaded(rows, nil), 80, 24)
+	text := screenText(Model{host: tools.Claude}.loaded(rows, nil), 80, 24)
 	for _, want := range []string{"Claude Code", "Codex", "Copy button", "on", "/copy", "always on", "not available"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
 		}
 	}
-	if blocked, _ := press(Model{}.loaded(rows, nil), "j"); !strings.Contains(screenText(blocked, 80, 24), "The plugin is not enabled") {
+	if blocked, _ := press(Model{host: tools.Claude}.loaded(rows, nil), "j"); !strings.Contains(screenText(blocked, 80, 24), "The plugin is not enabled") {
 		t.Error("the reason the selected tool is off is missing")
 	}
 }
 
 func TestKeysAskForEffects(t *testing.T) {
-	loaded := Model{}.loaded(rows, nil)
+	loaded := Model{host: tools.Claude}.loaded(rows, nil)
 	for _, test := range []struct {
 		keys []string
 		want string
 	}{
-		{[]string{"enter"}, "switch copy false"},
-		{[]string{"j", " "}, "switch guards true"},
-		{[]string{"j", "j", "enter"}, ""},
+		{[]string{"enter"}, "switch claude copy false"},
+		{[]string{"j", " "}, "switch claude guards true"},
+		{[]string{"j", "j", "j", "enter"}, ""},
+		{[]string{"tab", "enter"}, ""},
+		{[]string{"tab", "j", "j", "enter"}, "switch codex undo false"},
+		{[]string{"tab", "tab", "j", "j", "enter"}, "switch claude undo true"},
 		{[]string{"q"}, "quit"},
 		{[]string{"ctrl+c"}, "quit"},
 	} {
@@ -82,7 +87,7 @@ func TestKeysAskForEffects(t *testing.T) {
 		if asked != nil {
 			got = asked.kind
 			if asked.kind == effectSwitch {
-				got = fmt.Sprintf("%s %s %v", asked.kind, asked.id, asked.on)
+				got = fmt.Sprintf("%s %s %s %v", asked.kind, asked.host, asked.id, asked.on)
 			}
 		}
 		if got != test.want {
@@ -92,7 +97,7 @@ func TestKeysAskForEffects(t *testing.T) {
 }
 
 func TestKeysWaitWhileClaudeRuns(t *testing.T) {
-	m, _ := press(Model{}.loaded(rows, nil), "enter")
+	m, _ := press(Model{host: tools.Claude}.loaded(rows, nil), "enter")
 	if m.busy != "copy" {
 		t.Fatalf("busy = %q", m.busy)
 	}
@@ -105,14 +110,31 @@ func TestKeysWaitWhileClaudeRuns(t *testing.T) {
 }
 
 func TestAClickSwitchesTheToolUnderIt(t *testing.T) {
-	m := Model{}.loaded(rows, nil)
+	m := Model{host: tools.Claude}.loaded(rows, nil)
 	for y, line := range strings.Split(screenText(m, 80, 24), "\n") {
 		if strings.Contains(line, "Guards") {
 			if _, asked := m.clicked(4, y, 80, 24); asked == nil || asked.id != "guards" || !asked.on {
 				t.Fatalf("asked %+v", asked)
 			}
+			if clicked, asked := m.clicked(nameWidth+claudeWidth+1, y+1, 80, 24); asked == nil || asked.host != tools.Codex || asked.id != "undo" || clicked.host != tools.Codex {
+				t.Fatalf("in the Codex column: asked %+v", asked)
+			}
 			return
 		}
 	}
 	t.Fatal("no row")
+}
+
+func TestTheColumnBeingSwitchedStaysOnANarrowScreen(t *testing.T) {
+	m, _ := press(Model{host: tools.Claude}.loaded(rows, nil), "j", "j")
+	if text := screenText(m, 50, 24); strings.Contains(text, "Codex") {
+		t.Errorf("Codex in\n%s", text)
+	}
+	m, _ = press(m, "tab")
+	text := screenText(m, 50, 24)
+	for _, want := range []string{"Codex", "needs approval", "Open /hooks"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in\n%s", want, text)
+		}
+	}
 }

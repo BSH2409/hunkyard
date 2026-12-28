@@ -14,8 +14,8 @@ func TestUserAuthoredTextStripsHostBlocks(t *testing.T) {
 		{"no, don't add helpers", "no, don't add helpers"},
 	}
 	for _, tt := range tests {
-		if got := userAuthoredText(tt.in); got != tt.want {
-			t.Errorf("userAuthoredText(%q) = %q, want %q", tt.in, got, tt.want)
+		if got := UserAuthoredText(tt.in); got != tt.want {
+			t.Errorf("UserAuthoredText(%q) = %q, want %q", tt.in, got, tt.want)
 		}
 	}
 }

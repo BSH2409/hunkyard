@@ -1,0 +1,39 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "hunkyard _tools-hook --host codex --event PreToolUse || exit 1",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "hunkyard _tools-hook --host codex --event PostToolUse || exit 1",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "hunkyard _tools-hook --host codex --event Stop || exit 1",
+            "timeout": 150
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -64,6 +64,26 @@ func TestSwitchKeepsToolsItDoesNotKnow(t *testing.T) {
 	}
 }
 
+func TestSwitchesAndTestCommandsKeepEachOther(t *testing.T) {
+	path := switchesFile(t, "")
+	for _, err := range []error{
+		Switch(path, Claude, TurnTests, true),
+		SetTestCommand(path, "shop-1", "make test"),
+		SetTestCommand(path, "blog-2", "npm test"),
+		Switch(path, Claude, CopyButton, true),
+		SetTestCommand(path, "blog-2", ""),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	switches, err := Read(path)
+	if err != nil || !switches.IsOn(Claude, TurnTests) || !switches.IsOn(Claude, CopyButton) ||
+		len(switches.TestCommands) != 1 || switches.TestCommands["shop-1"] != "make test" {
+		t.Fatalf("switches = %+v, %v", switches, err)
+	}
+}
+
 func TestADamagedOrNewerFileTurnsEverythingOffAndIsLeftAlone(t *testing.T) {
 	for content, reason := range map[string]string{
 		`{"format":1,"claude":{"copy":tr`:       "not valid JSON",

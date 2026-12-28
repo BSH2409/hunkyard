@@ -1,9 +1,12 @@
 # hunkyard-tools
 
 Hunkyard's tools for Claude Code, in one plugin: the Yard sidebar, the animated
-status line with updates, and an optional copy button. It is installed with
-Hunkyard's hooks, and `hunkyard tools` lists the tools; the
-[guide](../../docs/guide.md#hunkyard-tools) describes them.
+status line with updates, and optional tools such as a copy button, undo and
+guards. It is installed with Hunkyard's hooks, and `hunkyard tools` lists the
+tools; the [guide](../../docs/guide.md#hunkyard-tools) describes them.
+
+`hooks/tool-hooks.tsx` sends each tool call to `hunkyard _tools-hook`, where the
+Go packages behind undo, the guards and tests after edits answer it.
 
 The switches of the optional tools are in `~/.hunkyard/tools.json`
 (`internal/tools`). The plugin reads them when a session starts and before

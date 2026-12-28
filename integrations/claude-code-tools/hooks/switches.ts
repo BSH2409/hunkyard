@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 /** The optional tools and the format of internal/tools/switches.go. */
-export type ToolId = 'copy'
+export type ToolId = 'copy' | 'usage' | 'undo' | 'command-guard' | 'secret-guard' | 'handoff' | 'tests'
 
 const FORMAT = 1
 

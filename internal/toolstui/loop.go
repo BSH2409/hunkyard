@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/BSH2409/hunkyard/internal/termui"
+	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
 func Run(setup Setup, in, out *os.File, mouse, color bool) error {
@@ -14,7 +15,7 @@ func Run(setup Setup, in, out *os.File, mouse, color bool) error {
 }
 
 func show(on *termui.Screen, setup Setup, color bool) error {
-	model := Model{}.loaded(setup.Tools())
+	model := Model{host: tools.Claude}.loaded(setup.Tools())
 	finished := make(chan func(), 1)
 	var shown []string
 	for {
@@ -47,13 +48,13 @@ func show(on *termui.Screen, setup Setup, color bool) error {
 		}
 		change := *asked
 		go func() {
-			err := setup.Switch(change.id, change.on)
+			err := setup.Switch(change.host, change.id, change.on)
 			rows, readErr := setup.Tools()
 			finished <- func() {
 				if err == nil {
 					err = readErr
 				}
-				model = model.loaded(rows, err).switched(change.id, change.on, err)
+				model = model.loaded(rows, err).switched(change, err)
 			}
 		}()
 	}

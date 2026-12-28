@@ -7,7 +7,7 @@ Single-binary Go CLI for engineers who work with coding agents (Claude Code, Cod
 ```
 hunkyard/
 ├── cmd/hunkyard/            # package main — thin CLI (main.go, cli_*.go, wire.go)
-├── internal/            # Core logic packages (daemon, server, session, github, vcs, preferences, yardtui = terminal Yard, doctortui = `hunkyard doctor`'s screen, termui = the terminal layer the full-screen menus share, toolstui = `hunkyard tools`'s screen, telemetry = opt-in local usage log, …)
+├── internal/            # Core logic packages (daemon, server, session, github, vcs, preferences, yardtui = terminal Yard, doctortui = `hunkyard doctor`'s screen, termui = the terminal layer the full-screen menus share, toolstui = `hunkyard tools`'s screen, handoff = `hunkyard handoff`: reads Claude Code and Codex session files, undo = snapshots around agents' shell commands, telemetry = opt-in local usage log, …)
 ├── web/                 # Embedded frontend assets (Go package webassets; embed.go)
 │   ├── index.html       # HTML shell — code-review OR live-mode script fork
 │   ├── app.js           # Code-review mode JS
@@ -20,7 +20,7 @@ hunkyard/
 │   ├── inter/           # Vendored Inter interface font (variable Latin woff2 subsets and licence)
 │   ├── katex/           # Vendored KaTeX (JS, CSS, woff2 fonts) for Markdown math, loaded on first use
 │   └── *.min.js         # Vendored markdown-it, DOMPurify, mermaid, diff-match-patch, gemoji (emoji shortcodes)
-├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex), plus the claude-code-tui and claude-code-yard mods and claude-code-tools, the `hunkyard-tools` plugin (`hunkyard tools`), which takes the Yard in through `integrations/embed.go`
+├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex), plus the claude-code-tui and claude-code-yard mods and claude-code-tools, the `hunkyard-tools` plugin (`hunkyard tools`; codex-tools is the one for Codex), which takes the Yard in through `integrations/embed.go`
 ├── docs/                # User guide and reference docs
 ├── scripts/             # Asset builds, budgets, bench comparison, roundtrip runner
 ├── test/                # Test harnesses, E2E, roundtrip docs, shared fixtures
@@ -105,7 +105,11 @@ hunkyard comment --json [--file <path>] [--author <name>]  # Bulk add comments f
 hunkyard config [--generate]      # Print resolved config (or starter template)
 hunkyard install <agent>          # Install integration config for an AI tool (codex, claude or codex-plugin)
 hunkyard install claude-tools     # Install the hunkyard-tools Claude Code plugin, or turn it back on (claude-statusline is its old name)
-hunkyard tools [--json] | on|off TOOL  # The tools of the hunkyard-tools Claude Code plugin: yard and statusline are always on, copy is optional; install-hook, doctor and update install the plugin; the catalog and ~/.hunkyard/tools.json are in internal/tools, the screen in internal/toolstui; /hunkyard tools is its Claude Code twin, caught, like /hunkyard yard, before the skill sees it
+hunkyard tools [--json] | on|off TOOL [--host claude|codex]  # The tools of the hunkyard-tools plugins for Claude Code and Codex (cmd/hunkyard/claude_tools.go, codex_tools.go; Codex trusts its plugin by a hash of all its files, so integrations/codex-tools/hunkyard-tools must not change without need): yard and statusline are always on, copy is optional; install-hook, doctor and update install the plugin; the catalog and ~/.hunkyard/tools.json are in internal/tools, the screen in internal/toolstui; /hunkyard tools is its Claude Code twin, caught, like /hunkyard yard, before the skill sees it
+hunkyard tools tests [COMMAND | --clear]  # User only: the command Tests after edits runs in this repository (internal/turntests); the preference hook refuses an agent that sets it
+hunkyard handoff [SESSION] [--to claude|codex] [--json]  # Write a session's requests, latest answers and changed files to ~/.hunkyard/handoffs (7 days) and print the command that continues in the other agent; never starts it (internal/handoff)
+hunkyard undo [--json] | ID [--yes] [--json] | --clear  # What agents' shell commands changed in this repository, and putting it back; the undo tool records it (internal/undo) in a Git repository of its own under ~/.hunkyard/undo, never in the user's
+hunkyard tools allow ID           # User only: let a call that a guard blocked through once (internal/denials); the guards are internal/commandguard and internal/secretguard, which read commands with internal/shellscript, as the preference guards do
 hunkyard plan [...]               # Plan-file workflow
 hunkyard plan-hook [--mode claude|codex]  # Internal hook used by agent plan flows
 hunkyard doctor [--json] [--no-mouse]  # Setup menu: checks with fixes, agents, and every global setting (D in the Yard opens it); text without a terminal, exit 1 when something needs attention

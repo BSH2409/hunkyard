@@ -30,6 +30,7 @@ const (
 	checkSkill       = "_skill"
 	checkHooks       = "_hooks"
 	checkTools       = "claude_tools"
+	checkCodexTools  = "codex_tools"
 	checkStore       = "store"
 	checkMaintenance = "maintenance"
 	checkCron        = "cron"
@@ -69,6 +70,8 @@ func (m machineSetup) Checks() doctortui.Report {
 		add(hookChecks(agent, found)...)
 		if agent.hookHost == "claude" {
 			add(toolsCheck(m.home))
+		} else {
+			add(codexToolsChecks(m.home)...)
 		}
 	}
 	add(storeCheck(found, storeErr))
@@ -207,6 +210,29 @@ func toolsCheck(home string) doctortui.Check {
 		check.Fix = &doctortui.Fix{Action: "Install the plugin", Changes: []string{session.UnderHome(claudeModMarketplaceDir(home)), session.UnderHome(claudeSettings(profile))}}
 	}
 	return check
+}
+
+// codexToolsChecks is empty until a tool is switched on for Codex.
+func codexToolsChecks(home string) []doctortui.Check {
+	switches, _ := tools.Read(tools.File(home)) // toolsCheck reports a file it cannot read
+	if !hasCodexToolOn(switches) {
+		return nil
+	}
+	check := doctortui.Check{ID: checkCodexTools, Agent: "Codex", Title: "Hunkyard tools", State: doctortui.Working, Detail: "Installed, and Codex trusts their hooks."}
+	state, err := readCodexPluginState(home)
+	_, hunkyardErr := exec.LookPath("hunkyard")
+	switch {
+	case err != nil:
+		check.State, check.Detail = doctortui.Reminder, capitalized(err.Error())+"."
+	case hunkyardErr != nil:
+		check.State, check.Detail = doctortui.Broken, "The hunkyard command is not on PATH, where Codex's hooks look for it."
+	case state == codexPluginMissing:
+		check.State, check.Detail = doctortui.Broken, "The plugin is not enabled in Codex, so the tools you switched on do nothing there."
+		check.Fix = &doctortui.Fix{Action: "Install the plugin", Changes: []string{session.UnderHome(codexMarketplaceDir(home)), session.UnderHome(filepath.Join(codexHome(home), "config.toml"))}}
+	case state == codexPluginNeedsApproval:
+		check.State, check.Detail = doctortui.Reminder, codexToolsNeedApproval+"."
+	}
+	return []doctortui.Check{check}
 }
 
 func storeCheck(found map[string]preferences.DoctorCheck, storeErr error) doctortui.Check {

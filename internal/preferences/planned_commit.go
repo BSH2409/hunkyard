@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 )
 
 func gitPaths(dir string, input []string, args ...string) []string {
@@ -45,10 +47,10 @@ func untrackedPaths(dir string, args ...string) []string {
 func pathsToCommit(action gitAction, command, shellDir, dir string) []string {
 	paths := changedPaths(dir, "--cached")
 	written := writtenFiles{root: repositoryRoot(dir)}
-	for _, run := range readShellCommands(command)[:action.Position] {
-		runDir := resolveDir(shellDir, run.dir)
+	for _, run := range shellscript.Read(command)[:action.Position] {
+		runDir := shellscript.Resolve(shellDir, run.Dir)
 		written.add(filesWrittenBy(run, runDir))
-		segmentDir, rest, ok := gitSubcommand(run.words, runDir)
+		segmentDir, rest, ok := shellscript.GitSubcommand(run.Words, runDir)
 		if !ok {
 			continue
 		}
@@ -86,12 +88,12 @@ func readAddCommand(words []string) (add addCommand) {
 		return add
 	}
 	everything := false
-	for _, arg := range expandAlternatives(words[1:]) {
+	for _, arg := range shellscript.ExpandAlternatives(words[1:]) {
 		flagged := func(long, short string) bool {
 			return arg == long || !strings.HasPrefix(arg, "--") && strings.Contains(arg, short)
 		}
 		switch {
-		case strings.Contains(arg, unresolvedText):
+		case strings.Contains(arg, shellscript.Unresolved):
 		case !strings.HasPrefix(arg, "-"):
 			add.specs = append(add.specs, arg)
 		default:
@@ -148,7 +150,7 @@ func unstagedSpecs(words []string) []string {
 	var specs []string
 	for i, arg := range words[1:] {
 		switch {
-		case strings.Contains(arg, unresolvedText):
+		case strings.Contains(arg, shellscript.Unresolved):
 			return nil
 		case words[0] == "reset" && arg == "HEAD" && !slices.Contains(words[1:i+1], "--"):
 		case !strings.HasPrefix(arg, "-"):
@@ -203,7 +205,7 @@ func specCovers(spec, dir, root, name string) bool {
 	if spec == wholeRepository {
 		return true
 	}
-	target, inside := pathInRepository(root, resolveDir(dir, spec))
+	target, inside := pathInRepository(root, shellscript.Resolve(dir, spec))
 	if !inside || strings.HasPrefix(spec, ":") {
 		return false
 	}
@@ -228,7 +230,7 @@ func missingFiles(specs []string, dir, root string) []string {
 		if strings.HasPrefix(spec, ":") || strings.ContainsAny(spec, "*?[") {
 			continue
 		}
-		file := resolveDir(dir, spec)
+		file := shellscript.Resolve(dir, spec)
 		if _, err := os.Lstat(file); err == nil {
 			continue
 		}
@@ -239,8 +241,8 @@ func missingFiles(specs []string, dir, root string) []string {
 	return names
 }
 
-func filesWrittenBy(run shellCommand, dir string) []string {
-	words := expandAlternatives(run.words)
+func filesWrittenBy(run shellscript.Command, dir string) []string {
+	words := shellscript.ExpandAlternatives(run.Words)
 	var files []string
 	switch name, args := path.Base(words[0]), words[1:]; name {
 	case "tee", "touch":
@@ -254,13 +256,13 @@ func filesWrittenBy(run shellCommand, dir string) []string {
 	case "cp", "mv":
 		files = copiedFiles(args, dir)
 	}
-	if run.output != "" {
-		files = append(files, run.output)
+	if run.Output != "" {
+		files = append(files, run.Output)
 	}
 	resolved := []string{}
 	for _, file := range files {
-		if !strings.Contains(file, unresolvedText) {
-			resolved = append(resolved, resolveDir(dir, file))
+		if !strings.Contains(file, shellscript.Unresolved) {
+			resolved = append(resolved, shellscript.Resolve(dir, file))
 		}
 	}
 	return resolved
@@ -273,18 +275,18 @@ func operands(args []string) []string {
 func existingFiles(names []string, dir string) []string {
 	var files []string
 	for _, name := range names {
-		found, _ := filepath.Glob(resolveDir(dir, name))
+		found, _ := filepath.Glob(shellscript.Resolve(dir, name))
 		files = append(files, found...)
 	}
 	return files
 }
 
 func copiedFiles(args []string, dir string) []string {
-	names := operands(expandAlternatives(args))
-	if len(names) < 2 || slices.ContainsFunc(names, func(name string) bool { return strings.Contains(name, unresolvedText) }) {
+	names := operands(shellscript.ExpandAlternatives(args))
+	if len(names) < 2 || slices.ContainsFunc(names, func(name string) bool { return strings.Contains(name, shellscript.Unresolved) }) {
 		return nil
 	}
-	sources, target := names[:len(names)-1], resolveDir(dir, names[len(names)-1])
+	sources, target := names[:len(names)-1], shellscript.Resolve(dir, names[len(names)-1])
 	if info, err := os.Stat(target); err != nil || !info.IsDir() {
 		return []string{target}
 	}

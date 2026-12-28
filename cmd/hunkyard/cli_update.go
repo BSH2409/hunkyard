@@ -116,6 +116,9 @@ func finishUpdate(from string, out io.Writer) error {
 		if err := refreshClaudeTools(home, out); err != nil {
 			fmt.Fprintf(out, "Could not update Hunkyard tools for Claude Code: %v\n", err)
 		}
+		if err := refreshCodexTools(home, out); err != nil {
+			fmt.Fprintf(out, "Could not update Hunkyard tools for Codex: %v\n", err)
+		}
 	}
 	fmt.Fprintf(out, "Release notes: %s\n", selfupdate.BuildReleaseManifest().NotesURL)
 	return nil

@@ -16,27 +16,51 @@ import (
 
 type Host string
 
+func (h Host) IsKnown() bool { return h == Claude || h == Codex }
+
+func (h Host) Name() string {
+	if h == Codex {
+		return "Codex"
+	}
+	return "Claude Code"
+}
+
 const (
 	Claude Host = "claude"
 	Codex  Host = "codex"
 )
 
 const (
-	CopyButton = "copy"
-	Yard       = "yard"
-	Statusline = "statusline"
+	CopyButton   = "copy"
+	Usage        = "usage"
+	Undo         = "undo"
+	CommandGuard = "command-guard"
+	SecretGuard  = "secret-guard"
+	Handoff      = "handoff"
+	TurnTests    = "tests"
+	Yard         = "yard"
+	Statusline   = "statusline"
 )
 
 type Tool struct {
 	ID, Name string
-	// IsOptional tools have a switch; the others are on wherever the plugin is.
+	// IsOptional tools have a switch in Claude Code; the others are on wherever the
+	// plugin is.
 	IsOptional bool
+	// IsOptionalInCodex tools are in the Codex plugin too, each with a switch.
+	IsOptionalInCodex bool
 	// InCodex is what Codex users have instead.
 	InCodex string
 }
 
 var Catalog = []Tool{
 	{ID: CopyButton, Name: "Copy button", IsOptional: true, InCodex: "/copy"},
+	{ID: Usage, Name: "Usage in the status line", IsOptional: true, InCodex: "/statusline"},
+	{ID: Undo, Name: "Undo for commands", IsOptional: true, IsOptionalInCodex: true},
+	{ID: CommandGuard, Name: "Command guard", IsOptional: true, IsOptionalInCodex: true},
+	{ID: SecretGuard, Name: "Secret guard", IsOptional: true, IsOptionalInCodex: true},
+	{ID: Handoff, Name: "Handoff", IsOptional: true, InCodex: "hunkyard handoff"},
+	{ID: TurnTests, Name: "Tests after edits", IsOptional: true, IsOptionalInCodex: true},
 	{ID: Yard, Name: "Yard sidebar", InCodex: "hunkyard yard"},
 	{ID: Statusline, Name: "Status line"},
 }
@@ -48,6 +72,8 @@ type Switches struct {
 	Format int             `json:"format"`
 	Claude map[string]bool `json:"claude,omitempty"`
 	Codex  map[string]bool `json:"codex,omitempty"`
+	// TestCommands holds what Tests after edits runs, by repository key.
+	TestCommands map[string]string `json:"tests,omitempty"`
 }
 
 func File(home string) string { return filepath.Join(home, ".hunkyard", "tools.json") }
@@ -83,6 +109,33 @@ func Read(path string) (Switches, error) {
 }
 
 func Switch(path string, host Host, id string, on bool) error {
+	return change(path, func(switches *Switches) {
+		ofHost := &switches.Claude
+		if host == Codex {
+			ofHost = &switches.Codex
+		}
+		if *ofHost == nil {
+			*ofHost = map[string]bool{}
+		}
+		(*ofHost)[id] = on
+	})
+}
+
+// SetTestCommand removes the repository's command when command is empty.
+func SetTestCommand(path, repositoryKey, command string) error {
+	return change(path, func(switches *Switches) {
+		if command == "" {
+			delete(switches.TestCommands, repositoryKey)
+			return
+		}
+		if switches.TestCommands == nil {
+			switches.TestCommands = map[string]string{}
+		}
+		switches.TestCommands[repositoryKey] = command
+	})
+}
+
+func change(path string, apply func(*Switches)) error {
 	unlock, err := config.LockFile(filepath.Join(filepath.Dir(path), "locks", "tools.lock"))
 	if err != nil {
 		return err
@@ -92,17 +145,11 @@ func Switch(path string, host Host, id string, on bool) error {
 	if err != nil {
 		return err
 	}
-	ofHost := &switches.Claude
-	if host == Codex {
-		ofHost = &switches.Codex
-	}
-	if *ofHost == nil {
-		*ofHost = map[string]bool{}
-	}
-	(*ofHost)[id] = on
+	apply(&switches)
 	data, err := json.MarshalIndent(switches, "", "  ")
 	if err != nil {
 		return err
 	}
-	return atomicfile.Replace(path, append(data, '\n'), 0o644)
+	// A test command can hold a token.
+	return atomicfile.Replace(path, append(data, '\n'), 0o600)
 }

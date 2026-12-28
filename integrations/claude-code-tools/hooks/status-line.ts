@@ -66,11 +66,6 @@ export function addStatuslineAnimation(on: On, signalDir: string) {
     await playSignal($, signalDir, e.session_id)
     return result
   })
-  on('classic.Stop', async ($, e, next) => {
-    const result = await next(e)
-    await playSignal($, signalDir, e.session_id)
-    return result
-  })
 
   on('ui.render', { component: 'StatusLine' }, ($, e, next) => {
     const text = e.props.text ?? ''

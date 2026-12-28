@@ -1,0 +1,38 @@
+package denials
+
+import (
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/shellscript"
+	"github.com/BSH2409/hunkyard/internal/toolhooks"
+	"github.com/BSH2409/hunkyard/internal/tools"
+)
+
+// RefuseUserOnly has no ID: nobody can allow an agent to allow itself.
+func RefuseUserOnly() toolhooks.Reply {
+	return toolhooks.Reply{Denied: &toolhooks.Denial{Reason: "only the user can allow a blocked call, switch a guard off or set a test command"}}
+}
+
+// IsUserOnly finds the hunkyard tools commands an agent may not run. The program's
+// name is not checked: it can be a path, a copy or behind a wrapper.
+func IsUserOnly(commands []shellscript.Command) bool {
+	return slices.ContainsFunc(commands, func(run shellscript.Command) bool {
+		words := shellscript.ExpandAlternatives(run.Words)
+		if words[0] == "eval" {
+			return IsUserOnly(shellscript.Read(strings.Join(words[1:], " ")))
+		}
+		at := slices.Index(words, "tools")
+		if at < 0 {
+			return false
+		}
+		operands := slices.DeleteFunc(slices.Clone(words[at+1:]), func(word string) bool { return strings.HasPrefix(word, "-") })
+		namesGuard := slices.Contains(operands, tools.CommandGuard) || slices.Contains(operands, tools.SecretGuard)
+		if at > 0 && len(words) > at+2 && words[at+1] == tools.TurnTests {
+			// Only here the name counts: "tools tests" are folders in many commands.
+			return strings.HasPrefix(path.Base(words[at-1]), "hunkyard") || strings.Contains(words[at-1], shellscript.Unresolved)
+		}
+		return slices.Contains(operands, "allow") || namesGuard && slices.Contains(operands, "off")
+	})
+}
