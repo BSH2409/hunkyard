@@ -2084,6 +2084,16 @@
     return true;
   }
 
+  // The lines from the Shift+V anchor to the focus, or the focused line alone,
+  // by the rule a mouse selection follows when it changes sides.
+  function pierreKeyboardRange() {
+    const anchor = pierreVisualAnchor && pierreVisualAnchor.path === pierreFocus.path ? pierreVisualAnchor : pierreFocus;
+    return window.hunkyard.pierreAdapter.formRangeFromSelection({
+      start: anchor.line, side: anchor.side === 'old' ? 'deletions' : 'additions',
+      end: pierreFocus.line, endSide: pierreFocus.side === 'old' ? 'deletions' : 'additions',
+    });
+  }
+
   function showPierreFocus() {
     if (!pierreView) return;
     if (!pierreFocus) { pierreView.setSelectedLine(null); return; }
@@ -2108,14 +2118,9 @@
       diffLineNum: String(pierreFocus.line),
       diffSide: pierreFocus.side,
     };
-    if (pierreVisualAnchor && pierreVisualAnchor.path === pierreFocus.path) {
-      const start = Math.min(pierreVisualAnchor.line, pierreFocus.line);
-      const end = Math.max(pierreVisualAnchor.line, pierreFocus.line);
-      const side = pierreVisualAnchor.side === 'old' ? 'deletions' : 'additions';
-      pierreView.viewer.setSelectedLines({ id: pierreFocus.path, range: { start: start, end: end, side: side, endSide: side } });
-    } else {
-      pierreView.setSelectedLine(pierreFocus.path, pierreFocus.line, pierreFocus.side);
-    }
+    const range = pierreKeyboardRange();
+    const side = range.side === 'old' ? 'deletions' : 'additions';
+    pierreView.viewer.setSelectedLines({ id: pierreFocus.path, range: { start: range.startLine, end: range.endLine, side: side, endSide: side } });
     pierreSelectionShown = true;
     pierreView.scrollToLine(pierreFocus.path, pierreFocus.line, pierreFocus.side, 'nearest');
     updateTreeActive(pierreFocus.path);
@@ -8935,18 +8940,16 @@
         if (pierreView) {
           if (!pierreFocus) return;
           const anchor = pierreVisualAnchor && pierreVisualAnchor.path === pierreFocus.path ? pierreVisualAnchor : pierreFocus;
-          const start = Math.min(anchor.line, pierreFocus.line);
+          const range = pierreKeyboardRange();
           pierreVisualAnchor = null;
           document.body.classList.remove('visual-mode');
           if (pierreFocus.block !== undefined) {
             clearPierreDocVisual();
             openForm({ filePath: pierreFocus.path, afterBlockIndex: Math.max(anchor.block, pierreFocus.block),
-              startLine: start, endLine: Math.max(anchor.endLine, pierreFocus.endLine), editingId: null });
+              startLine: range.startLine, endLine: Math.max(anchor.endLine, pierreFocus.endLine), editingId: null });
             return;
           }
-          const end = Math.max(anchor.line, pierreFocus.line);
-          const side = anchor.side;
-          openForm({ filePath: pierreFocus.path, afterBlockIndex: null, startLine: start, endLine: end, editingId: null, side: side || undefined });
+          openForm({ filePath: pierreFocus.path, afterBlockIndex: null, startLine: range.startLine, endLine: range.endLine, editingId: null, side: range.side || undefined });
           return;
         }
         if (!focusedElement) return;
