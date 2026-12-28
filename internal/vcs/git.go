@@ -257,11 +257,16 @@ func changedFilesStaged() ([]FileChange, error) {
 }
 
 func changedFilesUnstaged() ([]FileChange, error) {
-	untracked, err := workingTreeListing("", nil)
+	// ls-files lists only the folder it runs in, with paths relative to it.
+	root, err := RepoRoot()
 	if err != nil {
 		return nil, err
 	}
-	out, err := runGit(context.Background(), "", "diff", "--name-status", "-z")
+	untracked, err := workingTreeListing(root, nil)
+	if err != nil {
+		return nil, err
+	}
+	out, err := runGit(context.Background(), root, "diff", "--name-status", "-z")
 	if err != nil {
 		return nil, fmt.Errorf("git diff failed: %w", err)
 	}
@@ -1084,7 +1089,15 @@ func FileDiffUnifiedCtx(ctx context.Context, path, oldPath, baseRef, dir string,
 	return ParseUnifiedDiff(string(out)), nil
 }
 
+// IsBinary is Git's own test: a NUL byte in the first 8,000 bytes.
+func IsBinary(content string) bool {
+	return strings.IndexByte(content[:min(len(content), 8000)], 0) >= 0
+}
+
 func FileDiffUnifiedNewFile(content string) []DiffHunk {
+	if IsBinary(content) {
+		return nil
+	}
 	lines := strings.Split(content, "\n")
 	if len(lines) > 0 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]

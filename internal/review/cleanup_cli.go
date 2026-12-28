@@ -87,7 +87,7 @@ func deleteStaleReviews(stale []session.StaleReview) int {
 	deleted := 0
 	for _, s := range stale {
 		if !session.RemoveStaleReviewPath(s.Path) {
-			fmt.Fprintf(os.Stderr, "Error deleting %s: directory not empty or path missing\n", s.Path)
+			fmt.Fprintf(os.Stderr, "Error: could not delete all of %s\n", s.Path)
 			continue
 		}
 		deleted++

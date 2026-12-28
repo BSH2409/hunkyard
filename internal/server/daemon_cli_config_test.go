@@ -342,6 +342,40 @@ func TestResolveServerConfig_HostPrecedence(t *testing.T) {
 	})
 }
 
+func TestResolveServerConfigHostWithAnUnusableGlobalConfig(t *testing.T) {
+	defer resetBranchOverride(t)
+	tests := []struct {
+		name string
+		args []string
+		env  string
+		want string
+	}{
+		{name: "stays on this computer", want: "127.0.0.1"},
+		{name: "live review", args: []string{"--live-origin", "http://localhost:3000"}, want: "127.0.0.1"},
+		{name: "flag decides", args: []string{"--host", "0.0.0.0"}, want: "0.0.0.0"},
+		{name: "environment decides", env: "0.0.0.0", want: "0.0.0.0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			vcs.SetDefaultBranchOverride("")
+			homeDir := t.TempDir()
+			testutil.SetHome(t, homeDir)
+			if err := os.WriteFile(filepath.Join(homeDir, ".hunkyard.config.json"), []byte(`{"host": "127.0.0.1",}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("HUNKYARD_HOST", tt.env)
+			t.Chdir(t.TempDir())
+			sc, err := ResolveDaemonCLIConfig(tt.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sc.Host != tt.want {
+				t.Errorf("host = %q, want %q", sc.Host, tt.want)
+			}
+		})
+	}
+}
+
 func TestResolveServerConfig_PublicURLPrecedence(t *testing.T) {
 	defer resetBranchOverride(t)
 

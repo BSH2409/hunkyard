@@ -10,7 +10,7 @@ Hunkyard runs on your computer. The maintainers run no servers that receive your
 
 | Location | Contents | Kept |
 | --- | --- | --- |
-| `~/.hunkyard/reviews/` | Your review comments, replies and chat, published feedback, pasted images and pin screenshots, and snapshots that hold the contents of the reviewed files | Deleted 14 days after a review was last touched (`stale_review_days`), when you approve with no open comments (`cleanup_on_approve`), or with `hunkyard cleanup` |
+| `~/.hunkyard/reviews/` | Your review comments, replies and chat, published feedback, pasted images and pin screenshots, and snapshots that hold the contents of the reviewed files | Deleted 14 days after a review was last touched (`stale_review_days`), when you approve with no open comments (`cleanup_on_approve`), or with `hunkyard cleanup`. The feedback you published stays, with a note of the folder it was for, until you delete it. An approval the agent has not handled yet keeps its review until it has |
 | `~/.hunkyard/sessions/` | The port, process ID and directory of each running review | Removed when the review stops |
 | `~/.hunkyard/stats.json` | One record per review: times, file, comment and round counts, branch name, review arguments (which can be file paths) and whether it was approved. Shown by `hunkyard stats` | Until you delete it; turn off with `"disable_stats": true` |
 | `~/.hunkyard/telemetry/` | Off unless you turn it on with `"telemetry": true` or `HUNKYARD_TELEMETRY=1`. When on, it records usage events: counts, durations, command and flag names, hashed identifiers, version numbers, and the names of packs from Hunkyard's public pack repository. Never prompts, code, comments, rule text, paths or branch names. `hunkyard telemetry export` writes them to a file you can choose to share | Compressed after 7 days, deleted after 8 weeks |
@@ -39,7 +39,7 @@ Your coding agent (Claude Code or Codex) reads the feedback you publish in a rev
 
 ## Network exposure
 
-By default, a review's web server listens on every network interface (`0.0.0.0`) on port 5000, and its API has no authentication. Anyone who can reach that port can read and change the review. Use `--host 127.0.0.1`, `HUNKYARD_HOST=127.0.0.1` or `"host": "127.0.0.1"` in `~/.hunkyard.config.json` to listen only on your own machine.
+By default, a review's web server listens on every network interface (`0.0.0.0`) on port 5000, and its API has no authentication. Anyone who can reach that port can read and change the review. Use `--host 127.0.0.1`, `HUNKYARD_HOST=127.0.0.1` or `"host": "127.0.0.1"` in `~/.hunkyard.config.json` to listen only on your own machine. When that file exists but cannot be read, for example after a syntax error, a review listens only on your own machine unless `--host` or `HUNKYARD_HOST` says otherwise.
 
 ## Children
 

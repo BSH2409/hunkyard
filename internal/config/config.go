@@ -452,9 +452,9 @@ func mergeProjectHooks(merged *Config, project Config) {
 }
 
 func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedence is kept explicit for auditability.
-	global, globalPresence, err := LoadConfigFile(GlobalConfigPath())
-	if err != nil {
-		warnf("reading global config: %v", err)
+	global, globalPresence, globalErr := LoadConfigFile(GlobalConfigPath())
+	if globalErr != nil {
+		warnf("reading global config: %v", globalErr)
 	}
 
 	// Skip if same file as global config, e.g. when CWD is home dir.
@@ -464,6 +464,7 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 	globalAbs, _ := filepath.Abs(GlobalConfigPath())
 	projectAbs, _ := filepath.Abs(projectConfigPath)
 	if globalAbs != projectAbs {
+		var err error
 		project, projectPresence, err = LoadConfigFile(projectConfigPath)
 		if err != nil {
 			warnf("reading project config: %v", err)
@@ -480,6 +481,12 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 	}
 	if merged.Host == "" {
 		merged.Host = "0.0.0.0"
+		if globalErr != nil {
+			// The lost settings may include a loopback host, and the API has no
+			// authentication.
+			merged.Host = "127.0.0.1"
+			warnf("until %s is corrected, reviews listen on this computer only (127.0.0.1)", GlobalConfigPath())
+		}
 	}
 
 	if merged.Author == "" {

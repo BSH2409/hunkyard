@@ -708,24 +708,15 @@
     file.previousLineBlocks = buildMarkdown(previous, content).blocks;
   }
 
-  function viewedIdentityHash() {
-    const paths = files.map(function(f) { return f.path; }).sort().join('\n');
-    let hash = 0;
-    for (let i = 0; i < paths.length; i++) {
-      hash = ((hash << 5) - hash + paths.charCodeAt(i)) | 0;
-    }
-    return (hash >>> 0).toString(36);
-  }
-
+  // Named by the review, not by its files: a round can add or remove some.
   function viewedStorageKey() {
-    return 'hunkyard-viewed-' + viewedIdentityHash();
+    return 'hunkyard-viewed-' + session.session_key;
   }
 
-  // localStorage is origin-scoped (incl. port), so a new launch gets a fresh
-  // namespace and patterns apply once. A refresh on the same port sees this
-  // marker and skips re-applying — manual un-marks therefore win.
-  function autoViewedMarkerKey() {
-    return 'hunkyard-autoviewed-' + viewedIdentityHash();
+  // The files the patterns were already applied to. They apply to each file
+  // once, so a manual un-mark wins and a file added later still gets them.
+  function autoViewedStorageKey() {
+    return 'hunkyard-autoviewed-' + session.session_key;
   }
 
   // Must run AFTER restoreViewedState() (so a prior refresh's manual un-marks
@@ -734,19 +725,21 @@
     if (!patterns || !patterns.length) return;
     const globMatch = window.hunkyard && window.hunkyard.globMatch;
     if (!globMatch) return;
+    let applied;
     try {
-      if (localStorage.getItem(autoViewedMarkerKey())) return;
+      applied = new Set(JSON.parse(localStorage.getItem(autoViewedStorageKey()) || '[]'));
     } catch { return; }
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
-      if (f.viewed) continue;
+      if (f.viewed || applied.has(f.path)) continue;
       if (globMatch.matchAny(f.path, patterns)) {
         f.viewed = true;
         f.collapsed = true;
       }
     }
     saveViewedState();
-    try { localStorage.setItem(autoViewedMarkerKey(), '1'); } catch {}
+    files.forEach(function(f) { applied.add(f.path); });
+    try { localStorage.setItem(autoViewedStorageKey(), JSON.stringify(Array.from(applied))); } catch {}
   }
 
   // A changed file keeps its old hash, and its badge, until viewed again.
@@ -767,13 +760,14 @@
   }
 
   function saveViewedState() {
-    const stored = storedViewedState();
-    const viewed = {};
+    // A scope can list fewer files; the marks of the others stay.
+    const marks = storedViewedState();
     for (let i = 0; i < files.length; i++) {
-      const record = viewedRecord(files[i], stored[files[i].path]);
-      if (record !== undefined) viewed[files[i].path] = record;
+      const record = viewedRecord(files[i], marks[files[i].path]);
+      if (record === undefined) delete marks[files[i].path];
+      else marks[files[i].path] = record;
     }
-    try { localStorage.setItem(viewedStorageKey(), JSON.stringify(viewed)); } catch {}
+    try { localStorage.setItem(viewedStorageKey(), JSON.stringify(marks)); } catch {}
   }
 
   function restoreViewedState() {
@@ -1915,7 +1909,11 @@
         return ensurePreviousLineBlocks(loaded).then(function() { return loaded; });
       });
     },
-    changed: updateTreeCommentBadges,
+    changed: function(path) {
+      updateTreeCommentBadges(path);
+      // A file marked before it loaded has no hash on record yet.
+      if (getFileByPath(path).viewed) saveViewedState();
+    },
   });
   const loadPierreFile = pierreLoader.load;
 
@@ -2084,6 +2082,16 @@
     return true;
   }
 
+  // The lines from the Shift+V anchor to the focus, or the focused line alone,
+  // by the rule a mouse selection follows when it changes sides.
+  function pierreKeyboardRange() {
+    const anchor = pierreVisualAnchor && pierreVisualAnchor.path === pierreFocus.path ? pierreVisualAnchor : pierreFocus;
+    return window.hunkyard.pierreAdapter.formRangeFromSelection({
+      start: anchor.line, side: anchor.side === 'old' ? 'deletions' : 'additions',
+      end: pierreFocus.line, endSide: pierreFocus.side === 'old' ? 'deletions' : 'additions',
+    });
+  }
+
   function showPierreFocus() {
     if (!pierreView) return;
     if (!pierreFocus) { pierreView.setSelectedLine(null); return; }
@@ -2108,14 +2116,9 @@
       diffLineNum: String(pierreFocus.line),
       diffSide: pierreFocus.side,
     };
-    if (pierreVisualAnchor && pierreVisualAnchor.path === pierreFocus.path) {
-      const start = Math.min(pierreVisualAnchor.line, pierreFocus.line);
-      const end = Math.max(pierreVisualAnchor.line, pierreFocus.line);
-      const side = pierreVisualAnchor.side === 'old' ? 'deletions' : 'additions';
-      pierreView.viewer.setSelectedLines({ id: pierreFocus.path, range: { start: start, end: end, side: side, endSide: side } });
-    } else {
-      pierreView.setSelectedLine(pierreFocus.path, pierreFocus.line, pierreFocus.side);
-    }
+    const range = pierreKeyboardRange();
+    const side = range.side === 'old' ? 'deletions' : 'additions';
+    pierreView.viewer.setSelectedLines({ id: pierreFocus.path, range: { start: range.startLine, end: range.endLine, side: side, endSide: side } });
     pierreSelectionShown = true;
     pierreView.scrollToLine(pierreFocus.path, pierreFocus.line, pierreFocus.side, 'nearest');
     updateTreeActive(pierreFocus.path);
@@ -8935,18 +8938,16 @@
         if (pierreView) {
           if (!pierreFocus) return;
           const anchor = pierreVisualAnchor && pierreVisualAnchor.path === pierreFocus.path ? pierreVisualAnchor : pierreFocus;
-          const start = Math.min(anchor.line, pierreFocus.line);
+          const range = pierreKeyboardRange();
           pierreVisualAnchor = null;
           document.body.classList.remove('visual-mode');
           if (pierreFocus.block !== undefined) {
             clearPierreDocVisual();
             openForm({ filePath: pierreFocus.path, afterBlockIndex: Math.max(anchor.block, pierreFocus.block),
-              startLine: start, endLine: Math.max(anchor.endLine, pierreFocus.endLine), editingId: null });
+              startLine: range.startLine, endLine: Math.max(anchor.endLine, pierreFocus.endLine), editingId: null });
             return;
           }
-          const end = Math.max(anchor.line, pierreFocus.line);
-          const side = anchor.side;
-          openForm({ filePath: pierreFocus.path, afterBlockIndex: null, startLine: start, endLine: end, editingId: null, side: side || undefined });
+          openForm({ filePath: pierreFocus.path, afterBlockIndex: null, startLine: range.startLine, endLine: range.endLine, editingId: null, side: range.side || undefined });
           return;
         }
         if (!focusedElement) return;

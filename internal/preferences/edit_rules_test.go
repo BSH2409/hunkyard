@@ -1,6 +1,9 @@
 package preferences
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -101,6 +104,61 @@ func TestPathSurfacesUseRepositoryRelativePaths(t *testing.T) {
 			if surface == unwanted {
 				t.Fatalf("parent directory chose surface %q: %v", unwanted, got)
 			}
+		}
+	}
+}
+
+func TestEditRulesFollowTheRepositoryOfTheFile(t *testing.T) {
+	repo, elsewhere := guardRepo(t), t.TempDir()
+	stage(t, repo, "web/main.rb")
+	for _, args := range [][]string{
+		{"commit", "-qm", "init"},
+		{"worktree", "add", "-q", "--detach", filepath.Join(repo, ".worktrees", "inner")},
+		{"worktree", "add", "-q", "--detach", filepath.Join(elsewhere, "linked")},
+		{"init", "-q", filepath.Join(repo, "vendor", "nested")},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	link := filepath.Join(elsewhere, "link")
+	for target, name := range map[string]string{filepath.Join(repo, "web"): link, elsewhere: filepath.Join(repo, "shared")} {
+		if err := os.Symlink(target, name); err != nil {
+			t.Skipf("symlink: %v", err)
+		}
+	}
+	web := filepath.Join(repo, "web")
+	for _, tc := range []struct {
+		description, cwd, file, name string
+		delivered                    bool
+	}{
+		{"a file beside the current folder", web, filepath.Join(repo, "lib", "new", "x.rb"), "lib/new/x.rb", true},
+		{"a file in the current folder", web, filepath.Join(web, "x.rb"), "web/x.rb", true},
+		{"a relative path", web, "x.rb", "web/x.rb", true},
+		{"a relative path that leaves the current folder", web, "../lib/x.rb", "lib/x.rb", true},
+		{"a linked worktree inside the repository", repo, filepath.Join(repo, ".worktrees", "inner", "lib", "x.rb"), "lib/x.rb", true},
+		{"a linked worktree elsewhere", web, filepath.Join(elsewhere, "linked", "lib", "x.rb"), "lib/x.rb", true},
+		{"a current folder reached through a symlink", link, filepath.Join(repo, "lib", "x.rb"), "lib/x.rb", true},
+		{"a file reached through a symlink", web, filepath.Join(link, "x.rb"), "web/x.rb", true},
+		{"a file outside the repository", web, filepath.Join(elsewhere, "x.rb"), "", false},
+		{"a file a symlink takes outside the repository", web, filepath.Join(repo, "shared", "x.rb"), "", false},
+		{"a repository nested in this one", repo, filepath.Join(repo, "vendor", "nested", "x.rb"), "", false},
+	} {
+		s := testStore(t)
+		key, err := RepositoryKey(tc.cwd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		directive := "Write Ruby method definitions over multiple lines."
+		if _, err := s.Capture(CaptureInput{Feedback: directive, Directive: directive, Scope: "repository", RepoKey: key, Surfaces: []string{"ruby"}, Explicit: true, Source: "cli", SessionID: "seed", TurnID: "seed"}); err != nil {
+			t.Fatal(err)
+		}
+		response := hookResponse(t, s, "PreToolUse", map[string]any{"session_id": "s1", "cwd": tc.cwd, "tool_name": "Edit", "tool_input": map[string]any{"file_path": tc.file}})
+		if got := strings.Contains(textField(record(response["hookSpecificOutput"])["additionalContext"]), directive); got != tc.delivered {
+			t.Errorf("%s: rule delivered = %v, want %v", tc.description, got, tc.delivered)
+		}
+		if file := editedFileFor(tc.file, tc.cwd); file.inside != tc.delivered || tc.delivered && file.name != tc.name {
+			t.Errorf("%s: %+v, want name %q", tc.description, file, tc.name)
 		}
 	}
 }

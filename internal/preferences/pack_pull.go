@@ -71,7 +71,7 @@ func (registry packRegistry) promptPacksInScope(repo string, place func() workin
 	names := []string{}
 	for _, name := range slices.Sorted(maps.Keys(registry.Packs)) {
 		entry := registry.Packs[name]
-		if entry.packScopeBlock(repo, place) == "" && len(entry.promptTopics()) > 0 {
+		if entry.Rules > 0 && entry.packScopeBlock(repo, place) == "" && len(entry.promptTopics()) > 0 {
 			names = append(names, name)
 		}
 	}

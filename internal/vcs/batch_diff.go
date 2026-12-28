@@ -184,6 +184,10 @@ func (g *GitVCS) NumstatAll(ctx context.Context, dir string, spec DiffSpec, chan
 			if readErr != nil {
 				continue
 			}
+			if IsBinary(string(data)) {
+				stats[fc.Path] = NumstatEntry{Binary: true}
+				continue
+			}
 			adds := strings.Count(string(data), "\n")
 			if len(data) > 0 && data[len(data)-1] != '\n' {
 				adds++

@@ -13,7 +13,7 @@ import (
 type UnsupportedFilterError struct{ Path string }
 
 func (e *UnsupportedFilterError) Error() string {
-	return fmt.Sprintf("local-only review cannot compare working-tree path %q with a Git filter; executable clean/process filters are disabled. Use a committed --range comparison", e.Path)
+	return fmt.Sprintf("cannot review the working tree: %q has a Git filter (Git LFS, for example), and Hunkyard never runs filter programs. Name the files or folders to review, such as `hunkyard src`, or compare commits with --range", e.Path)
 }
 
 // CheckWorkingTreeFilters inspects attributes without invoking their executable filters.

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -204,6 +205,7 @@ func buildRefreshedFileList(existing map[string]*FileEntry, changes []vcs.FileCh
 			if data, err := os.ReadFile(absPath); err == nil {
 				fe.Content = string(data)
 				fe.FileHash = fileHash(data)
+				fe.FileType = fileTypeOf(fc.Path, fe.Content)
 			}
 		}
 
@@ -470,6 +472,7 @@ func (s *Session) watchFileMtimes(stop <-chan struct{}) {
 				}
 				f.Content = string(data)
 				f.FileHash = hash
+				f.FileType = fileTypeOf(f.Path, f.Content)
 				s.mu.Unlock()
 				changed = true
 			}
@@ -613,6 +616,7 @@ func (s *Session) rereadFileContents(snapshotMarkdown bool) {
 		}
 		f.Content = string(data)
 		f.FileHash = hash
+		f.FileType = fileTypeOf(f.Path, f.Content)
 	}
 }
 
@@ -717,7 +721,7 @@ func (s *Session) buildFileEntry(absPath, repoRoot, baseRef string, vc vcs.VCS) 
 		Path:     relPath,
 		AbsPath:  absPath,
 		Status:   "modified",
-		FileType: detectFileType(absPath),
+		FileType: fileTypeOf(absPath, string(data)),
 		Content:  string(data),
 		FileHash: fileHash(data),
 		Comments: []Comment{},
@@ -826,6 +830,7 @@ func (s *Session) handleRoundCompleteFiles() {
 	sf := SnapshotsFile{RoundSnapshots: CloneRoundSnapshots(s.RoundSnapshots)}
 	for _, f := range s.Files {
 		f.roundBaseline = false
+		f.refreshedContent = ""
 	}
 	prev := s.ReviewRound
 	s.ReviewRound++
@@ -1114,7 +1119,7 @@ func (s *Session) carryForwardCommentsOf(onlyEditedFiles bool) {
 func (s *Session) carryForwardFileComments(f *FileEntry) {
 	s.mu.RLock()
 	round := s.ReviewRound
-	prevContent := f.PreviousContent
+	prevContent := cmp.Or(f.refreshedContent, f.PreviousContent)
 	currContent := f.Content
 	prevComments := make([]Comment, len(f.PreviousComments))
 	copy(prevComments, f.PreviousComments)
@@ -1128,10 +1133,6 @@ func (s *Session) carryForwardFileComments(f *FileEntry) {
 	lineMap := diff.MapOldLineToNew(entries)
 
 	newLines := diff.SplitLines(currContent)
-	newLineCount := len(newLines)
-	if newLineCount == 0 {
-		newLineCount = 1
-	}
 
 	s.mu.Lock()
 	// Preserve any comments added between SignalRoundComplete (which clears
@@ -1168,25 +1169,15 @@ func (s *Session) carryForwardFileComments(f *FileEntry) {
 			continue
 		}
 
-		// File-level comments have no line references. Old-side comments
-		// reference the base ref which doesn't change between rounds.
-		if c.Scope == "file" || c.Side == "old" {
+		if !followsNewText(c) {
 			f.Comments = append(f.Comments, carryForwardComment(c, now))
 			continue
 		}
-		newStart, newEnd := remapLines(lineMap, c.StartLine, c.EndLine, newLineCount)
-		carried := carryForwardComment(c, now)
-		carried.StartLine = newStart
-		carried.EndLine = newEnd
-
+		carried := placeComment(carryForwardComment(c, now), lineMap, newLines)
 		if c.Anchor != "" {
-			corrStart, corrEnd, drift := verifyAndCorrectPosition(newLines, c.Anchor, newStart, newEnd)
-			carried.StartLine = corrStart
-			carried.EndLine = corrEnd
-			carried.Drifted = drift != 0
 			if agentClaimedFixInRound(c, round) {
 				carried.ClaimUnchangedRound = 0
-				if linesEqualAnchor(newLines, corrStart, corrEnd, c.Anchor) {
+				if linesEqualAnchor(newLines, carried.StartLine, carried.EndLine, c.Anchor) {
 					carried.ClaimUnchangedRound = round
 					carried.Resolved = false
 					carried.ResolvedRound = 0

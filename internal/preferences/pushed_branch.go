@@ -113,3 +113,33 @@ func workingTreeRoot(dir string) string {
 		dir = parent
 	}
 }
+
+// Outside Git it is the folder itself.
+func repositoryRoot(cwd string) string {
+	folder := realFolder(cwd)
+	return cmp.Or(workingTreeRoot(folder), folder)
+}
+
+// Git finds a repository from the real folder. An edit may be about to create
+// the last part of it.
+func realFolder(dir string) string {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		return resolved
+	}
+	parent := filepath.Dir(dir)
+	if parent == dir {
+		return dir
+	}
+	return filepath.Join(realFolder(parent), filepath.Base(dir))
+}
+
+func sharedGitDir(root string) string {
+	dir := filepath.Join(root, ".git")
+	if pointer, err := os.ReadFile(dir); err == nil {
+		dir = resolveDir(root, strings.TrimSpace(strings.TrimPrefix(string(pointer), "gitdir:")))
+	}
+	if shared, err := os.ReadFile(filepath.Join(dir, "commondir")); err == nil {
+		dir = resolveDir(dir, strings.TrimSpace(string(shared)))
+	}
+	return dir
+}

@@ -159,6 +159,10 @@ type FileEntry struct {
 	PreviousContent  string    `json:"-"`
 	PreviousComments []Comment `json:"-"`
 	roundBaseline    bool
+	// The text the last Refresh showed, when it came after PreviousContent.
+	refreshedContent string
+	// The hash saved with the comments read from the review file.
+	commentsHash string
 
 	// Content, FileHash, DiffHunks and Lazy are published together under
 	// Session.mu (see finishLoad), so readers must hold that lock.
@@ -267,6 +271,7 @@ func (s *Session) finishLoad(fe *FileEntry, content, hash string, hunks []vcs.Di
 		fe.DiffHunks = nil
 	}
 	fe.Lazy = false
+	s.placeSavedCommentsLocked(fe)
 }
 
 func (fe *FileEntry) ensureLoaded(s *Session, repoRoot, baseRef string, v vcs.VCS) error {
@@ -286,13 +291,11 @@ func (fe *FileEntry) loadWorkingTree(s *Session, diff func() []vcs.DiffHunk) err
 		var hunks []vcs.DiffHunk
 
 		if fe.Status != "deleted" {
-			data, err := os.ReadFile(fe.AbsPath)
-			if err != nil {
-				fe.loadErr = fmt.Errorf("reading %s: %w", fe.Path, err)
-				return
+			// As in populateEagerFile, one that cannot be read has no content.
+			if data, err := os.ReadFile(fe.AbsPath); err == nil {
+				content = string(data)
+				hash = fileHash(data)
 			}
-			content = string(data)
-			hash = fileHash(data)
 		}
 
 		// Deleted files diff too: their hunks are the removed lines.
@@ -451,6 +454,8 @@ type Session struct {
 	RoundSnapshots map[string]map[int]RoundSnapshot
 
 	sessionStarted atomic.Uint32
+	// Comments moved before the session started, not saved yet.
+	movedBeforeStart bool
 
 	deletedCommentIDs map[string]map[string]struct{}
 
@@ -563,10 +568,12 @@ func populateLazyFile(fe *FileEntry, fc vcs.FileChange, numstats map[string]vcs.
 	fe.Lazy = true
 	fe.Comments = []Comment{}
 	if ns, ok := numstats[fc.Path]; ok {
+		fe.FileType = countedFileType(fc.Path, ns)
 		fe.LazyAdditions = ns.Additions
 		fe.LazyDeletions = ns.Deletions
 	} else if diskFallback && fe.FileType != "binary" && (fc.Status == "untracked" || fc.Status == "added") {
-		if data, err := os.ReadFile(fe.AbsPath); err == nil {
+		data, err := os.ReadFile(fe.AbsPath)
+		if fe.FileType = fileTypeOf(fc.Path, string(data)); err == nil && fe.FileType != "binary" {
 			fe.LazyAdditions = strings.Count(string(data), "\n")
 			if len(data) > 0 && data[len(data)-1] != '\n' {
 				fe.LazyAdditions++
@@ -640,6 +647,7 @@ func populateEagerFile(fe *FileEntry, fc vcs.FileChange, baseRef, root string, v
 		if data, err := os.ReadFile(fe.AbsPath); err == nil {
 			fe.Content = string(data)
 			fe.FileHash = fileHash(data)
+			fe.FileType = fileTypeOf(fc.Path, fe.Content)
 		}
 	}
 	switch {
@@ -944,7 +952,7 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 			Path:     relPath,
 			AbsPath:  absPath,
 			Status:   "modified",
-			FileType: detectFileType(absPath),
+			FileType: fileTypeOf(absPath, string(data)),
 			Content:  string(data),
 			FileHash: fileHash(data),
 			Comments: []Comment{},
@@ -1101,6 +1109,20 @@ func detectFileType(path string) string {
 		return "markdown"
 	}
 	return "code"
+}
+
+func fileTypeOf(path, content string) string {
+	if vcs.IsBinary(content) {
+		return "binary"
+	}
+	return detectFileType(path)
+}
+
+func countedFileType(path string, stat vcs.NumstatEntry) string {
+	if stat.Binary {
+		return "binary"
+	}
+	return detectFileType(path)
 }
 
 func extractAnchor(content string, startLine, endLine int) string {
@@ -1584,8 +1606,12 @@ func (s *Session) RefreshFileContent() {
 		}
 		newHash := fileHash(data)
 		if newHash != f.FileHash {
+			from := f.commentedText()
 			f.Content = string(data)
 			f.FileHash = newHash
+			if s.moveCommentsLocked(f, from) {
+				s.scheduleWrite()
+			}
 		}
 	}
 }
@@ -1870,7 +1896,7 @@ func (s *Session) EnsureFileEntry(path string) bool {
 		Path:     path,
 		AbsPath:  absPath,
 		Status:   status,
-		FileType: detectFileType(path),
+		FileType: fileTypeOf(path, string(data)),
 		Content:  string(data),
 		FileHash: fileHash(data),
 		Comments: []Comment{},
@@ -2117,6 +2143,7 @@ func (s *Session) ClearAllComments() {
 		f.PreviousComments = nil
 		f.PreviousContent = ""
 		f.roundBaseline = false
+		f.refreshedContent = ""
 		filtered = append(filtered, f)
 	}
 	s.Files = filtered
@@ -2149,7 +2176,12 @@ func (s *Session) ClearAllComments() {
 	}
 }
 
-func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // inherent complexity: rollback, recompute diffs, preserve comments
+func (s *Session) ChangeBaseBranch(branch string) error {
+	return s.loadAgainstBase(branch, "")
+}
+
+// An empty baseRef means the merge base of branch and HEAD.
+func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyclo // inherent complexity: rollback, recompute diffs, preserve comments
 	s.mu.RLock()
 	mode := s.Mode
 	v := s.VCS
@@ -2162,11 +2194,16 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	}
 	loaded := s.beginTreeLoad(v)
 
-	mb, err := v.MergeBase(branch)
-	if err != nil {
-		mb, err = v.MergeBase("origin/" + branch)
+	pinned := baseRef != ""
+	mb := baseRef
+	var err error
+	if !pinned {
+		mb, err = v.MergeBase(branch)
 		if err != nil {
-			return fmt.Errorf("cannot compute merge-base with %s: %w", branch, err)
+			mb, err = v.MergeBase("origin/" + branch)
+			if err != nil {
+				return fmt.Errorf("cannot compute merge-base with %s: %w", branch, err)
+			}
 		}
 	}
 
@@ -2186,7 +2223,7 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	s.mu.Unlock()
 
 	var changes []vcs.FileChange
-	if currentBranch != branch {
+	if pinned || currentBranch != branch {
 		changes, err = v.ChangedFilesFromBaseInDir(mb, repoRoot)
 	} else {
 		changes, err = v.WorkingTreeChangesAgainstHEAD(repoRoot)
@@ -2208,12 +2245,16 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	}
 
 	newFiles := loadWorkingTreeFiles(v, repoRoot, mb, changes)
+	// Comments follow their code into the new text, which has to be there.
+	_ = s.ensureFilesLoaded(s.commentedAmong(newFiles))
 
 	s.mu.Lock()
 	// Capture comments only when the replacement list is ready, so comment
 	// mutations made while the VCS work ran are included in the new entries.
 	commentsByPath := make(map[string][]Comment, len(s.Files))
+	textByPath := make(map[string]string, len(s.Files))
 	for _, f := range s.Files {
+		textByPath[f.Path] = f.Content
 		if len(f.Comments) > 0 {
 			commentsByPath[f.Path] = f.Comments
 		}
@@ -2239,6 +2280,13 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 		commentFiles[path] = HunkyardJSONFile{Comments: comments}
 	}
 	s.appendOrphanedFiles(commentFiles)
+	moved := false
+	for _, f := range newFiles {
+		moved = s.moveCommentsLocked(f, cmp.Or(textByPath[f.Path], textByPath[f.OldPath])) || moved
+	}
+	if moved {
+		s.scheduleWrite()
+	}
 	s.mu.Unlock()
 
 	if len(renamedPaths) > 0 {
@@ -2328,11 +2376,13 @@ func (s *Session) loadHunkyardJSON() {
 		return
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.writeTimer != nil {
 		s.writeTimer.Stop()
 	}
 	s.loadHunkyardJSONLocked()
+	listed := slices.Clone(s.Files)
+	s.mu.Unlock()
+	_ = s.ensureFilesLoaded(s.commentedAmong(listed))
 }
 
 func (s *Session) restoreFileCommentsLocked(cj *HunkyardJSON) {
@@ -2345,6 +2395,7 @@ func (s *Session) restoreFileCommentsLocked(cj *HunkyardJSON) {
 			continue
 		}
 		f.Comments = cf.Comments
+		f.commentsHash = cf.FileHash
 		normalizeLoadedComments(f.Comments)
 	}
 }
@@ -2391,6 +2442,9 @@ func (s *Session) loadHunkyardJSONLocked() {
 	s.restoreFileCommentsLocked(&cj)
 
 	s.appendOrphanedFiles(cj.Files)
+	for _, f := range s.Files {
+		s.placeSavedCommentsLocked(f)
+	}
 
 	s.reviewComments = cj.ReviewComments
 	s.reviewChecklist = slices.Clone(cj.ReviewChecklist)
@@ -2649,14 +2703,15 @@ func (s *Session) GetFileSnapshotFromDisk(path string) (map[string]any, bool) {
 		return nil, false
 	}
 	content := string(data)
-	if detectFileType(path) == "binary" {
+	fileType := fileTypeOf(path, content)
+	if fileType == "binary" {
 		content = ""
 	}
 	return map[string]any{
 		"path":      path,
 		"status":    "modified",
 		"view_id":   viewID,
-		"file_type": detectFileType(path),
+		"file_type": fileType,
 		"content":   content,
 		"file_hash": fileHash(data),
 	}, true

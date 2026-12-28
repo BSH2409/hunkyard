@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
@@ -30,7 +31,18 @@ func (s *Session) SetRuleVerdictRecorder(fn func(ruleID, verdict string) error) 
 
 func (s *Session) RunRuleChecks() ReplaceResult {
 	s.mu.RLock()
-	checker := s.ruleChecker
+	checker, listed := s.ruleChecker, slices.Clone(s.Files)
+	s.mu.RUnlock()
+	if checker == nil {
+		return ReplaceResult{}
+	}
+	_ = s.loadWithOneDiff(listed)
+	for _, f := range listed {
+		if err := s.ensureFileLoaded(f); err != nil {
+			log.Printf("Warning: rule checks skip %s: %v", f.Path, err)
+		}
+	}
+	s.mu.RLock()
 	var files []preferences.ChangedFile
 	for _, f := range s.Files {
 		changed := preferences.ChangedFile{Path: f.Path, Content: f.Content}
@@ -44,9 +56,6 @@ func (s *Session) RunRuleChecks() ReplaceResult {
 		files = append(files, changed)
 	}
 	s.mu.RUnlock()
-	if checker == nil {
-		return ReplaceResult{}
-	}
 	findings := checker(files)
 	incoming := make([]MachineComment, 0, len(findings))
 	for _, f := range findings {

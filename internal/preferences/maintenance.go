@@ -21,6 +21,9 @@ func (b maintenanceBatch) document() map[string]any {
 	if len(b.separatedPairs) > 0 {
 		document["separated_pairs"] = b.separatedPairs
 	}
+	if len(b.guardedRules) > 0 {
+		document["guarded_rules"] = b.guardedRules
+	}
 	return document
 }
 
@@ -125,6 +128,7 @@ func (s *Store) buildMaintenanceBatch(repair bool) (maintenanceBatch, *generatio
 	batch.rules = cloneRules(catalog.rules)
 	batch.candidateReview = oldestCandidates(catalog.rules)
 	batch.separatedPairs = s.separatedPairs()
+	batch.guardedRules = s.guardedRuleIDs()
 	read := func() error {
 		entries, err := s.pending(repair)
 		if err != nil {
@@ -236,6 +240,8 @@ func (s *Store) maintain(mode string, proposal []byte) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
+		actions, _ := mapArray(validated.document["actions"])
+		s.moveGuardsAfterMerges(actions)
 		if err := s.interrupt("maintenance_published"); err != nil {
 			return err
 		}
@@ -248,8 +254,8 @@ func (s *Store) maintain(mode string, proposal []byte) (map[string]any, error) {
 		}
 		result["status"] = "success"
 		result["generation_id"] = id
-		actions, _ := validated.document["actions"].([]any)
-		for _, event := range proposalActivity(actions, batch.observations) {
+		applied, _ := validated.document["actions"].([]any)
+		for _, event := range proposalActivity(applied, batch.observations) {
 			if err := s.recordActivity(event); err != nil {
 				fmt.Fprintf(os.Stderr, "preferences: activity not recorded: %v\n", err)
 			}

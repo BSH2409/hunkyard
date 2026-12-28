@@ -58,7 +58,7 @@ func shellFileWork(command, cwd string) fileWork {
 			}
 			continue
 		}
-		files := existingFiles(c.words[1:], dir)
+		files := filesOfKnownType(c.words[1:], dir)
 		if !editsInPlace(c.words) {
 			work.named = append(work.named, files...)
 			continue
@@ -94,9 +94,9 @@ var (
 	perlInPlace = regexp.MustCompile(`^-[pnl0\d]*i`)
 )
 
-// existingFiles are the files with a known type that words name, directly or
+// filesOfKnownType are the files with a known type that words name, directly or
 // as a glob, where one match stands for all.
-func existingFiles(words []string, dir string) []string {
+func filesOfKnownType(words []string, dir string) []string {
 	var files []string
 	for _, word := range words {
 		if fileType(word) == "" {

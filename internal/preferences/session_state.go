@@ -12,6 +12,7 @@ type sessionState struct {
 	StopBlockedTurn  string                   `json:"stop_blocked_turn,omitempty"`
 	TurnDiffDigest   string                   `json:"turn_diff_digest,omitempty"`
 	TurnAddedLines   []string                 `json:"turn_added_lines,omitempty"`
+	TurnStart        *turnStart               `json:"turn_start,omitempty"`
 	NotifiedBatchIDs []string                 `json:"notified_batch_ids,omitempty"`
 	InterruptedAt    string                   `json:"interrupted_at,omitempty"`
 	WakeToken        string                   `json:"wake_token,omitempty"`

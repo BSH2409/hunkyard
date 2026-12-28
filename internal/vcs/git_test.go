@@ -809,6 +809,27 @@ func TestChangedFilesUnstaged(t *testing.T) {
 	}
 }
 
+func TestChangedFilesUnstaged_FromSubfolder(t *testing.T) {
+	dir := testutil.InitTestRepo(t)
+	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Unstaged change")
+	testutil.WriteFile(t, filepath.Join(dir, "top.txt"), "top\n")
+	testutil.WriteFile(t, filepath.Join(dir, "sub", "new.txt"), "new\n")
+	t.Chdir(filepath.Join(dir, "sub"))
+
+	unstaged, err := changedFilesUnstaged()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, c := range unstaged {
+		got[c.Path] = c.Status
+	}
+	want := map[string]string{"README.md": "modified", "top.txt": "untracked", "sub/new.txt": "untracked"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("unstaged from a subfolder = %v, want %v", got, want)
+	}
+}
+
 func TestChangedFilesUnstaged_IncludesUntracked(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	origDir, _ := os.Getwd()

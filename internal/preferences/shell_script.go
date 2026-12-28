@@ -10,15 +10,24 @@ import (
 	"strings"
 )
 
-// redirections and leading assignments, the folder an earlier `cd` moved to
-// ("" for the folder the shell starts in), and its input where that is known.
 type shellCommand struct {
-	words []string
-	dir   string
-	input string
+	words  []string
+	dir    string
+	input  string
+	output string
+	files  map[string]string // the script's, by the end of it
 }
 
 const unresolvedText = "\x00"
+
+// One word that stands for several, from braces or a loop variable. It counts
+// as unresolved wherever expandAlternatives is not called.
+const (
+	alternativesStart = unresolvedText + "{"
+	alternativesNext  = unresolvedText + ","
+	alternativesEnd   = unresolvedText + "}"
+	alternativesLimit = 64
+)
 
 // Bounds the nested scripts read for one command, so a script that runs itself
 // ends.
@@ -32,8 +41,28 @@ var (
 	shellParameter    = regexp.MustCompile(`^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\}|\{[^}]*\}|[0-9?@*#!$-])`)
 	shellRedirection  = regexp.MustCompile(`^(?:\d*|&)(<<<|<<-?|<>|<&|<|>>|>&|>\||>)`)
 	shellHome         = regexp.MustCompile(`^~(?:[/\s;&|)]|$)`)
+	shellBraces       = regexp.MustCompile(`^\{[^{}\s'"$` + "`" + `;&|()<>\\]*,[^{}\s'"$` + "`" + `;&|()<>\\]*\}`)
 	hereDocumentName  = regexp.MustCompile(`^[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|(\\?)([\w.-]+))`)
 )
+
+// Commands that run the command after them, with their options that take a
+// value and the operands before that command.
+var commandPrefixes = map[string]struct {
+	valued   []string
+	operands int
+}{
+	"command": {},
+	"env":     {valued: []string{"-u", "--unset", "-C", "--chdir"}},
+	"exec":    {valued: []string{"-a"}},
+	"ionice":  {valued: []string{"-c", "-n"}},
+	"nice":    {valued: []string{"-n", "--adjustment"}},
+	"nohup":   {},
+	"setsid":  {},
+	"stdbuf":  {valued: []string{"-i", "-o", "-e"}},
+	"sudo":    {valued: []string{"-u", "-g", "-h", "-p", "-C", "-D"}},
+	"time":    {valued: []string{"-f", "-o"}},
+	"timeout": {valued: []string{"-k", "--kill-after", "-s", "--signal"}, operands: 1},
+}
 
 type shellReader struct {
 	source    string
@@ -224,6 +253,10 @@ func (r *shellReader) readWord() string {
 		case r.at == start && shellHome.MatchString(rest):
 			word.WriteString(r.variables["HOME"])
 			r.at++
+		case shellBraces.MatchString(rest):
+			braces := shellBraces.FindString(rest)
+			word.WriteString(alternatives(strings.Split(braces[1:len(braces)-1], ",")))
+			r.at += len(braces)
 		default:
 			word.WriteByte(c)
 			r.at++
@@ -373,6 +406,9 @@ func (r *shellReader) run(command pendingCommand) {
 		r.assign(args)
 	case name == "for" && len(args) > 0:
 		delete(r.variables, args[0])
+		if values := expandAlternatives(args[1:]); len(values) > 1 && values[0] == "in" && !slices.ContainsFunc(values, func(value string) bool { return strings.Contains(value, unresolvedText) }) {
+			r.variables[args[0]] = alternatives(values[1:])
+		}
 	case name == "cd":
 		r.changeDir(args)
 	case (name == "." || name == "source") && len(args) > 0:
@@ -381,19 +417,55 @@ func (r *shellReader) run(command pendingCommand) {
 	case shellInterpreters[name]:
 		r.runScript(r.interpreted(command))
 	default:
-		r.script.commands = append(r.script.commands, shellCommand{command.words, r.dir, command.input})
+		r.script.commands = append(r.script.commands, shellCommand{command.words, r.dir, command.input, command.output, r.script.files})
 		r.runScript(r.startedScript(command))
 	}
 }
 
 func (r *shellReader) applyEnvironment(words []string) []string {
-	for i, word := range words {
-		if !shellAssignment.MatchString(word) && path.Base(word) != "env" {
+	for i := 0; i < len(words); {
+		prefix, known := commandPrefixes[path.Base(words[i])]
+		switch {
+		case shellAssignment.MatchString(words[i]):
+			i++
+		case !known:
 			return words[i:]
+		default:
+			i++
+			for i < len(words) && strings.HasPrefix(words[i], "-") {
+				if slices.Contains(prefix.valued, words[i]) {
+					i++
+				}
+				i++
+			}
+			i += prefix.operands
 		}
 	}
 	r.assign(words)
 	return nil
+}
+
+func alternatives(words []string) string {
+	return alternativesStart + strings.Join(words, alternativesNext) + alternativesEnd
+}
+
+func expandAlternatives(words []string) []string {
+	var expanded []string
+	for i, word := range words {
+		before, rest, found := strings.Cut(word, alternativesStart)
+		choices, after, closed := strings.Cut(rest, alternativesEnd)
+		if !found || !closed || len(expanded) > alternativesLimit {
+			expanded = append(expanded, word)
+			continue
+		}
+		for choice := range strings.SplitSeq(choices, alternativesNext) {
+			expanded = append(expanded, expandAlternatives([]string{before + choice + after})...)
+		}
+		if len(expanded) > alternativesLimit {
+			return append(expanded[:alternativesLimit], words[i+1:]...)
+		}
+	}
+	return expanded
 }
 
 func (r *shellReader) startedScript(command pendingCommand) string {

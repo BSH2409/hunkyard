@@ -42,7 +42,7 @@ func TestGitActionsReadWhatTheShellRuns(t *testing.T) {
 		{name: "folder only the shell knows", command: "cd shop && cd $(ls | head -1) && git push", verb: "push", dir: "shop"},
 		{name: "message only the shell knows", command: `git commit -m "Fix #$n"`, verb: "commit"},
 		{name: "message quoting a command", command: "git commit -m 'Run `x`'", verb: "commit", msg: "Run `x`"},
-		{name: "message on standard input", command: hereDocumentOf("git commit -F -", "Fix totals"), verb: "commit"},
+		{name: "message on standard input", command: hereDocumentOf("git commit -F -", "Fix totals"), verb: "commit", msg: "Fix totals"},
 		{name: "message in a here-document", command: `git commit -m "$(` + hereDocumentOf("cat", "Don't \"round\" (twice)") + "\n)\"", verb: "commit", msg: "Don't \"round\" (twice)"},
 
 		{name: "text written to a file", command: hereDocumentOf("cat > notes.md", "git commit -m a")},
@@ -75,17 +75,26 @@ func TestGitActionsReadWhatTheShellRuns(t *testing.T) {
 
 func TestGuardReadsShellSyntax(t *testing.T) {
 	s, _ := guardedStore(t, "commit_message_format", `^Refs #\d+: `)
+	folder := t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, "existing.txt"), []byte("wip\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for name, tc := range map[string]struct {
 		command string
 		blocked bool
 	}{
-		"parentheses":     {"(git commit -m wip)", true},
-		"condition":       {"if true; then git commit -m wip; fi", true},
-		"text":            {hereDocumentOf("cat > notes.md", "git commit -m wip"), false},
-		"matching":        {"(git commit -m 'Refs #1: Fix totals')", false},
-		"unknown message": {`git commit -m "Refs #$n: Fix totals"`, false},
+		"parentheses":                  {"(git commit -m wip)", true},
+		"condition":                    {"if true; then git commit -m wip; fi", true},
+		"text":                         {hereDocumentOf("cat > notes.md", "git commit -m wip"), false},
+		"matching":                     {"(git commit -m 'Refs #1: Fix totals')", false},
+		"unknown message":              {`git commit -m "Refs #$n: Fix totals"`, false},
+		"message written to a file":    {hereDocumentOf("cat > msg.txt", "wip") + "\ngit commit -F msg.txt", true},
+		"message on standard input":    {hereDocumentOf("git commit --file=-", "wip"), true},
+		"message in an existing file":  {"git commit -aF existing.txt", true},
+		"matching message in a file":   {hereDocumentOf("cat > msg.txt", "Refs #1: Fix totals") + "\ngit commit -F msg.txt", false},
+		"message file nobody can read": {"git commit -F missing.txt", false},
 	} {
-		if blocked, reason := denied(preToolUse(t, s, "s1", t.TempDir(), tc.command)); blocked != tc.blocked {
+		if blocked, reason := denied(preToolUse(t, s, "s1", folder, tc.command)); blocked != tc.blocked {
 			t.Errorf("%s: %q blocked = %v %q", name, tc.command, blocked, reason)
 		}
 	}

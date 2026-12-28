@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -65,7 +66,11 @@ func TestStaleReviewRetention(t *testing.T) {
 				{"paused/paused.json", "{}", true},
 				{"active.json/review.json", oldReview, false},
 				{"archived/review.json", oldReview, false},
+				{"archived/review-snapshots/s.json", "{}", false},
 				{"archived/feedback/state.json", "{}", false},
+				{"approved/review-snapshots/s.json", "{}", false},
+				{"approved/feedback/state.json", "{}", false},
+				{"approved/activity", "", true},
 				{"recent/paused.json", "{}", false},
 			} {
 				path := filepath.Join(reviews, fixture.file)
@@ -84,15 +89,18 @@ func TestStaleReviewRetention(t *testing.T) {
 
 			caller.run(t)
 
-			for _, name := range []string{"legacy.json", "legacy.json.snapshots.json", "folder", "orphan", "paused"} {
+			for _, name := range []string{"legacy.json", "legacy.json.snapshots.json", "folder", "orphan", "paused", "archived/review.json", "archived/review-snapshots", "approved/review-snapshots"} {
 				if _, err := os.Stat(filepath.Join(reviews, name)); !os.IsNotExist(err) {
 					t.Errorf("%s should be deleted, stat error = %v", name, err)
 				}
 			}
-			for _, name := range []string{"active.json/review.json", "archived/feedback/state.json", "recent/paused.json"} {
+			for _, name := range []string{"active.json/review.json", "archived/feedback/state.json", "approved/feedback/state.json", "recent/paused.json"} {
 				if _, err := os.Stat(filepath.Join(reviews, name)); err != nil {
 					t.Errorf("%s should be retained, stat error = %v", name, err)
 				}
+			}
+			if left := session.FindStaleReviews(reviews, -1); slices.ContainsFunc(left, func(r session.StaleReview) bool { return r.Key == "archived" || r.Key == "approved" }) {
+				t.Errorf("a cleaned review is offered again: %+v", left)
 			}
 			if _, err := daemon.ReadSessionFile("active"); err != nil {
 				t.Errorf("active session should be retained: %v", err)

@@ -25,6 +25,8 @@ func gitOutput(dir string, args ...string) string {
 	return string(out)
 }
 
+// Git lists untracked files only below the folder it runs in, so dir is the
+// repository root here and in changedFiles.
 func workingDiffDigest(dir string) string {
 	var state strings.Builder
 	state.WriteString(gitOutput(dir, append([]string{"diff", "HEAD"}, plainDiff...)...))
@@ -88,19 +90,18 @@ func readPatch(patch io.Reader, added func(AddedLine), other func(string)) error
 	return scanner.Err()
 }
 
-func changedFiles(dir string) []ChangedFile {
-	root := strings.TrimSpace(gitOutput(dir, "rev-parse", "--show-toplevel"))
+func changedFiles(dir, base string) []ChangedFile {
 	var files []ChangedFile
-	patch := gitOutput(dir, append([]string{"-c", "core.quotepath=off", "diff", "HEAD"}, plainDiff...)...)
+	patch := gitOutput(dir, append([]string{"-c", "core.quotepath=off", "diff", base}, plainDiff...)...)
 	_ = readPatch(strings.NewReader(patch), func(line AddedLine) {
 		if len(files) == 0 || files[len(files)-1].Path != line.Path {
-			content, _ := os.ReadFile(filepath.Join(root, line.Path))
+			content, _ := os.ReadFile(filepath.Join(dir, line.Path))
 			files = append(files, ChangedFile{Path: line.Path, Content: string(content)})
 		}
 		last := &files[len(files)-1]
 		last.Added = append(last.Added, line)
 	}, func(string) {})
-	// New files the agent has not staged are not in `git diff HEAD`.
+	// New files the agent has not staged are not in `git diff`.
 	for _, name := range untrackedFiles(dir) {
 		info, err := os.Stat(filepath.Join(dir, name))
 		if err != nil || !info.Mode().IsRegular() || info.Size() > untrackedFileLimit {

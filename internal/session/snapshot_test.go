@@ -2,7 +2,9 @@ package session
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -384,5 +386,64 @@ func TestCommitRangeRemainsAvailableWithGitFilters(t *testing.T) {
 	snapshot, err := s.CaptureReviewSnapshot()
 	if err != nil || len(snapshot.Files) != 1 || string(snapshot.Files[0].Content) != "# Updated\n" {
 		t.Fatal("raw commit comparison unavailable", snapshot, err)
+	}
+}
+
+func TestNewBinaryFileWithoutAKnownExtensionHasNoLines(t *testing.T) {
+	dir := initTestRepo(t)
+	t.Chdir(dir)
+	setHome(t, t.TempDir())
+	gitT(t, dir, "checkout", "-b", "feature")
+	const program = "\x7fELF\x00\x01\nlooks\nlike\nlines\n"
+	const count = lazyFileThreshold + 3
+	writeFile(t, filepath.Join(dir, "committed"), program)
+	gitT(t, dir, "add", "committed")
+	gitT(t, dir, "commit", "-m", "Add a program")
+	writeFile(t, filepath.Join(dir, "staged.parquet"), program)
+	gitT(t, dir, "add", "staged.parquet")
+	for i := range count - 2 {
+		writeFile(t, filepath.Join(dir, fmt.Sprintf("untracked%02d", i)), program)
+	}
+
+	check := func(view string, files []SessionFileInfo, want int) {
+		t.Helper()
+		if len(files) != want {
+			t.Errorf("%s lists %d files, want %d", view, len(files), want)
+		}
+		for _, f := range files {
+			if f.FileType != "binary" || f.Additions != 0 {
+				t.Errorf("%s: %s is %s with %d added lines (lazy %v)", view, f.Path, f.FileType, f.Additions, f.Lazy)
+			}
+		}
+	}
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ReviewDir = filepath.Join(t.TempDir(), "review")
+	t.Cleanup(s.QuiesceForTest)
+	check("the review", s.GetSessionInfo().Files, count)
+	check("Unstaged", s.GetSessionInfoScoped(context.Background(), "unstaged", "").Files, count-2)
+	check("Staged", s.GetSessionInfoScoped(context.Background(), "staged", "").Files, 1)
+	for _, f := range s.GetSessionInfo().Files {
+		snapshot, _ := s.GetFileSnapshot(f.Path)
+		diff, _ := s.GetFileDiffSnapshot(f.Path, false)
+		if hunks, _ := diff["hunks"].([]vcs.DiffHunk); snapshot["content"] != "" || len(hunks) != 0 {
+			t.Errorf("%s is sent as text: %q, %d hunks", f.Path, snapshot["content"], len(hunks))
+		}
+	}
+
+	for scope, path := range map[string]string{"staged": "staged.parquet", "unstaged": "untracked00"} {
+		if diff, _ := s.GetFileDiffSnapshotScoped(path, scope, "", false); diff["content"] != "" {
+			t.Errorf("%s sends %q", scope, diff["content"])
+		}
+	}
+
+	writeFile(t, filepath.Join(dir, "untracked00"), "a script\n")
+	s.mu.Lock()
+	s.rereadFileContents(true)
+	s.mu.Unlock()
+	if f := s.FileByPathForTest("untracked00"); f == nil || f.FileType != "code" {
+		t.Errorf("a file that became text is %+v", f)
 	}
 }
