@@ -1,13 +1,10 @@
 package preferences
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -203,141 +200,6 @@ func (s *Store) writeOverrides(overrides []override) error {
 	return atomicReplace(s.dataPath("overrides.json"), append(encoded, '\n'))
 }
 
-func gitLines(dir string, args ...string) []string {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
-	if err != nil {
-		return nil
-	}
-	return strings.Fields(string(out))
-}
-
-// The index is read before the shell command runs, so the staging and
-// unstaging that comes before the commit in the same command is applied to it
-// here.
-func pathsToCommit(action gitAction, command, shellDir, dir string) []string {
-	paths := gitLines(dir, "diff", "--cached", "--name-only")
-	for _, run := range readShellCommands(command)[:action.Position] {
-		segmentDir, rest, ok := gitSubcommand(run.words, resolveDir(shellDir, run.dir))
-		if !ok {
-			continue
-		}
-		paths = append(paths, pathsAdded(rest, segmentDir)...)
-		unstaged := pathsUnstaged(rest, segmentDir)
-		paths = slices.DeleteFunc(paths, func(name string) bool { return slices.Contains(unstaged, name) })
-	}
-	if action.All {
-		paths = append(paths, gitLines(dir, "diff", "--name-only")...)
-	}
-	if len(action.Paths) == 0 {
-		return paths
-	}
-	specs := append([]string{"--"}, action.Paths...)
-	untracked := gitLines(dir, append([]string{"ls-files", "--full-name", "--others"}, specs...)...)
-	paths = slices.DeleteFunc(paths, func(name string) bool { return !slices.Contains(untracked, name) })
-	return append(paths, gitLines(dir, append([]string{"diff", "HEAD", "--name-only"}, specs...)...)...)
-}
-
-const wholeRepository = ":/"
-
-func pathsAdded(words []string, dir string) []string {
-	specs, trackedOnly := addedSpecs(words)
-	if len(specs) == 0 {
-		return nil
-	}
-	changed, stagedNow := []string{"ls-files", "--full-name", "--modified"}, []string{"diff", "--cached", "--name-only"}
-	if trackedOnly {
-		stagedNow = append(stagedNow, "--diff-filter=a")
-	} else {
-		changed = append(changed, "--others", "--exclude-standard")
-	}
-	specs = append([]string{"--"}, specs...)
-	return append(gitLines(dir, append(changed, specs...)...), gitLines(dir, append(stagedNow, specs...)...)...)
-}
-
-func pathsUnstaged(words []string, dir string) []string {
-	specs := unstagedSpecs(words)
-	if len(specs) == 0 {
-		return nil
-	}
-	specs = append([]string{"--"}, specs...)
-	return append(gitLines(dir, append([]string{"diff", "--cached", "--name-only"}, specs...)...),
-		gitLines(dir, append([]string{"ls-files", "--full-name", "--others", "--modified", "--exclude-standard"}, specs...)...)...)
-}
-
-func addedSpecs(words []string) (specs []string, trackedOnly bool) {
-	if words[0] != "add" {
-		return nil, false
-	}
-	everything := false
-	for _, arg := range words[1:] {
-		switch {
-		case arg == "-u" || arg == "--update":
-			trackedOnly = true
-		case arg == "-A" || arg == "--all":
-			everything = true
-		case strings.HasPrefix(arg, "-") || strings.Contains(arg, unresolvedText):
-		default:
-			specs = append(specs, arg)
-		}
-	}
-	if len(specs) == 0 && (trackedOnly || everything) {
-		specs = []string{wholeRepository}
-	}
-	return specs, trackedOnly
-}
-
-var unstagingCommands = map[string]struct{ required, allowed []string }{
-	"restore": {[]string{"--staged", "-S"}, []string{"--staged", "-S", "--worktree", "-W", "--quiet", "-q", "--"}},
-	"reset":   {nil, []string{"--mixed", "--quiet", "-q", "--"}},
-	"rm":      {[]string{"--cached"}, []string{"--cached", "-r", "--force", "-f", "--quiet", "-q", "--"}},
-}
-
-func unstagedSpecs(words []string) []string {
-	flags, known := unstagingCommands[words[0]]
-	if !known || flags.required != nil && !slices.ContainsFunc(words, func(word string) bool { return slices.Contains(flags.required, word) }) {
-		return nil
-	}
-	var specs []string
-	for i, arg := range words[1:] {
-		switch {
-		case strings.Contains(arg, unresolvedText):
-			return nil
-		case words[0] == "reset" && arg == "HEAD" && !slices.Contains(words[1:i+1], "--"):
-		case !strings.HasPrefix(arg, "-"):
-			specs = append(specs, arg)
-		case !slices.Contains(flags.allowed, arg):
-			return nil
-		}
-	}
-	if len(specs) == 0 && words[0] == "reset" {
-		return []string{wholeRepository}
-	}
-	return specs
-}
-
-func gitSubcommand(words []string, dir string) (segmentDir string, rest []string, ok bool) {
-	if len(words) < 2 || path.Base(words[0]) != "git" {
-		return "", nil, false
-	}
-	segmentDir = dir
-	i := 1
-	for i < len(words) && strings.HasPrefix(words[i], "-") {
-		if (words[i] == "-C" || words[i] == "-c") && i+1 < len(words) {
-			if words[i] == "-C" && !strings.Contains(words[i+1], unresolvedText) {
-				segmentDir = resolveDir(segmentDir, words[i+1])
-			}
-			i++
-		}
-		i++
-	}
-	if i >= len(words) {
-		return "", nil, false
-	}
-	return segmentDir, words[i:], true
-}
-
 //nolint:gocyclo // One case per guard kind keeps each check beside its message.
 func guardFinding(g guard, action gitAction, command, cwd, dir string, state sessionState) string {
 	switch g.Kind {
@@ -359,12 +221,13 @@ func guardFinding(g guard, action gitAction, command, cwd, dir string, state ses
 			}
 		}
 	case "no_coauthor_trailer":
-		if action.Verb == "commit" && (coauthorTrailer.MatchString(action.Message) || coauthorTrailer.MatchString(command)) {
+		if action.Verb == "commit" && (coauthorTrailer.MatchString(action.messageIn(dir)) || coauthorTrailer.MatchString(command)) {
 			return "the commit message has a Co-authored-by trailer. Remove the trailer"
 		}
 	case "commit_message_format":
-		if action.Verb == "commit" && action.Message != "" && len(g.Patterns) > 0 {
-			if pattern, err := regexp.Compile(g.Patterns[0]); err == nil && !pattern.MatchString(action.Message) {
+		if action.Verb == "commit" && len(g.Patterns) > 0 {
+			message := action.messageIn(dir)
+			if pattern, err := regexp.Compile(g.Patterns[0]); err == nil && message != "" && !pattern.MatchString(message) {
 				return fmt.Sprintf("the commit message does not match %s. Rewrite the message in that format", g.Patterns[0])
 			}
 		}
