@@ -67,6 +67,9 @@ func (s *Store) doctor() []DoctorCheck {
 	if legacy := s.config.legacyStore(); legacy != "" && legacy != s.dir {
 		add("legacy_store", "warn", fmt.Sprintf("%s was written after the store moved to %s (an older Hunkyard still running?); stop old daemons, copy anything you need, then remove it", legacy, s.dataPath()))
 	}
+	if detail := s.inactiveGuardsDetail(); detail != "" {
+		add("guards", "warn", detail)
+	}
 	for _, host := range []string{"claude", "codex"} {
 		missing := s.missingHookEvents(host)
 		if len(missing) == 0 {
@@ -101,6 +104,17 @@ func (s *Store) doctor() []DoctorCheck {
 		add("cron", "warn", "run: hunkyard preferences install-cron")
 	}
 	return checks
+}
+
+func (s *Store) inactiveGuardsDetail() string {
+	names := []string{}
+	for _, g := range s.guardsWithoutActiveRule() {
+		names = append(names, fmt.Sprintf("%s (%s, rule %s)", g.ID, g.Kind, g.RuleID))
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "these guards are off because their rule is not active: " + strings.Join(names, ", ") + "; restore the rule, or remove the guard with: hunkyard preferences guard remove GUARD_ID"
 }
 
 func doctorOverall(checks []DoctorCheck) string {

@@ -320,6 +320,8 @@ A `staged_paths` guard judges what the commit will contain, including what `git 
 
 A guard checks every commit and push in a command, and one breach blocks the whole command; an `allow --once` covers all of them. A guard looks for commits and pushes inside parentheses, conditions, loops and substitutions, in a script the command writes and then runs, and in the folder a `cd` or variable leads to. Text in a here-document or quotes is not a command unless a shell is given it. A folder or message only the shell can work out, such as `$(date)`, counts as unknown: the guard uses the last folder it knows and skips the message format check. Guards catch an agent's ordinary commands; they are not a sandbox.
 
+A guard works while its rule is active. Merging the rule, in the Yard or by daily maintenance, moves the guard to the rule that is kept, and maintenance never supersedes or quarantines a rule that carries a guard. `hunkyard doctor` and `guard test` name a guard that is off because its rule stopped being active; retiring a rule switches its guard off on purpose and is not reported.
+
 `allow --session` lets every later breach of that rule through in one session and its subagents, for at most 24 hours; the message that blocks a command shows it with the session's ID.
 
 #### Checks of your own

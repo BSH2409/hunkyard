@@ -154,6 +154,9 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 		if v.rules[targets[0]]["pinned_at"] != nil {
 			return proposalError("supersession cannot replace a pinned rule")
 		}
+		if slices.Contains(v.batch.guardedRules, targets[0]) {
+			return proposalError("supersession cannot replace a rule that carries a guard")
+		}
 		if proposed != nil {
 			if !slices.Contains(stringValues(proposed["supersedes"]), targets[0]) {
 				return proposalError("replacement must declare its predecessor")
@@ -200,6 +203,9 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 			}
 			if v.rules[target]["pinned_at"] != nil {
 				return proposalError("conflict cannot quarantine a pinned rule")
+			}
+			if slices.Contains(v.batch.guardedRules, target) {
+				return proposalError("conflict cannot quarantine a rule that carries a guard")
 			}
 		}
 		if id != "" && !slices.Contains(targets, id) {
