@@ -286,13 +286,11 @@ func (fe *FileEntry) loadWorkingTree(s *Session, diff func() []vcs.DiffHunk) err
 		var hunks []vcs.DiffHunk
 
 		if fe.Status != "deleted" {
-			data, err := os.ReadFile(fe.AbsPath)
-			if err != nil {
-				fe.loadErr = fmt.Errorf("reading %s: %w", fe.Path, err)
-				return
+			// As in populateEagerFile, one that cannot be read has no content.
+			if data, err := os.ReadFile(fe.AbsPath); err == nil {
+				content = string(data)
+				hash = fileHash(data)
 			}
-			content = string(data)
-			hash = fileHash(data)
 		}
 
 		// Deleted files diff too: their hunks are the removed lines.
