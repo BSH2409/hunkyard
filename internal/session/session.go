@@ -561,10 +561,12 @@ func populateLazyFile(fe *FileEntry, fc vcs.FileChange, numstats map[string]vcs.
 	fe.Lazy = true
 	fe.Comments = []Comment{}
 	if ns, ok := numstats[fc.Path]; ok {
+		fe.FileType = countedFileType(fc.Path, ns)
 		fe.LazyAdditions = ns.Additions
 		fe.LazyDeletions = ns.Deletions
 	} else if diskFallback && fe.FileType != "binary" && (fc.Status == "untracked" || fc.Status == "added") {
-		if data, err := os.ReadFile(fe.AbsPath); err == nil {
+		data, err := os.ReadFile(fe.AbsPath)
+		if fe.FileType = fileTypeOf(fc.Path, string(data)); err == nil && fe.FileType != "binary" {
 			fe.LazyAdditions = strings.Count(string(data), "\n")
 			if len(data) > 0 && data[len(data)-1] != '\n' {
 				fe.LazyAdditions++
@@ -638,6 +640,7 @@ func populateEagerFile(fe *FileEntry, fc vcs.FileChange, baseRef, root string, v
 		if data, err := os.ReadFile(fe.AbsPath); err == nil {
 			fe.Content = string(data)
 			fe.FileHash = fileHash(data)
+			fe.FileType = fileTypeOf(fc.Path, fe.Content)
 		}
 	}
 	switch {
@@ -942,7 +945,7 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 			Path:     relPath,
 			AbsPath:  absPath,
 			Status:   "modified",
-			FileType: detectFileType(absPath),
+			FileType: fileTypeOf(absPath, string(data)),
 			Content:  string(data),
 			FileHash: fileHash(data),
 			Comments: []Comment{},
@@ -1099,6 +1102,20 @@ func detectFileType(path string) string {
 		return "markdown"
 	}
 	return "code"
+}
+
+func fileTypeOf(path, content string) string {
+	if vcs.IsBinary(content) {
+		return "binary"
+	}
+	return detectFileType(path)
+}
+
+func countedFileType(path string, stat vcs.NumstatEntry) string {
+	if stat.Binary {
+		return "binary"
+	}
+	return detectFileType(path)
 }
 
 func extractAnchor(content string, startLine, endLine int) string {
@@ -1868,7 +1885,7 @@ func (s *Session) EnsureFileEntry(path string) bool {
 		Path:     path,
 		AbsPath:  absPath,
 		Status:   status,
-		FileType: detectFileType(path),
+		FileType: fileTypeOf(path, string(data)),
 		Content:  string(data),
 		FileHash: fileHash(data),
 		Comments: []Comment{},
@@ -2657,14 +2674,15 @@ func (s *Session) GetFileSnapshotFromDisk(path string) (map[string]any, bool) {
 		return nil, false
 	}
 	content := string(data)
-	if detectFileType(path) == "binary" {
+	fileType := fileTypeOf(path, content)
+	if fileType == "binary" {
 		content = ""
 	}
 	return map[string]any{
 		"path":      path,
 		"status":    "modified",
 		"view_id":   viewID,
-		"file_type": detectFileType(path),
+		"file_type": fileType,
 		"content":   content,
 		"file_hash": fileHash(data),
 	}, true

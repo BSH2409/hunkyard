@@ -204,6 +204,7 @@ func buildRefreshedFileList(existing map[string]*FileEntry, changes []vcs.FileCh
 			if data, err := os.ReadFile(absPath); err == nil {
 				fe.Content = string(data)
 				fe.FileHash = fileHash(data)
+				fe.FileType = fileTypeOf(fc.Path, fe.Content)
 			}
 		}
 
@@ -470,6 +471,7 @@ func (s *Session) watchFileMtimes(stop <-chan struct{}) {
 				}
 				f.Content = string(data)
 				f.FileHash = hash
+				f.FileType = fileTypeOf(f.Path, f.Content)
 				s.mu.Unlock()
 				changed = true
 			}
@@ -613,6 +615,7 @@ func (s *Session) rereadFileContents(snapshotMarkdown bool) {
 		}
 		f.Content = string(data)
 		f.FileHash = hash
+		f.FileType = fileTypeOf(f.Path, f.Content)
 	}
 }
 
@@ -717,7 +720,7 @@ func (s *Session) buildFileEntry(absPath, repoRoot, baseRef string, vc vcs.VCS) 
 		Path:     relPath,
 		AbsPath:  absPath,
 		Status:   "modified",
-		FileType: detectFileType(absPath),
+		FileType: fileTypeOf(absPath, string(data)),
 		Content:  string(data),
 		FileHash: fileHash(data),
 		Comments: []Comment{},
