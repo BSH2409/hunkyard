@@ -389,10 +389,12 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		injected := state.InjectedRuleIDs
 		turnDigest := ""
 		var baseline []string
+		var start *turnStart
 		if len(s.diffChecksFor(repo)) != 0 {
 			root := repositoryRoot(cwd)
 			turnDigest = workingDiffDigest(root)
-			for _, file := range changedFiles(root) {
+			start = headPosition(root)
+			for _, file := range changedFiles(root, "HEAD") {
 				for _, line := range file.Added {
 					baseline = append(baseline, line.key())
 				}
@@ -414,6 +416,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			stored.CommitRequested = stored.CommitRequested || commitRequested
 			stored.TurnDiffDigest = turnDigest
 			stored.TurnAddedLines = baseline
+			stored.TurnStart = start
 			if interrupted {
 				stored.InterruptedAt = ""
 			}

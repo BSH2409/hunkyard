@@ -326,7 +326,7 @@ A guard works while its rule is active. Merging the rule, in the Yard or by dail
 
 #### Checks of your own
 
-A `diff_check` guard can also run a check you define, at the end of a turn and in reviews like the built-in ones. It is data in the preference store: adding or changing one needs no build and no other tool.
+A `diff_check` guard can also run a check you define, at the end of a turn and in reviews like the built-in ones. It is data in the preference store: adding or changing one needs no build and no other tool. At the end of a turn it reads the lines written in that turn, committed or not; commits that arrived by a pull, merge or rebase are left out.
 
 - A **pattern** is a regular expression ([RE2 syntax](https://github.com/google/re2/wiki/Syntax)) tested on each added line of the files its globs name.
 - A **script** is for rules one line cannot show, such as aligned assignments. It is any executable text file that starts with `#!`, usually Python.
