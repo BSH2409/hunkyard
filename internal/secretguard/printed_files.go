@@ -226,7 +226,7 @@ func expanded(folder string, names []string) []namedFile {
 			matches, _ := filepath.Glob(shellscript.Resolve(folder, name))
 			for _, match := range matches {
 				if base := filepath.Base(match); base[0] != '.' || filepath.Base(name)[0] == '.' {
-					files = append(files, namedFile{folder: folder, name: filepath.Join(filepath.Dir(name), base)})
+					files = append(files, namedFile{folder: folder, name: path.Join(path.Dir(name), base)})
 				}
 			}
 		default:

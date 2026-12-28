@@ -125,9 +125,9 @@ func TestCredentialsInTheHome(t *testing.T) {
 	} {
 		testutil.WriteFile(t, filepath.Join(home, name), text)
 	}
-	want := map[string]string{"cat ~/.ssh/id_ed25519": filepath.Join(home, ".ssh/id_ed25519") + " holds a private key"}
+	want := map[string]string{"cat ~/.ssh/id_ed25519": home + "/.ssh/id_ed25519" + " holds a private key"}
 	for _, name := range []string{".aws/credentials", ".kube/config", ".git-credentials", ".netrc", ".npmrc", ".docker/config.json", ".cargo/credentials.toml", ".pypirc", ".config/gh/hosts.yml"} {
-		want["cat ~/"+name] = filepath.Join(home, name) + " holds credentials"
+		want["cat ~/"+name] = home + "/" + name + " holds credentials"
 	}
 	for _, name := range []string{".aws/config", ".ssh/id_ed25519.pub", ".ssh/config", ".ssh/known_hosts", ".gitconfig"} {
 		want["cat ~/"+name] = ""

@@ -34,3 +34,23 @@ func TestReadArguments(t *testing.T) {
 		t.Errorf("operands = %q, paths = %q", read.Operands, read.Paths)
 	}
 }
+
+func TestPathsOfGitBashOnWindows(t *testing.T) {
+	for name, want := range map[string]string{
+		"/":         "C:/",
+		"/build":    "C:/build",
+		`\build`:    `C:\build`,
+		"/d":        "D:/",
+		"/d/shop":   "D:/shop",
+		"/data":     "C:/data",
+		"build":     "build",
+		"../build":  "../build",
+		"D:/shop":   "D:/shop",
+		"//host/it": "//host/it",
+		"":          "",
+	} {
+		if got := windowsPath("C:", name); got != want {
+			t.Errorf("%q\ngot  %q\nwant %q", name, got, want)
+		}
+	}
+}

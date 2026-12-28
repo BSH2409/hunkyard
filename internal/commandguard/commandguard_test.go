@@ -236,22 +236,22 @@ func TestRecursiveRemoval(t *testing.T) {
 	testutil.WriteFile(t, filepath.Join(repo, "build", "out.txt"), "out\n")
 	const everything, homeFolder = "deletes every file on this computer", "deletes your home folder"
 	const untracked = "deletes the repository shop with uncommitted changes in 1 file"
-	elsewhere := t.TempDir()
+	elsewhere, repoInShell := t.TempDir(), filepath.ToSlash(repo)
 	check(t, home, repo, map[string]string{
-		"rm -rf /":                     everything,
-		"rm -rf /*":                    everything,
-		"sudo rm -r -f /":              everything,
-		"rm -rf ~":                     homeFolder,
-		"rm -rf ~/":                    homeFolder,
-		"rm -rf ~/*":                   homeFolder,
-		`rm --recursive "$HOME"`:       homeFolder,
-		"rm -rf " + filepath.Dir(home): homeFolder,
-		"rm -rf build ~":               homeFolder,
-		"rm -rf " + repo:               untracked,
-		"rm -rf ../shop":               untracked,
-		"cd .. && rm -rf shop":         untracked,
-		"cd .. && rm -rf *":            untracked,
-		"rm -rf *":                     untracked,
+		"rm -rf /":               everything,
+		"rm -rf /*":              everything,
+		"sudo rm -r -f /":        everything,
+		"rm -rf ~":               homeFolder,
+		"rm -rf ~/":              homeFolder,
+		"rm -rf ~/*":             homeFolder,
+		`rm --recursive "$HOME"`: homeFolder,
+		"rm -rf " + filepath.ToSlash(filepath.Dir(home)): homeFolder,
+		"rm -rf build ~":        homeFolder,
+		"rm -rf " + repoInShell: untracked,
+		"rm -rf ../shop":        untracked,
+		"cd .. && rm -rf shop":  untracked,
+		"cd .. && rm -rf *":     untracked,
+		"rm -rf *":              untracked,
 
 		"rm -rf build":             "",
 		"rm -rf ./build/*":         "",
@@ -265,13 +265,13 @@ func TestRecursiveRemoval(t *testing.T) {
 	})
 	commit(t, repo, "Add the build")
 	const unpushed = "deletes the repository shop with 1 unpushed commit"
-	check(t, home, elsewhere, map[string]string{"rm -rf " + repo: unpushed, "rm -rf " + repo + "/.git": unpushed, "rm -rf " + repo + "/*": ""})
+	check(t, home, elsewhere, map[string]string{"rm -rf " + repoInShell: unpushed, "rm -rf " + repoInShell + "/.git": unpushed, "rm -rf " + repoInShell + "/*": ""})
 	temporaryFolders = []string{filepath.Dir(repo)}
-	check(t, home, elsewhere, map[string]string{"rm -rf " + repo: ""})
-	check(t, home, repo, map[string]string{"rm -rf " + repo: unpushed})
+	check(t, home, elsewhere, map[string]string{"rm -rf " + repoInShell: ""})
+	check(t, home, repo, map[string]string{"rm -rf " + repoInShell: unpushed})
 	temporaryFolders = nil
 	testutil.Git(t, repo, "push", "-q")
-	check(t, home, elsewhere, map[string]string{"rm -rf " + repo: ""})
+	check(t, home, elsewhere, map[string]string{"rm -rf " + repoInShell: ""})
 
 	link := filepath.Join(elsewhere, "link")
 	if err := os.Symlink(home, link); err != nil {

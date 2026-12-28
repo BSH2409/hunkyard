@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -554,9 +555,26 @@ func (r *reader) runScript(source string) reader {
 	return inner
 }
 
+var gitBashDrive = regexp.MustCompile(`^/([A-Za-z])(/|$)`)
+
 func Resolve(dir, name string) string {
+	if runtime.GOOS == "windows" {
+		name = windowsPath(filepath.VolumeName(dir), name)
+	}
 	if filepath.IsAbs(name) {
 		return filepath.Clean(name)
 	}
 	return filepath.Join(dir, name)
+}
+
+// windowsPath adds the drive to a path that starts at the root. Git Bash writes
+// D:/shop as /d/shop.
+func windowsPath(volume, name string) string {
+	if drive := gitBashDrive.FindStringSubmatch(name); drive != nil {
+		return strings.ToUpper(drive[1]) + ":/" + name[len(drive[0]):]
+	}
+	if name == "" || !strings.ContainsRune(`/\`, rune(name[0])) || strings.HasPrefix(name, "//") || strings.HasPrefix(name, `\\`) {
+		return name
+	}
+	return volume + name
 }
