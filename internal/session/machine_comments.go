@@ -1,6 +1,7 @@
 package session
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -176,6 +177,8 @@ func (s *Session) applyMachineMatchesLocked(owned func(Comment) bool, matched ma
 			key, ok := matched[c.ID]
 			switch {
 			case !owned(c):
+			case !ok && hasReviewerReply(c):
+				result.Kept++
 			case !ok:
 				result.Removed++
 				s.trackDeletedComment(f.Path, c.ID)
@@ -190,6 +193,11 @@ func (s *Session) applyMachineMatchesLocked(owned func(Comment) bool, matched ma
 		}
 		f.Comments = kept
 	}
+}
+
+// A reply without an author kind may be the reviewer's.
+func hasReviewerReply(c Comment) bool {
+	return slices.ContainsFunc(c.Replies, func(r Reply) bool { return r.AuthorKind != "agent" })
 }
 
 func (s *Session) machineAnchorsLocked(wanted map[string]MachineComment) map[string]string {

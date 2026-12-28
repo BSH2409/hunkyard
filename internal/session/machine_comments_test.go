@@ -62,6 +62,38 @@ func TestReplaceMachineCommentsKeepsMatchedThreads(t *testing.T) {
 	}
 }
 
+func TestReplaceMachineCommentsKeepsAThreadYouRepliedTo(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		replies []Reply
+		want    ReplaceResult
+	}{
+		{"your reply", []Reply{{ID: "r1", AuthorKind: "human", Body: "Please delete it."}}, ReplaceResult{Kept: 1}},
+		{"your reply and the agent's", []Reply{{ID: "r1", AuthorKind: "human", Body: "Please delete it."}, {ID: "r2", AuthorKind: "agent", Body: "Done."}}, ReplaceResult{Kept: 1}},
+		{"a reply from before replies had an author kind", []Reply{{ID: "r1", Body: "Please delete it."}}, ReplaceResult{Kept: 1}},
+		{"only the agent's reply", []Reply{{ID: "r1", AuthorKind: "agent", Body: "Fixed."}}, ReplaceResult{Removed: 1}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := machineFixture(t)
+			finding := []MachineComment{{Path: "server.go", Line: 2, EndLine: 2, Body: "x is unused", Author: "eslint"}}
+			s.ReplaceMachineComments("tool", "eslint", finding)
+			s.fileByPathLocked("server.go").Comments[0].Replies = tt.replies
+
+			if got := s.ReplaceMachineComments("tool", "eslint", nil); got != tt.want {
+				t.Fatalf("run without the finding = %+v, want %+v", got, tt.want)
+			}
+			left := machineComments(s, "server.go")
+			if len(left) != tt.want.Kept || (len(left) == 1 && len(left[0].Replies) != len(tt.replies)) {
+				t.Fatalf("threads left = %+v", left)
+			}
+			s.ReplaceMachineComments("tool", "eslint", finding)
+			if got := len(machineComments(s, "server.go")); got != 1 {
+				t.Fatalf("%d threads once the finding is back, want 1", got)
+			}
+		})
+	}
+}
+
 func TestReplaceMachineCommentsLeavesOtherSourcesAlone(t *testing.T) {
 	s := machineFixture(t)
 	s.ReplaceMachineComments("tool", "eslint", []MachineComment{{Path: "server.go", Line: 2, EndLine: 2, Body: "a", Author: "eslint"}})
