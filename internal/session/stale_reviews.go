@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -102,10 +103,12 @@ func checkStaleReviewFolder(revDir string, de os.DirEntry, key string, cutoff ti
 	}
 
 	// Without review.json, only a folder Hunkyard left behind is a
-	// candidate: orphan snapshots, or a review paused before any comment.
-	_, snapErr := os.Stat(filepath.Join(folder, "snapshots.json"))
-	_, pausedErr := os.Stat(filepath.Join(folder, "paused.json"))
-	if snapErr != nil && pausedErr != nil {
+	// candidate: orphan snapshots, a review paused before any comment, or one
+	// published without comments.
+	if !slices.ContainsFunc([]string{"snapshots.json", pausedMarkerName, "review-snapshots"}, func(name string) bool {
+		_, err := os.Stat(filepath.Join(folder, name))
+		return err == nil
+	}) {
 		return StaleReview{}, false
 	}
 	info, err := de.Info()

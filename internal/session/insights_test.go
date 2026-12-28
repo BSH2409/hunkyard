@@ -136,3 +136,25 @@ func TestRunStatsPrintsInsights(t *testing.T) {
 		t.Fatalf("json insights = %+v %v", decoded.Insights, err)
 	}
 }
+
+func TestReviewInsightsSurviveCleanup(t *testing.T) {
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	home := insightsHome(t, now)
+	folder := filepath.Join(home, ".hunkyard", "reviews", "aaaaaaaaaaaa")
+	comment := func(id, label string) map[string]any { return map[string]any{"id": id, "label": label} }
+	writeJSONFile(t, filepath.Join(folder, "closed.json"), map[string]any{"cwd": "/work/orion"})
+	writeJSONFile(t, filepath.Join(folder, "feedback", "state.json"), map[string]any{"publications": []any{
+		map[string]any{"batch": map[string]any{"disposition": "request_changes", "comments": []any{comment("c1", "issue"), comment("c2", "")}}},
+		map[string]any{"batch": map[string]any{"disposition": "approve", "comments": []any{comment("c1", "nit"), map[string]any{"id": "c3", "source": "tool"}}}},
+	}})
+	if !removeStaleReviewPath(folder) {
+		t.Fatal("the review was not cleaned")
+	}
+	got, err := ComputeReviewInsights(30, now, InsightSources{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.ByLabel) != 2 || got.ByLabel["nit"] != 1 || got.ByLabel["unlabelled"] != 1 || got.ByResolution.Resolved != 2 || got.ByRepository[0].Repository != "orion" {
+		t.Fatalf("insights = %+v", got)
+	}
+}

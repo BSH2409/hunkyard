@@ -210,7 +210,7 @@ A branch gets a second line only a day later and with 1,000 more unopened lines,
 - **Refresh.** The page does not redraw when files change underneath it. When the working tree, index, HEAD or refs move, a **This review has updates** banner offers **Refresh**. Changing the base or picking a commit always loads the latest state. Agent review rounds still update automatically.
 
 - **Inbox.** The inbox button in the header opens `/inbox`, a list of every review on this machine: which ones wait for you, where the agent is working, and which paused. A paused review has a **Resume** button. `hunkyard inbox` prints the same list, and `hunkyard yard` shows it in the terminal.
-- **Manage reviews.** `hunkyard status` lists reviews, `hunkyard resume` picks a stored one to reopen, `hunkyard stop --session ID` (or `--all`) stops one, and `hunkyard cleanup --days N` deletes review files older than N days (7 by default). Reviews untouched for `stale_review_days` (14 by default) are also deleted when a review starts.
+- **Manage reviews.** `hunkyard status` lists reviews, `hunkyard resume` picks a stored one to reopen, `hunkyard stop --session ID` (or `--all`) stops one, and `hunkyard cleanup --days N` deletes review files older than N days (7 by default). What you published stays, without the copies of the reviewed files. Reviews untouched for `stale_review_days` (14 by default) are also deleted when a review starts.
 - **Insights.** `hunkyard stats --days 30` shows how your reviews went: rounds per review, comments per round, time to approve, comments by label and resolution, repositories, and the learned rules most often behind your comments. Everything is computed from local files; `disable_stats` turns recording off.
 
 ### Large repositories
