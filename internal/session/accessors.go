@@ -8,7 +8,15 @@ func (s *Session) Lock()    { s.mu.Lock() }
 func (s *Session) Unlock()  { s.mu.Unlock() }
 
 // Must be called before publishing the session pointer to other goroutines.
-func (s *Session) MarkSessionStarted() { s.sessionStarted.Store(1) }
+func (s *Session) MarkSessionStarted() {
+	s.sessionStarted.Store(1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.movedBeforeStart {
+		s.movedBeforeStart = false
+		s.scheduleWrite()
+	}
+}
 
 func (s *Session) PickerContext() (vcs.VCS, string, Focus) {
 	s.mu.RLock()

@@ -159,6 +159,10 @@ type FileEntry struct {
 	PreviousContent  string    `json:"-"`
 	PreviousComments []Comment `json:"-"`
 	roundBaseline    bool
+	// The text the last Refresh showed, when it came after PreviousContent.
+	refreshedContent string
+	// The hash saved with the comments read from the review file.
+	commentsHash string
 
 	// Content, FileHash, DiffHunks and Lazy are published together under
 	// Session.mu (see finishLoad), so readers must hold that lock.
@@ -267,6 +271,7 @@ func (s *Session) finishLoad(fe *FileEntry, content, hash string, hunks []vcs.Di
 		fe.DiffHunks = nil
 	}
 	fe.Lazy = false
+	s.placeSavedCommentsLocked(fe)
 }
 
 func (fe *FileEntry) ensureLoaded(s *Session, repoRoot, baseRef string, v vcs.VCS) error {
@@ -449,6 +454,8 @@ type Session struct {
 	RoundSnapshots map[string]map[int]RoundSnapshot
 
 	sessionStarted atomic.Uint32
+	// Comments moved before the session started, not saved yet.
+	movedBeforeStart bool
 
 	deletedCommentIDs map[string]map[string]struct{}
 
@@ -1582,8 +1589,12 @@ func (s *Session) RefreshFileContent() {
 		}
 		newHash := fileHash(data)
 		if newHash != f.FileHash {
+			from := f.commentedText()
 			f.Content = string(data)
 			f.FileHash = newHash
+			if s.moveCommentsLocked(f, from) {
+				s.scheduleWrite()
+			}
 		}
 	}
 }
@@ -2115,6 +2126,7 @@ func (s *Session) ClearAllComments() {
 		f.PreviousComments = nil
 		f.PreviousContent = ""
 		f.roundBaseline = false
+		f.refreshedContent = ""
 		filtered = append(filtered, f)
 	}
 	s.Files = filtered
@@ -2216,12 +2228,16 @@ func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyc
 	}
 
 	newFiles := loadWorkingTreeFiles(v, repoRoot, mb, changes)
+	// Comments follow their code into the new text, which has to be there.
+	_ = s.ensureFilesLoaded(s.commentedAmong(newFiles))
 
 	s.mu.Lock()
 	// Capture comments only when the replacement list is ready, so comment
 	// mutations made while the VCS work ran are included in the new entries.
 	commentsByPath := make(map[string][]Comment, len(s.Files))
+	textByPath := make(map[string]string, len(s.Files))
 	for _, f := range s.Files {
+		textByPath[f.Path] = f.Content
 		if len(f.Comments) > 0 {
 			commentsByPath[f.Path] = f.Comments
 		}
@@ -2247,6 +2263,13 @@ func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyc
 		commentFiles[path] = HunkyardJSONFile{Comments: comments}
 	}
 	s.appendOrphanedFiles(commentFiles)
+	moved := false
+	for _, f := range newFiles {
+		moved = s.moveCommentsLocked(f, cmp.Or(textByPath[f.Path], textByPath[f.OldPath])) || moved
+	}
+	if moved {
+		s.scheduleWrite()
+	}
 	s.mu.Unlock()
 
 	if len(renamedPaths) > 0 {
@@ -2336,11 +2359,13 @@ func (s *Session) loadHunkyardJSON() {
 		return
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.writeTimer != nil {
 		s.writeTimer.Stop()
 	}
 	s.loadHunkyardJSONLocked()
+	listed := slices.Clone(s.Files)
+	s.mu.Unlock()
+	_ = s.ensureFilesLoaded(s.commentedAmong(listed))
 }
 
 func (s *Session) restoreFileCommentsLocked(cj *HunkyardJSON) {
@@ -2353,6 +2378,7 @@ func (s *Session) restoreFileCommentsLocked(cj *HunkyardJSON) {
 			continue
 		}
 		f.Comments = cf.Comments
+		f.commentsHash = cf.FileHash
 		normalizeLoadedComments(f.Comments)
 	}
 }
@@ -2399,6 +2425,9 @@ func (s *Session) loadHunkyardJSONLocked() {
 	s.restoreFileCommentsLocked(&cj)
 
 	s.appendOrphanedFiles(cj.Files)
+	for _, f := range s.Files {
+		s.placeSavedCommentsLocked(f)
+	}
 
 	s.reviewComments = cj.ReviewComments
 	s.reviewChecklist = slices.Clone(cj.ReviewChecklist)

@@ -17,6 +17,13 @@ func (s *Session) RefreshWorkingTree() error {
 	}
 	if mode != "git" {
 		s.rereadFileContents(true)
+		moved := false
+		for _, f := range s.Files {
+			moved = s.moveCommentsLocked(f, f.commentedText()) || moved
+		}
+		if moved {
+			s.scheduleWrite()
+		}
 		s.stale = false
 		s.mu.Unlock()
 		s.RefreshDiffs()
