@@ -41,7 +41,7 @@ type Config struct {
 	// agent reads a pack with pack show), "push" (matched to each prompt
 	// and sent with it), "intent" / "intent-model" (the pull index, plus
 	// the rules of the prompt's request type as that arm gives it, pushed),
-	// or "intent-personal" / "rerank" (the pull index, plus the pack and
+	// or "rerank" / "past-prompts" (the pull index, plus the pack and
 	// personal rules that arm scores relevant to the prompt).
 	// Global-only.
 	PreferencesPackDelivery string   `json:"preferences_pack_delivery,omitempty"`
@@ -117,9 +117,9 @@ func (c Config) CloseOnApproveAfterMsEnabled() (ms int, enabled bool) {
 
 var PreferencesDeliveryModes = []string{"classic", "ranked"}
 
-var PreferencesPackDeliveryModes = []string{"pull", "push", "intent", "intent-model", "intent-personal", "rerank"}
+var PreferencesPackDeliveryModes = []string{"pull", "push", "intent", "intent-model", "rerank", "past-prompts"}
 
-var PreferencesPackShadowModes = []string{"pull", "push", "intent", "intent-model", "vector-push", "vector-knn", "rerank", "past-prompts", "intent-personal", "intent-rerank", "edit-rate", "missing-step", "file-touch", "unread-diff"}
+var PreferencesPackShadowModes = []string{"pull", "push", "intent", "intent-model", "vector-push", "vector-knn", "rerank", "past-prompts", "edit-rate", "missing-step", "file-touch", "unread-diff"}
 
 var ReviewSuggestionModes = []string{"record", "show"}
 
@@ -329,9 +329,9 @@ func checkedPackShadowModes(modes []string) []string {
 		}
 	}
 	if !slices.Contains(valid, "intent-model") && slices.ContainsFunc(valid, func(mode string) bool {
-		return slices.Contains([]string{"rerank", "past-prompts", "intent-personal", "intent-rerank", "edit-rate"}, mode)
+		return slices.Contains([]string{"rerank", "past-prompts", "edit-rate"}, mode)
 	}) {
-		warnf("preferences_pack_shadow modes rerank, past-prompts, intent-personal, intent-rerank and edit-rate record nothing without intent-model, which logs what they score")
+		warnf("preferences_pack_shadow modes rerank, past-prompts and edit-rate record nothing without intent-model, which logs what they score")
 	}
 	return valid
 }

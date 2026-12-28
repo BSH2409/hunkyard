@@ -24,11 +24,6 @@ const packShadowRerank = "rerank"
 // only picks rules that also matched for live, so it has no vote.
 var rerankArms = []string{ruleJudgeLiveArm, packShadowIntent, packShadowIntentModel, packPromptPush, packShadowVectorPush, packShadowVectorKNN}
 
-// packShadowIntentRerank is intent-model's pack rules, then the personal
-// rules the re-ranker keeps. Like intent-personal it adds no candidates of
-// its own, so rerankArms leaves it out.
-const packShadowIntentRerank = "intent-rerank"
-
 // rerankThreshold and rerankLimit were chosen by cross-validating over
 // sessions on the judged prompts: the threshold gave the best F1.
 const (
@@ -127,10 +122,14 @@ func bestPicks(scored []scoredPick, threshold float64, limit int) []string {
 	return ids
 }
 
-func (m *rerankModel) pick(picks map[string][]string, kind string) []string {
+// pick leaves out the held rules before the limit applies: a delivery's
+// places are for rules the context lacks.
+func (m *rerankModel) pick(picks map[string][]string, kind string, held []string) []string {
 	var scored []scoredPick
 	for _, id := range rerankCandidates(picks) {
-		scored = append(scored, scoredPick{id, m.score(picks, id, kind)})
+		if !slices.Contains(held, id) {
+			scored = append(scored, scoredPick{id, m.score(picks, id, kind)})
+		}
 	}
 	return bestPicks(scored, rerankThreshold, rerankLimit)
 }
@@ -248,17 +247,6 @@ func (g *intentModelGrowth) trainScorers() {
 	g.savePastPrompts(trainPastPrompts(prompts, judgements, personal, g.now))
 	edits := g.trainEditRates()
 	g.saveModel("edit_rates.json", edits, len(edits) > 0)
-}
-
-func (m *rerankModel) pickPersonal(picks map[string][]string, kind string, rules []rule) []string {
-	picked := m.pick(picks, kind)
-	var personal []string
-	for _, r := range rules {
-		if id := textField(r["id"]); textField(r["pack"]) == "" && slices.Contains(picked, id) {
-			personal = append(personal, id)
-		}
-	}
-	return personal
 }
 
 // recordScoredShadow times an arm that scores the others' picks from when

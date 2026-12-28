@@ -64,7 +64,7 @@ func TestRerankModelScoresRulesByTheirVerdictsAndVotes(t *testing.T) {
 			t.Errorf("score(%s, %q) = %v, want %v", tc.id, tc.kind, got, tc.want)
 		}
 	}
-	if got := model.pick(picks, ""); !slices.Equal(got, []string{"a", "d"}) {
+	if got := model.pick(picks, "", nil); !slices.Equal(got, []string{"a", "d"}) {
 		t.Errorf("pick = %v, want [a d]", got)
 	}
 }
@@ -189,7 +189,7 @@ func TestRerankModelKeepsAtMostItsLimit(t *testing.T) {
 		model.Rules[id] = [2]int{10, 10}
 		picks[packShadowIntent] = append(picks[packShadowIntent], id)
 	}
-	if got := model.pick(picks, ""); len(got) != rerankLimit {
+	if got := model.pick(picks, "", nil); len(got) != rerankLimit {
 		t.Fatalf("picked %d, want %d", len(got), rerankLimit)
 	}
 }

@@ -52,7 +52,7 @@ func TestPastPromptsPicksTheRuleEarlierPromptsLikeThisNeeded(t *testing.T) {
 		"the database backup on the server failed last night": "backups",
 		"give this boolean method a name that reads better":   "naming",
 	} {
-		if got := model.pick(picks, "question", prompt, rules); !slices.Equal(got, []string{want}) {
+		if got, _ := model.pick(picks, "question", prompt, rules, nil); !slices.Equal(got, []string{want}) {
 			t.Errorf("%q picked %v, want %s", prompt, got, want)
 		}
 	}
@@ -191,11 +191,13 @@ func TestPastPromptsScoresAPromptAsTheLogKeepsIt(t *testing.T) {
 		if kept == strings.TrimSpace(prompt) {
 			t.Fatalf("%s: the log keeps the prompt whole", name)
 		}
-		if got, want := model.pick(picks, "question", prompt, nil), model.pick(picks, "question", kept, nil); !slices.Equal(got, want) || !slices.Equal(got, []string{ids[predicateRule]}) {
+		got, _ := model.pick(picks, "question", prompt, nil, nil)
+		want, _ := model.pick(picks, "question", kept, nil, nil)
+		if !slices.Equal(got, want) || !slices.Equal(got, []string{ids[predicateRule]}) {
 			t.Errorf("%s: picked %v, and %v for the logged text", name, got, want)
 		}
 	}
-	if got := model.pick(picks, "question", "", nil); got != nil {
+	if got, scorable := model.pick(picks, "question", "", nil, nil); scorable {
 		t.Errorf("picked %v for a prompt the log leaves out", got)
 	}
 }

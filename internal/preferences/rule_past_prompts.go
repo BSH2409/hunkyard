@@ -124,11 +124,13 @@ func indicator(set bool) float64 {
 
 func chanceOf(logOdds float64) float64 { return 1 / (1 + math.Exp(-logOdds)) }
 
-func (m *pastPromptsModel) pick(picks map[string][]string, kind, prompt string, rules []rule) []string {
+// pick reports whether it could score the prompt: one the log leaves out has
+// no text to compare.
+func (m *pastPromptsModel) pick(picks map[string][]string, kind, prompt string, rules []rule, held []string) (chosen []string, scorable bool) {
 	excerpt := loggedExcerpt(prompt)
 	query := vectors.Encode(excerpt)
 	if excerpt == "" || query == nil {
-		return nil
+		return nil, false
 	}
 	personal := map[string]bool{}
 	for _, r := range rules {
@@ -136,13 +138,16 @@ func (m *pastPromptsModel) pick(picks map[string][]string, kind, prompt string, 
 	}
 	var scored []scoredPick
 	for _, id := range rerankCandidates(picks) {
+		if slices.Contains(held, id) {
+			continue
+		}
 		sum := m.Intercept
 		for i, x := range m.features(picks, id, kind, personal[id], query) {
 			sum += m.Weights[i] * x
 		}
 		scored = append(scored, scoredPick{id, chanceOf(sum)})
 	}
-	return bestPicks(scored, pastPromptsThreshold, pastPromptsLimit)
+	return bestPicks(scored, pastPromptsThreshold, pastPromptsLimit), true
 }
 
 // trainPastPrompts returns nil until there are enough judged prompts.

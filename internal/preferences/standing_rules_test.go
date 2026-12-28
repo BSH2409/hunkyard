@@ -144,7 +144,7 @@ func TestStandingRulesLeaveTheWorkingSetItsBudget(t *testing.T) {
 }
 
 func TestStandingRulesStayInTheArmsPicks(t *testing.T) {
-	for _, delivery := range []string{"pull", "push", "intent-model", "intent-personal", "rerank"} {
+	for _, delivery := range []string{"pull", "push", "intent-model", "rerank", "past-prompts"} {
 		t.Run(delivery, func(t *testing.T) { standingRuleStaysInPicks(t, delivery) })
 	}
 }
@@ -158,7 +158,7 @@ func standingRuleStaysInPicks(t *testing.T, delivery string) {
 	const directive = "Add database indexes concurrently."
 	captureRule(t, s, directive, "database")
 	id := textField(storedRule(t, s, directive)["id"])
-	writeRerankModel(t, s, &rerankModel{Pairs: 1, Rules: map[string][2]int{id: {9, 10}}})
+	writeScoringModels(t, s, &rerankModel{Pairs: 1, Rules: map[string][2]int{id: {9, 10}}})
 	cwd := t.TempDir()
 	if context := textField(record(sessionStartFrom(t, s, cwd, "startup")["hookSpecificOutput"])["additionalContext"]); !strings.Contains(context, directive) {
 		t.Fatalf("standing rule not sent at the start: %q", context)

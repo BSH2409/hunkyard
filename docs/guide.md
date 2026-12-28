@@ -538,11 +538,11 @@ hunkyard preferences pack show shared-database --topic transactions
 
 In pull mode, explicit workflow phrases such as “triage this issue” or “incident response” also suggest up to three topic commands from the installed packs that apply to the repository. The commands let the agent load those topics on demand.
 
-In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. With `"intent"` or `"intent-model"`, the agent keeps the pack list and also gets, with each prompt, a few rules for the kind of request it is (a question, an investigation, a change, a review, an operation, a plan): `intent` tells the kind from the prompt's wording, and `intent-model` also from a model trained on your labelled prompts. `"intent-personal"` and `"rerank"` also choose among your own rules, by how often each was judged relevant to earlier prompts: `intent-personal` sends `intent-model`'s rules and leaves out personal rules that rarely apply, and `rerank` sends at most six rules, pack or personal, that likely apply. A new personal rule therefore usually waits, under `rerank`, until it has been judged relevant. Both need the verdicts a development build collects while its `intent-model` [shadow arm](#how-the-intent-model-grows) runs, and send what `intent-model` does until there are some. Edit-time and core rules are sent either way.
+In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. With `"intent"` or `"intent-model"`, the agent keeps the pack list and also gets, with each prompt, a few rules for the kind of request it is (a question, an investigation, a change, a review, an operation, a plan): `intent` tells the kind from the prompt's wording, and `intent-model` also from a model trained on your labelled prompts. `"rerank"` and `"past-prompts"` also choose among your own rules, and send only those that likely apply: `rerank` at most six, by how often each was judged relevant to earlier prompts, and `past-prompts` at most eight, by how much the prompt also reads like the earlier ones each rule was relevant to. Rules already in the context take none of those places. A new personal rule therefore usually waits until it has been judged relevant. Both need the verdicts a development build collects while its `intent-model` [shadow arm](#how-the-intent-model-grows) runs, and send what `intent-model` does until there are some; `past-prompts` also does for a prompt the privacy filter keeps out of the log. Edit-time and core rules are sent either way.
 
 Rules that govern an action, such as checking the account before a push, have to be in the context before the prompt that leads to it. Set `"preferences_standing_rules": 20` in `~/.hunkyard.config.json` to send the 20 rules most often judged relevant to your earlier prompts, yours or a pack's, at the start of every context: with the core rules when a session or a working subagent starts, and again after a compaction. They are not sent again within the context. The shadow arms still choose among them, so the count behind the list keeps up with your work. The setting is global only, works with `ranked` delivery, and sends nothing (the default is `0`) until a development build has collected verdicts.
 
-An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them. The `intent-personal` and `rerank` deliveries choose first and apply this limit to the matching rules they chose, so a rule they hold back takes no room and is not counted in that line. The rules `intent`, `intent-model` and these two add for the kind of request, or because they scored relevant without matching the prompt's words, come on top of the limit.
+An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them. The `rerank` and `past-prompts` deliveries choose first and apply this limit to the matching rules they chose, so a rule they hold back takes no room and is not counted in that line. The rules `intent`, `intent-model` and these two add for the kind of request, or because they scored relevant without matching the prompt's words, come on top of the limit.
 
 ### Signals: rules that bear on the code
 
@@ -892,7 +892,7 @@ Two arms compare rules by meaning, with word vectors built into the binary:
   `"vector-knn"` the rules of the request type most common among the
   labelled prompts closest to it.
 
-Four arms choose among the picks of the others with the counts the judge's
+Two arms choose among the picks of the others with the counts the judge's
 verdicts give each rule. They log picks for the prompts `"intent-model"`
 keeps, so they need that arm, and nothing until the first verdicts are in:
 
@@ -904,13 +904,6 @@ keeps, so they need that arm, and nothing until the first verdicts are in:
   those it was not. It keeps at most eight and records nothing until 60
   prompts have been judged. The daily job trains it and stores word vectors
   of the judged prompts, for as long as the prompts themselves.
-- `"intent-personal"` is `intent-model`'s rules with the personal rules live
-  sent whose estimated chance of being judged relevant is at least one in
-  ten. The estimate starts at the rate of all your personal rules and moves
-  to the rule's own as verdicts come in, so a rule not judged yet is kept
-  when that rate is at least one in ten.
-- `"intent-rerank"` is `intent-model`'s rules with the personal rules
-  `rerank` keeps.
 
 Four arms work after the prompt:
 
@@ -958,12 +951,12 @@ Four arms work after the prompt:
   the preference store, so that it can be checked by hand. Nothing is
   stopped, and a quiet push straight to the default branch is not seen.
 
-Under an `intent-personal` or `rerank` delivery, `live` in the logged picks
-and in `pack_shadow` events is every rule that matched the prompt, before
-the delivery chose among them and applied the token limit, so a rule only
-its score brought in is measured and judged too. Under the other
-deliveries it is what was sent. `delivery` events always count what was
-sent.
+Under a `rerank` or `past-prompts` delivery, `live` in the logged picks
+and in `pack_shadow` events is every rule the context lacked that matched
+the prompt, before the delivery chose among them and applied the token
+limit, so a rule only its score brought in is measured and judged too. Under
+the other deliveries it is what was sent. `delivery` events always count
+what was sent.
 
 ```json
 {

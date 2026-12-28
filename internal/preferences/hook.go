@@ -424,49 +424,62 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 				picks[shadowMode], modelKind = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), armState, armOptions, shadowRules, live)
 			case packShadowVectorPush, packShadowVectorKNN:
 				picks[shadowMode] = s.recordVectorShadow(shadowMode, repo, turnID, authored, armState, armOptions, shadowRules, live)
-			case packShadowEditRate, packShadowMissingStep, packShadowRerank, packShadowPastPrompts, packShadowIntentPersonal, packShadowIntentRerank:
+			case packShadowEditRate, packShadowMissingStep, packShadowRerank, packShadowPastPrompts:
 			default:
 				picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, armState, armOptions, rules, query, live, hints, shadowMode)
 			}
 		}
-		var model *rerankModel
-		if scoredMode || slices.ContainsFunc(arms, func(mode string) bool { return slices.Contains(scoredByModel, mode) }) {
+		var chosen, held []string
+		scored := false
+		if scoredMode && ranked {
+			for _, r := range shadowRules {
+				if state.isPresent(r) {
+					held = append(held, textField(r["id"]))
+				}
+			}
+		}
+		// The delivery's limit is for rules the context lacks; the shadow arm
+		// goes on choosing standing rules, for the judge to see.
+		score := func(arm string, pairs int, loadStarted time.Time, pick func(held []string) ([]string, bool)) {
+			if slices.Contains(arms, arm) {
+				picked, _ := pick(nil)
+				picks[arm] = s.recordScoredShadow(arm, picked, pairs, loadStarted, turnID, modelKind, armState, armOptions, shadowRules, live, picks)
+			}
+			if packMode == arm {
+				chosen, scored = pick(held)
+			}
+		}
+		runs := func(arm string) bool { return packMode == arm || slices.Contains(arms, arm) }
+		if runs(packShadowRerank) {
 			loadStarted := time.Now()
-			if model = s.loadRerankModel(); model != nil {
-				if slices.Contains(arms, packShadowRerank) {
-					picks[packShadowRerank] = s.recordScoredShadow(packShadowRerank, model.pick(picks, modelKind), model.Pairs, loadStarted, turnID, modelKind, armState, armOptions, shadowRules, live, picks)
-				}
-				if slices.Contains(arms, packShadowPastPrompts) {
-					loadStarted = time.Now()
-					if past := s.loadPastPrompts(); past != nil {
-						chosen := past.pick(picks, modelKind, authored, shadowRules)
-						picks[packShadowPastPrompts] = s.recordScoredShadow(packShadowPastPrompts, chosen, past.Pairs, loadStarted, turnID, modelKind, armState, armOptions, shadowRules, live, picks)
-					}
-				}
-				personal := model.personalRatePicks(live.RuleIDs, shadowRules)
-				intent, ran := picks[packShadowIntentModel]
-				if ran && personal != nil && slices.Contains(arms, packShadowIntentPersonal) {
-					picks[packShadowIntentPersonal] = slices.Concat(intent, personal)
-				}
-				if ran && slices.Contains(arms, packShadowIntentRerank) {
-					picks[packShadowIntentRerank] = slices.Concat(intent, model.pickPersonal(picks, modelKind, shadowRules))
-				}
+			if model := s.loadRerankModel(); model != nil {
+				score(packShadowRerank, model.Pairs, loadStarted, func(held []string) ([]string, bool) {
+					return model.pick(picks, modelKind, held), true
+				})
+			}
+		}
+		if runs(packShadowPastPrompts) {
+			loadStarted := time.Now()
+			if past := s.loadPastPrompts(); past != nil {
+				score(packShadowPastPrompts, past.Pairs, loadStarted, func(held []string) ([]string, bool) {
+					return past.pick(picks, modelKind, authored, shadowRules, held)
+				})
 			}
 		}
 		if signals != nil {
 			s.logIntentPrompt(repo, cwd, session, authored, previousReply(), modelKind, signals, picks)
 		}
 		if scoredMode {
-			scored := model.scoreDelivery(packMode, picks, modelKind, shadowRules)
+			delivery := scoreDelivery(chosen, scored, picks, modelKind, shadowRules)
 			if ranked {
-				scored.added = absentRules(scored.added, state)
+				delivery.added = absentRules(delivery.added, state)
 			}
-			if turned && scored.wanted != nil {
-				options.wanted = scored.wanted
+			if turned && delivery.wanted != nil {
+				options.wanted = delivery.wanted
 				deliver(selectPersona(promptRules(rules, options.placed, packMode), query, repo, options))
 			}
-			if len(scored.added) > 0 {
-				selection = prependedSelection(scored.added, scored.reason, selection)
+			if len(delivery.added) > 0 {
+				selection = prependedSelection(delivery.added, delivery.reason, selection)
 				shown = selection.rules
 				health["emitted_tokens"] = selection.EstimatedTokens
 			}

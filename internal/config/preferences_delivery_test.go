@@ -57,7 +57,7 @@ func TestPreferencesPackDelivery(t *testing.T) {
 	for _, tc := range []struct{ name, raw, want, wantWarning string }{
 		{name: "pull", raw: `{"preferences_pack_delivery": "pull"}`, want: "pull"},
 		{name: "push", raw: `{"preferences_pack_delivery": "push"}`, want: "push"},
-		{name: "intent-personal", raw: `{"preferences_pack_delivery": "intent-personal"}`, want: "intent-personal"},
+		{name: "past-prompts", raw: `{"preferences_pack_delivery": "past-prompts"}`, want: "past-prompts"},
 		{name: "rerank", raw: `{"preferences_pack_delivery": "rerank"}`, want: "rerank"},
 		{name: "unset", raw: `{}`},
 		{name: "unknown", raw: `{"preferences_pack_delivery": "bm25"}`, wantWarning: `"bm25"`},
@@ -141,9 +141,7 @@ func TestPackShadowArmsThatScoreLoggedPromptsWarnWithoutIntentModel(t *testing.T
 		{[]string{"rerank"}, true},
 		{[]string{"push", "past-prompts"}, true},
 		{[]string{"push", "edit-rate"}, true},
-		{[]string{"push", "intent-personal"}, true},
-		{[]string{"push", "intent-rerank"}, true},
-		{[]string{"intent-model", "rerank", "past-prompts", "intent-personal", "intent-rerank", "edit-rate"}, false},
+		{[]string{"intent-model", "rerank", "past-prompts", "edit-rate"}, false},
 		{[]string{"push", "missing-step"}, false},
 		{[]string{"push", "intent"}, false},
 	} {

@@ -51,6 +51,19 @@ func scoredStore(t *testing.T) (*Store, *rerankModel) {
 	}}
 }
 
+// writeScoringModels gives both scored deliveries the same rates; past-prompts
+// scores by a rule's rate alone.
+func writeScoringModels(t *testing.T, s *Store, model *rerankModel) {
+	t.Helper()
+	writeRerankModel(t, s, model)
+	past := &pastPromptsModel{Pairs: 1, Weights: make([]float64, pastPromptsFeatures()), pastPromptsEvidence: pastPromptsEvidence{Rates: *model}}
+	past.Weights[1] = 1
+	growth := &intentModelGrowth{store: s}
+	if growth.savePastPrompts(past); growth.run.Outcome == "failed" {
+		t.Fatal("past-prompts model not written")
+	}
+}
+
 func writeRerankModel(t *testing.T, s *Store, model *rerankModel) {
 	t.Helper()
 	writeTrainedModel(t, s, "rerank.json", model)
@@ -80,21 +93,17 @@ func TestScoredDeliverySendsWhatItsArmScoresRelevant(t *testing.T) {
 		model func(*rerankModel) *rerankModel
 		want  []string
 	}{
-		{"intent-personal", packShadowIntentPersonal, func(m *rerankModel) *rerankModel { return m }, []string{scoredTyped, scoredProven, scoredUnknown, scoredCore}},
+		{"past-prompts", packShadowPastPrompts, func(m *rerankModel) *rerankModel { return m }, []string{scoredTyped, scoredPushed, scoredProven, scoredCore}},
 		{"rerank", packShadowRerank, func(m *rerankModel) *rerankModel { return m }, []string{scoredTyped, scoredPushed, scoredProven, scoredCore}},
-		{"intent-personal with no model", packShadowIntentPersonal, nil, unscored},
+		{"past-prompts with no model", packShadowPastPrompts, nil, unscored},
 		{"rerank with no model", packShadowRerank, nil, unscored},
-		{"intent-personal with no personal rule judged", packShadowIntentPersonal, func(m *rerankModel) *rerankModel {
-			id := packRuleID("shared-investigation", "inspect-run-evidence")
-			return &rerankModel{Pairs: 1, Rules: map[string][2]int{id: m.Rules[id]}}
-		}, unscored},
 		{"pull, the default", "", func(m *rerankModel) *rerankModel { return m }, []string{scoredProven, scoredRare, scoredUnknown, scoredCore}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", tc.mode)
 			s, model := scoredStore(t)
 			if tc.model != nil {
-				writeRerankModel(t, s, tc.model(model))
+				writeScoringModels(t, s, tc.model(model))
 			}
 			cwd := t.TempDir()
 			sent := promptContextIn(t, s, "s1", cwd, prompt)
@@ -123,13 +132,13 @@ func TestScoredDeliverySendsWhatItsArmScoresRelevant(t *testing.T) {
 }
 
 func TestScoredDeliveryLogsTheRulesThatMatchedBeforeScoring(t *testing.T) {
-	for _, mode := range []string{packPromptPull, packShadowIntentPersonal, packShadowRerank} {
+	for _, mode := range []string{packPromptPull, packShadowPastPrompts, packShadowRerank} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
 			s, model := scoredStore(t)
 			read := telemetryOn(t)
-			writeRerankModel(t, s, model)
-			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["push","intent-model","rerank","intent-personal"]}`), 0o600); err != nil {
+			writeScoringModels(t, s, model)
+			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["push","intent-model","rerank","past-prompts"]}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			cwd := t.TempDir()
@@ -176,7 +185,7 @@ func captureSteps(t *testing.T, s *Store) (ids []string) {
 }
 
 func TestScoredDeliveryBudgetsOnlyTheRulesItSends(t *testing.T) {
-	for _, mode := range []string{packShadowIntentPersonal, packShadowRerank} {
+	for _, mode := range []string{packShadowPastPrompts, packShadowRerank} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
 			s, model := scoredStore(t)
@@ -186,7 +195,7 @@ func TestScoredDeliveryBudgetsOnlyTheRulesItSends(t *testing.T) {
 					model.Rules[id] = [2]int{40, 40}
 				}
 			}
-			writeRerankModel(t, s, model)
+			writeScoringModels(t, s, model)
 			sent := promptContextIn(t, s, "s1", t.TempDir(), "why is the database migration for this table failing since this morning")
 			if !strings.Contains(sent, "step 0,") || strings.Contains(sent, "step 1,") || strings.Contains(sent, "did not fit") {
 				t.Fatalf("want the one relevant step and no notice: %q", sent)
@@ -196,7 +205,7 @@ func TestScoredDeliveryBudgetsOnlyTheRulesItSends(t *testing.T) {
 }
 
 func TestScoredDeliveryLogsAndMeasuresTheRulesOnlyScoringBroughtIn(t *testing.T) {
-	for _, mode := range []string{packShadowIntentPersonal, packShadowRerank} {
+	for _, mode := range []string{packShadowPastPrompts, packShadowRerank} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
 			s, model := scoredStore(t)
@@ -206,8 +215,8 @@ func TestScoredDeliveryLogsAndMeasuresTheRulesOnlyScoringBroughtIn(t *testing.T)
 				model.Rules[id] = [2]int{0, 40}
 			}
 			model.Rules[steps[0]] = [2]int{40, 40}
-			writeRerankModel(t, s, model)
-			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","rerank","intent-personal"]}`), 0o600); err != nil {
+			writeScoringModels(t, s, model)
+			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","rerank","past-prompts"]}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			cwd := t.TempDir()
@@ -233,12 +242,12 @@ func TestScoredDeliveryLogsAndMeasuresTheRulesOnlyScoringBroughtIn(t *testing.T)
 
 func TestScoredDeliverySendsTheSameWhateverShadowsAreConfigured(t *testing.T) {
 	const prompt = "why is the database migration for this table failing since this morning"
-	for _, mode := range []string{packShadowIntentPersonal, packShadowRerank} {
+	for _, mode := range []string{packShadowPastPrompts, packShadowRerank} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
 			s, _ := scoredStore(t)
 			telemetryOn(t)
-			writeRerankModel(t, s, &rerankModel{Pairs: 1, Votes: map[string][2]int{
+			writeScoringModels(t, s, &rerankModel{Pairs: 1, Votes: map[string][2]int{
 				"live+push": {0, 100}, "live+push+vector-push": {0, 100},
 				"live+push+pull": {100, 100}, "live+push+vector-push+pull": {100, 100},
 			}})
@@ -256,13 +265,17 @@ func TestScoredDeliverySendsTheSameWhateverShadowsAreConfigured(t *testing.T) {
 }
 
 func TestScoredDeliverySaysWhenRelevantRulesDidNotFit(t *testing.T) {
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packShadowIntentPersonal)
+	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packShadowPastPrompts)
 	s, model := scoredStore(t)
-	steps := captureSteps(t, s)
-	for _, id := range steps {
+	var steps []string
+	for i := range pastPromptsLimit {
+		directive := fmt.Sprintf("In database migration step %d, %s.", i, strings.Repeat("describe the table and its columns ", 11))
+		captureRule(t, s, directive, "database")
+		id := textField(storedRule(t, s, directive)["id"])
 		model.Rules[id] = [2]int{40, 40}
+		steps = append(steps, id)
 	}
-	writeRerankModel(t, s, model)
+	writeScoringModels(t, s, model)
 	cwd := t.TempDir()
 	const prompt = "why is the database migration for this table failing since this morning"
 	first, second := promptContextIn(t, s, "s1", cwd, prompt), promptContextIn(t, s, "s1", cwd, prompt)
@@ -284,7 +297,7 @@ func TestClassicScoredDeliveryKeepsTheRulesASessionLoaded(t *testing.T) {
 	id := textField(storedRule(t, s, scoredProven)["id"])
 	model.Rules[id] = [2]int{20, 40}
 	model.Kinds = map[string][2]int{rerankKindKey(id, requestInvestigate): {20, 20}, rerankKindKey(id, requestImplement): {0, 20}}
-	writeRerankModel(t, s, model)
+	writeScoringModels(t, s, model)
 	const investigate, implement = "why is the database migration for this table failing since this morning", "add the missing column to the database table and update the model"
 	cwd := t.TempDir()
 	if sent := promptContextIn(t, s, "other", cwd, implement); strings.Contains(sent, scoredProven) {
@@ -302,7 +315,7 @@ func TestPromptDeliveriesLeaveOutOverruledPackRules(t *testing.T) {
 	for _, tc := range []struct{ mode, overruled, prompt string }{
 		{packShadowRerank, scoredPushed, "Backfill a database column in batches during a migration."},
 		{packShadowIntentModel, scoredTyped, "why is the database migration for this table failing since this morning"},
-		{packShadowIntentPersonal, scoredTyped, "why is the database migration for this table failing since this morning"},
+		{packShadowPastPrompts, scoredTyped, "why is the database migration for this table failing since this morning"},
 	} {
 		for _, settled := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s settled %v", tc.mode, settled), func(t *testing.T) {
@@ -312,7 +325,7 @@ func TestPromptDeliveriesLeaveOutOverruledPackRules(t *testing.T) {
 				if settled {
 					settleAgainstPack(t, s, mine, pack)
 				}
-				writeRerankModel(t, s, model)
+				writeScoringModels(t, s, model)
 				if sent := promptContextIn(t, s, "s1", t.TempDir(), tc.prompt); strings.Contains(sent, tc.overruled) == settled {
 					t.Fatalf("overruled %v, sent %q", settled, sent)
 				}
@@ -326,7 +339,7 @@ func TestRerankDeliveryHoldsBackUnjudgedRulesWhateverArmsTrainedIt(t *testing.T)
 	s, _ := scoredStore(t)
 	typed := packRuleID("shared-investigation", "inspect-run-evidence")
 	model := &rerankModel{Pairs: 1, Votes: map[string][2]int{ruleJudgeLiveArm: {0, 200}, packShadowIntentModel: {100, 100}}, Rules: map[string][2]int{typed: {100, 100}}}
-	writeRerankModel(t, s, model)
+	writeScoringModels(t, s, model)
 	sent := promptContextIn(t, s, "s1", t.TempDir(), "why is the database migration for this table failing since this morning")
 	if !strings.Contains(sent, scoredTyped) {
 		t.Errorf("the rule judged relevant was held back: %q", sent)
@@ -339,13 +352,13 @@ func TestRerankDeliveryHoldsBackUnjudgedRulesWhateverArmsTrainedIt(t *testing.T)
 }
 
 func TestScoredDeliveryMeasuresOnlyTheConfiguredShadows(t *testing.T) {
-	for _, mode := range []string{packShadowIntentPersonal, packShadowRerank} {
+	for _, mode := range []string{packShadowPastPrompts, packShadowRerank} {
 		for _, shadows := range [][]string{{}, {packShadowIntentModel}} {
 			t.Run(fmt.Sprint(mode, shadows), func(t *testing.T) {
 				t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
 				s, model := scoredStore(t)
 				read := telemetryOn(t)
-				writeRerankModel(t, s, model)
+				writeScoringModels(t, s, model)
 				encoded, _ := json.Marshal(map[string]any{"preferences_pack_shadow": shadows})
 				if err := os.WriteFile(config.GlobalConfigPath(), encoded, 0o600); err != nil {
 					t.Fatal(err)
@@ -363,49 +376,47 @@ func TestScoredDeliveryMeasuresOnlyTheConfiguredShadows(t *testing.T) {
 	}
 }
 
-func TestIntentRerankArmLogsIntentModelsPackRulesWithTheRerankedPersonalRules(t *testing.T) {
-	for _, tc := range []struct {
-		name, modes     string
-		trained, logged bool
-	}{
-		{"beside rerank", `"push","intent-model","rerank","intent-rerank"`, true, true},
-		{"without rerank", `"push","intent-model","intent-rerank"`, true, true},
-		{"switched off", `"push","intent-model","rerank"`, true, false},
-		{"no model trained yet", `"push","intent-model","intent-rerank"`, false, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packPromptPull)
-			s, model := scoredStore(t)
-			read := telemetryOn(t)
-			if tc.trained {
-				writeRerankModel(t, s, model)
-			}
-			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":[`+tc.modes+`]}`), 0o600); err != nil {
+func TestScoredDeliveryGivesItsPlacesToRulesTheContextLacks(t *testing.T) {
+	const prompt = "why is the database migration for this table failing since this morning"
+	for mode, limit := range map[string]int{packShadowRerank: rerankLimit, packShadowPastPrompts: pastPromptsLimit} {
+		t.Run(mode, func(t *testing.T) {
+			testutil.SetHome(t, t.TempDir())
+			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
+			if err := os.WriteFile(config.GlobalConfigPath(), []byte(fmt.Sprintf(`{"preferences_standing_rules":%d}`, limit)), 0o600); err != nil {
 				t.Fatal(err)
 			}
+			s := testStore(t)
+			counts := map[string][2]int{}
+			for i := range limit {
+				directive := fmt.Sprintf("Check database table %d first.", i)
+				captureRule(t, s, directive, "database")
+				counts[textField(storedRule(t, s, directive)["id"])] = [2]int{90, 90}
+			}
+			captureRule(t, s, scoredProven, "database")
+			counts[textField(storedRule(t, s, scoredProven)["id"])] = [2]int{30, 40}
+			writeScoringModels(t, s, &rerankModel{Pairs: 1, Rules: counts})
 			cwd := t.TempDir()
-			sent := promptContextIn(t, s, "s1", cwd, "why is the database migration for this table failing since this morning")
-			if !strings.Contains(sent, scoredRare) || strings.Contains(sent, scoredTyped) {
-				t.Errorf("the arm changed what live sent: %q", sent)
-			}
-			repo, _ := RepositoryKey(cwd)
-			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
-			if len(logged) != 1 {
-				t.Fatalf("logged %d prompts, want 1", len(logged))
-			}
-			typed, pushed := packRuleID("shared-investigation", "inspect-run-evidence"), packRuleID("shared-investigation", "batch-backfill")
-			if !slices.Contains(logged[0].Picks[packPromptPush], pushed) {
-				t.Fatalf("push did not pick the pack rule intent-model leaves out: %v", logged[0].Picks)
-			}
-			picked, recorded := logged[0].Picks[packShadowIntentRerank]
-			want := []string{typed, textField(storedRule(t, s, scoredProven)["id"])}
-			if recorded != tc.logged || tc.logged && !slices.Equal(picked, want) {
-				t.Errorf("intent-rerank %v (recorded %v), want %v", picked, recorded, want)
-			}
-			ranRerank := slices.ContainsFunc(eventsOf(read(), "pack_shadow"), func(e map[string]any) bool { return e["shadow_mode"] == packShadowRerank })
-			if _, recorded := logged[0].Picks[packShadowRerank]; tc.name == "without rerank" && (recorded || ranRerank) {
-				t.Error("rerank was recorded while switched off")
+			sessionStartFrom(t, s, cwd, "startup")
+			sent := promptContextIn(t, s, "s1", cwd, prompt)
+			if !strings.Contains(sent, scoredProven) || strings.Contains(sent, "Check database table") {
+				t.Fatalf("want only the rule the context lacks: %q", sent)
 			}
 		})
+	}
+}
+
+func TestPastPromptsDeliverySendsTheMatchesOfAPromptItCannotScore(t *testing.T) {
+	const prompt = "why is the database migration for this table failing since this morning with password=hunter2hunter2"
+	if loggedExcerpt(prompt) != "" {
+		t.Fatal("the prompt can be scored")
+	}
+	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packShadowPastPrompts)
+	s, model := scoredStore(t)
+	writeScoringModels(t, s, model)
+	sent := promptContextIn(t, s, "s1", t.TempDir(), prompt)
+	for _, directive := range []string{scoredProven, scoredRare, scoredUnknown, scoredCore} {
+		if !strings.Contains(sent, directive) {
+			t.Errorf("%q was held back: %q", directive, sent)
+		}
 	}
 }
