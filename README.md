@@ -176,6 +176,7 @@ Rules, guards and packs work on macOS and Linux, including WSL. On native Window
 | Command | What it opens |
 | --- | --- |
 | `hunkyard doctor` | Checks of the skill, hooks, rule store and settings, with fixes |
+| `hunkyard tools` | Tools for Claude Code: Yard sidebar, animated status line, updates, and an optional copy button |
 | `hunkyard yard` | Reviews waiting for you, suggestions to decide, your rules and packs, and rules that are ignored or rarely help |
 | `hunkyard stats` | Rounds per review, time to approve, and the rules behind your comments |
 
@@ -183,7 +184,7 @@ In Claude Code, the [`hunkyard-yard` mod](integrations/claude-code-yard/README.m
 
 ## What stays local
 
-Reviews work with local files and Git objects. Hunkyard requires no GitHub account, push, or remote fetch. Reviews and rules stay under `~/.hunkyard`; browser libraries and fonts ship in the binary. Hunkyard sends no telemetry (an opt-in local usage log is off by default; see the guide); a release install looks up the latest release tag once a day, which `no_update_check` turns off.
+Reviews work with local files and Git objects. Hunkyard requires no GitHub account, push, or remote fetch. Reviews and rules stay under `~/.hunkyard`; browser libraries and fonts ship in the binary. Hunkyard sends no telemetry (an opt-in local usage log is off by default; see the guide); a release install looks for a newer release once a day and installs it (`auto_update` turns that off), and the Claude Code plugin also fetches your rule packs' sources; `no_update_check` turns all of it off.
 
 Your coding agent still uses its model provider as usual. Some features also run your installed `claude` or `codex` CLI: automatic rule maintenance once you turn it on, the Yard's auto resolve, Polish and check writing, and messages to an agent you invite to a review's chat. Pages opened in live or preview mode can load their own external resources; `HUNKYARD_BLOCK_EXTERNAL=1` restricts them to local resources.
 

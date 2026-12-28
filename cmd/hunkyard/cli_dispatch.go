@@ -85,6 +85,7 @@ Integration commands
 var commandRegistry = []commandDescriptor{
 	{name: "yard", handler: func(args []string) { runYard(yardtui.HomeCommand, args) }, help: yardUsage},
 	{name: "doctor", handler: runDoctor, help: doctorUsage},
+	{name: "tools", handler: runTools, help: toolsUsage},
 	{name: "preferences", handler: func(args []string) {
 		if len(args) > 0 && args[0] == "yard" {
 			runYard(yardtui.PreferencesCommand, args[1:])
@@ -96,7 +97,7 @@ var commandRegistry = []commandDescriptor{
 		}
 		code := preferences.Run(args, os.Stdin, os.Stdout, os.Stderr)
 		if code == 0 {
-			offerClaudeStatusline(args, os.Stdin, os.Stderr)
+			addToolsAfterHooks(args, os.Stderr)
 		}
 		if terminal && code == 2 {
 			fmt.Fprintln(os.Stderr, "Run hunkyard preferences --help to see the commands and their options.")
@@ -248,7 +249,7 @@ Delete stale review files. The default age is seven days.`},
 	{name: "update", handler: runUpdate, help: updateUsage},
 	{name: "telemetry", handler: runTelemetry, help: telemetryUsage},
 	{name: "_post-update", handler: runPostUpdate, help: "Usage: hunkyard _post-update --from VERSION\n\nFinish an update: run by the previous binary after the swap.", hidden: true},
-	{name: "_update-check", handler: runUpdateCheck, help: "Usage: hunkyard _update-check\n\nRefresh the cached latest-release check (started in the background).", hidden: true},
+	{name: "_update-check", handler: runUpdateCheck, help: "Usage: hunkyard _update-check [--daily]\n\nLook up the latest release and install a newer one, unless auto_update is off (started in the background).\nWith --daily, do so at most once a day, look for rule pack updates too, and print what is left to install as JSON.", hidden: true},
 	{name: "_release-info", handler: runReleaseInfo, help: "Usage: hunkyard _release-info\n\nPrint this binary's release.json.", hidden: true},
 	{name: "plan-hook", handler: runPlanHookCommand, help: `Usage: hunkyard plan-hook [--mode claude|codex]
 

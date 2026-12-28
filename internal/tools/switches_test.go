@@ -1,0 +1,86 @@
+package tools
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func switchesFile(t *testing.T, content string) string {
+	t.Helper()
+	path := File(t.TempDir())
+	if content == "" {
+		return path
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestEverythingIsOffWithoutAFile(t *testing.T) {
+	switches, err := Read(switchesFile(t, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range Catalog {
+		if switches.IsOn(Claude, tool.ID) {
+			t.Errorf("%s is on", tool.ID)
+		}
+	}
+}
+
+func TestSwitchChangesOneToolOnOneHost(t *testing.T) {
+	path := switchesFile(t, "")
+	for _, change := range []struct {
+		id string
+		on bool
+	}{{CopyButton, true}, {"guards", true}, {"guards", true}, {CopyButton, false}} {
+		if err := Switch(path, Claude, change.id, change.on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	switches, err := Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if switches.IsOn(Claude, CopyButton) || !switches.IsOn(Claude, "guards") || switches.IsOn(Codex, "guards") {
+		t.Fatalf("switches = %+v", switches)
+	}
+}
+
+func TestSwitchKeepsToolsItDoesNotKnow(t *testing.T) {
+	path := switchesFile(t, `{"format":1,"claude":{"from_a_later_release":true},"codex":{"undo":true}}`)
+	if err := Switch(path, Claude, CopyButton, true); err != nil {
+		t.Fatal(err)
+	}
+	switches, err := Read(path)
+	if err != nil || !switches.IsOn(Claude, "from_a_later_release") || !switches.IsOn(Codex, "undo") {
+		t.Fatalf("switches = %+v, %v", switches, err)
+	}
+}
+
+func TestADamagedOrNewerFileTurnsEverythingOffAndIsLeftAlone(t *testing.T) {
+	for content, reason := range map[string]string{
+		`{"format":1,"claude":{"copy":tr`:       "not valid JSON",
+		`{"format":2,"claude":{"copy":true}}`:   "newer Hunkyard",
+		`{"claude":{"copy":true}}`:              "no format",
+		`{"format":1,"claude":{"copy":"true"}}`: "not valid JSON",
+	} {
+		path := switchesFile(t, content)
+		switches, err := Read(path)
+		if err == nil || !strings.Contains(err.Error(), reason) || switches.IsOn(Claude, CopyButton) {
+			t.Errorf("%s: switches %+v, err %v", content, switches, err)
+		}
+		if err := Switch(path, Claude, CopyButton, true); err == nil {
+			t.Errorf("%s was overwritten", content)
+		}
+		if kept, _ := os.ReadFile(path); string(kept) != content {
+			t.Errorf("%s became %s", content, kept)
+		}
+	}
+}

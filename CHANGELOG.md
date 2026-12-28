@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Automatic updates
+
+- Release installs update themselves: when the daily check finds a newer release, Hunkyard installs it in the background without asking. `"auto_update": false` in the global config, the **Install updates automatically** setting in `hunkyard doctor`, or `HUNKYARD_AUTO_UPDATE=0` turns it off.
+
+### Hunkyard tools
+
+- Hunkyard's hooks for Claude Code now come with one plugin, `hunkyard-tools`: the Yard in a sidebar (`/hunkyard yard` or `/yard`) and the animated status line, both always on, and an optional copy button under code blocks. `hunkyard preferences install-hook --host claude`, `hunkyard doctor` and `hunkyard update` install it without asking.
+- `hunkyard tools`, and `/hunkyard tools` in Claude Code, list the tools and switch the optional ones. A folder named `tools` is now reviewed with `hunkyard ./tools`.
+- The status line says when new rules for your installed packs, or a Hunkyard release that did not install itself, are available, and a button in `/hunkyard tools` installs them.
+- `hunkyard update` replaces the `hunkyard-statusline` plugin with `hunkyard-tools`. Where you had turned the old one off, it adds nothing; `hunkyard install claude-tools` does.
+
+### Rules and guards
+
+- `hunkyard preferences pack update` fetches a repository once instead of once for each of its packs.
+
 ## v2.4.1 — 2026-12-28
 
 ### Before you update

@@ -1,0 +1,118 @@
+package toolstui
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/termui"
+)
+
+var rows = []Row{
+	{ID: "copy", Name: "Copy button", IsOptional: true, Claude: HostState{State: On}, Codex: HostState{State: BuiltIn, Detail: "/copy"}},
+	{ID: "guards", Name: "Guards", IsOptional: true, Claude: HostState{State: Off, Detail: "The plugin is not enabled"}, Codex: HostState{State: BuiltIn, Detail: "hunkyard yard"}},
+	{ID: "statusline", Name: "Status line", Claude: HostState{State: AlwaysOn}, Codex: HostState{State: NotAvailable}},
+}
+
+func press(m Model, names ...string) (Model, *effect) {
+	var asked *effect
+	for _, name := range names {
+		m, asked = m.update(termui.KeyNamed(name))
+	}
+	return m, asked
+}
+
+var styles = regexp.MustCompile("\033\\[[0-9;?]*[A-Za-z]")
+
+func screenText(m Model, width, height int) string {
+	return styles.ReplaceAllString(strings.Join(m.frame(width, height).Rendered(true), "\n"), "")
+}
+
+func TestEveryScreenFitsTheTerminal(t *testing.T) {
+	loaded := Model{}.loaded(rows, nil)
+	busy := loaded
+	busy.busy = "guards"
+	screens := map[string]Model{
+		"empty": {}, "list": loaded, "busy": busy,
+		"failure": loaded.loaded(rows, errors.New("claude plugin install failed: "+strings.Repeat("a long reason ", 30))),
+	}
+	for name, m := range screens {
+		for _, size := range [][2]int{{200, 50}, {80, 24}, {60, 20}, {40, 12}, {20, 4}, {3, 2}, {1, 1}} {
+			lines := strings.Split(screenText(m, size[0], size[1]), "\n")
+			if len(lines) != size[1] {
+				t.Errorf("%s %v: %d lines", name, size, len(lines))
+			}
+			for _, line := range lines {
+				if termui.TextWidth(line) > size[0] {
+					t.Errorf("%s %v: %d cells in %q", name, size, termui.TextWidth(line), line)
+				}
+			}
+		}
+	}
+}
+
+func TestTheListShowsBothHosts(t *testing.T) {
+	text := screenText(Model{}.loaded(rows, nil), 80, 24)
+	for _, want := range []string{"Claude Code", "Codex", "Copy button", "on", "/copy", "always on", "not available"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in\n%s", want, text)
+		}
+	}
+	if blocked, _ := press(Model{}.loaded(rows, nil), "j"); !strings.Contains(screenText(blocked, 80, 24), "The plugin is not enabled") {
+		t.Error("the reason the selected tool is off is missing")
+	}
+}
+
+func TestKeysAskForEffects(t *testing.T) {
+	loaded := Model{}.loaded(rows, nil)
+	for _, test := range []struct {
+		keys []string
+		want string
+	}{
+		{[]string{"enter"}, "switch copy false"},
+		{[]string{"j", " "}, "switch guards true"},
+		{[]string{"j", "j", "enter"}, ""},
+		{[]string{"q"}, "quit"},
+		{[]string{"ctrl+c"}, "quit"},
+	} {
+		_, asked := press(loaded, test.keys...)
+		got := ""
+		if asked != nil {
+			got = asked.kind
+			if asked.kind == effectSwitch {
+				got = fmt.Sprintf("%s %s %v", asked.kind, asked.id, asked.on)
+			}
+		}
+		if got != test.want {
+			t.Errorf("%q asked for %q, want %q", test.keys, got, test.want)
+		}
+	}
+}
+
+func TestKeysWaitWhileClaudeRuns(t *testing.T) {
+	m, _ := press(Model{}.loaded(rows, nil), "enter")
+	if m.busy != "copy" {
+		t.Fatalf("busy = %q", m.busy)
+	}
+	if _, asked := press(m, "enter"); asked != nil {
+		t.Errorf("enter started %+v", asked)
+	}
+	if _, asked := press(m, "q"); asked == nil {
+		t.Error("cannot quit")
+	}
+}
+
+func TestAClickSwitchesTheToolUnderIt(t *testing.T) {
+	m := Model{}.loaded(rows, nil)
+	for y, line := range strings.Split(screenText(m, 80, 24), "\n") {
+		if strings.Contains(line, "Guards") {
+			if _, asked := m.clicked(4, y, 80, 24); asked == nil || asked.id != "guards" || !asked.on {
+				t.Fatalf("asked %+v", asked)
+			}
+			return
+		}
+	}
+	t.Fatal("no row")
+}

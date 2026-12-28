@@ -6,7 +6,7 @@ import { FRAMES, frameOf, parseSignal, settledOf } from '../hooks/animation'
 const PLAIN = '◆ Hunkyard: 12 rules · 9 pending · maint in 8h'
 const LINE = `\x1b[96mmodel\x1b[0m │ ${PLAIN}`
 const SESSION = 'abc-123'
-const OPTIONS = { options: { signalDir: '/signals' } }
+const OPTIONS = { options: { signalDir: '/signals', switchesFile: '/tools.json' } }
 
 const plain = (text: string | null) => (text ?? '').replace(/\x1b\[[0-9;]*m/g, '')
 
@@ -37,7 +37,7 @@ describe('the frames', () => {
 
 const statusLine = (text: string) =>
   ({
-    plugin: 'hunkyard-statusline',
+    plugin: 'hunkyard-tools',
     surface: 'terminal',
     component: 'StatusLine',
     viewport: { columns: 160, rows: 40 },
@@ -52,6 +52,7 @@ function world(on: On, signals: Record<string, string>) {
     if (text === undefined) throw new Error('ENOENT')
     return { value: text }
   })
+  on('env.set', () => ({ value: {} }))
   on('classic.UserPromptSubmit', () => ({}))
   on('ui.render', { component: 'StatusLine' }, ($, e, next) => {
     drawn = e.props.text

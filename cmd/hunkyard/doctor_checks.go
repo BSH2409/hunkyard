@@ -16,6 +16,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 	"github.com/BSH2409/hunkyard/internal/selfupdate"
 	"github.com/BSH2409/hunkyard/internal/session"
+	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
 type doctorAgent struct{ name, integration, hookHost string }
@@ -28,7 +29,7 @@ var doctorAgents = []doctorAgent{
 const (
 	checkSkill       = "_skill"
 	checkHooks       = "_hooks"
-	checkStatusline  = "claude_statusline"
+	checkTools       = "claude_tools"
 	checkStore       = "store"
 	checkMaintenance = "maintenance"
 	checkCron        = "cron"
@@ -67,7 +68,7 @@ func (m machineSetup) Checks() doctortui.Report {
 		}
 		add(hookChecks(agent, found)...)
 		if agent.hookHost == "claude" {
-			add(statuslineCheck())
+			add(toolsCheck(m.home))
 		}
 	}
 	add(storeCheck(found, storeErr))
@@ -187,19 +188,24 @@ func hookChecks(agent doctorAgent, found map[string]preferences.DoctorCheck) []d
 		Detail: "Codex runs a hook only once you trust it, and Hunkyard cannot see whether you did. In Codex, open /hooks and look for the Hunkyard commands."}}
 }
 
-func statuslineCheck() doctortui.Check {
-	check := doctortui.Check{ID: checkStatusline, Agent: "Claude Code", Title: "Animated status line", State: doctortui.Working, Detail: "Installed. New sessions show it."}
+func toolsCheck(home string) doctortui.Check {
+	check := doctortui.Check{ID: checkTools, Agent: "Claude Code", Title: "Hunkyard tools", State: doctortui.Working}
 	profile := claudeProfileInUse()
-	if hasClaudeStatusline(profile) {
-		return check
+	_, claudeErr := exec.LookPath("claude")
+	_, switchesErr := tools.Read(tools.File(home))
+	switch {
+	case pluginIsEnabled(profile, claudeToolsPlugin) && switchesErr != nil:
+		check.State, check.Detail = doctortui.Broken, "The optional tools are off. "+capitalized(session.UnderHome(switchesErr.Error()))+"."
+	case pluginIsEnabled(profile, claudeToolsPlugin):
+		check.Detail = "The Yard and the status line are always on. Run hunkyard tools for the optional ones."
+	case pluginIsKnown(profile, claudeToolsPlugin) || pluginIsKnown(profile, claudeStatuslinePlugin) && !pluginIsEnabled(profile, claudeStatuslinePlugin):
+		check.State, check.Detail = doctortui.Reminder, "Turned off in Claude Code. To turn them on, run: hunkyard install claude-tools"
+	case claudeErr != nil:
+		check.State, check.Detail = doctortui.Reminder, "Not installed. They need the claude command, which is not on PATH."
+	default:
+		check.State, check.Detail = doctortui.Broken, "Not installed, so Claude Code has no Yard and no animated status line."
+		check.Fix = &doctortui.Fix{Action: "Install the plugin", Changes: []string{session.UnderHome(claudeModMarketplaceDir(home)), session.UnderHome(claudeSettings(profile))}}
 	}
-	check.State, check.Detail = doctortui.NotAdded, "Optional. A small mod for Claude Code that shows each Hunkyard event for a second."
-	if _, err := exec.LookPath("claude"); err != nil {
-		check.Detail += " It needs the claude command, which is not on PATH."
-		return check
-	}
-	home, _ := os.UserHomeDir()
-	check.Fix = &doctortui.Fix{Action: "Add the status line", Changes: []string{session.UnderHome(claudeModMarketplaceDir(home)), session.UnderHome(filepath.Join(profile, "settings.json"))}}
 	return check
 }
 
