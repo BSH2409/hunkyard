@@ -20,7 +20,7 @@ func TestDirtyComparisonsRejectExecutableFilters(t *testing.T) {
 	t.Setenv("GIT_CONFIG_KEY_1", "filter.fixture.required")
 	t.Setenv("GIT_CONFIG_VALUE_1", "false")
 	_, _, _, err := initialGitChangesAndScopes("HEAD", root)
-	if err == nil || !strings.Contains(err.Error(), "filter") {
+	if err == nil || !strings.Contains(err.Error(), "filter") || !strings.Contains(err.Error(), "Name the files") {
 		t.Fatal("filtered dirty comparison silently changed meaning", err)
 	}
 	if _, err := FileDiffUnifiedCtx(context.Background(), "README.md", "", "HEAD", root, false); err == nil {
