@@ -2,6 +2,8 @@ package session
 
 import (
 	"errors"
+	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
@@ -151,5 +153,35 @@ func TestDismissedFindingFollowsItsLine(t *testing.T) {
 	c := machineComments(s, "server.go")
 	if len(c) != 1 || c[0].ID != id || c[0].StartLine != 4 || c[0].Verdict != "dismissed" || !c[0].Resolved {
 		t.Fatalf("finding = %+v", c)
+	}
+}
+
+func TestRunRuleChecksReadsFilesThatLoadOnDemand(t *testing.T) {
+	dir := initTestRepo(t)
+	t.Chdir(dir)
+	setHome(t, t.TempDir())
+	gitT(t, dir, "checkout", "-b", "feature")
+	const count = lazyFileThreshold + 5
+	name := func(i int) string { return fmt.Sprintf("f%02d.js", i) }
+	for i := range count {
+		writeFile(t, filepath.Join(dir, name(i)), "a\nc\n")
+	}
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ReviewDir = filepath.Join(t.TempDir(), "review")
+	t.Cleanup(s.QuiesceForTest)
+	if last := s.FileByPathForTest(name(count - 1)); last == nil || !last.Lazy {
+		t.Fatalf("%s = %+v, want a file that loads on demand", name(count-1), last)
+	}
+
+	var calls [][]preferences.AddedLine
+	s.SetRuleChecker(consoleChecker(&calls))
+	if got := s.RunRuleChecks(); got.Added != count {
+		t.Fatalf("result = %+v, want %d findings", got, count)
+	}
+	if found := machineComments(s, name(count-1)); len(found) != 1 || found[0].StartLine != 2 {
+		t.Fatalf("last file's findings = %+v", found)
 	}
 }
