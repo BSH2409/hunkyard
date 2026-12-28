@@ -81,7 +81,7 @@ func (m machineSetup) configChecks() []doctortui.Check {
 	path := session.UnderHome(config.GlobalConfigPath())
 	settings, err := m.Settings()
 	if err != nil {
-		return []doctortui.Check{{ID: "config", Title: "Config file", State: doctortui.Broken, Detail: err.Error() + ". Until it is corrected every setting is at its default. Doctor does not change the file."}}
+		return []doctortui.Check{{ID: "config", Title: "Config file", State: doctortui.Broken, Detail: err.Error() + ". Until it is corrected reviews listen on this computer only and every other setting is at its default. Doctor does not change the file."}}
 	}
 	checks := []doctortui.Check{}
 	for _, setting := range settings {

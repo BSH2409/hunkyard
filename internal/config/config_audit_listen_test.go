@@ -113,6 +113,44 @@ func TestAuditListenHostLoadAndDefault(t *testing.T) {
 	}
 }
 
+func TestAuditListenHostWhenTheGlobalConfigIsUnusable(t *testing.T) {
+	tests := []struct {
+		name   string
+		global string
+		want   string
+	}{
+		{"a loopback host behind a trailing comma", `{"host": "127.0.0.1",}`, "127.0.0.1"},
+		{"no host behind a syntax error", `{"port": 5000`, "127.0.0.1"},
+		{"empty file", ``, "127.0.0.1"},
+		{"host of the wrong type", `{"host": 1}`, "127.0.0.1"},
+		{"another key of the wrong type", `{"stale_review_days": "14"}`, "127.0.0.1"},
+		{"a host read before a key of the wrong type", `{"host": "10.0.0.1", "stale_review_days": "14"}`, "10.0.0.1"},
+		{"valid without a host", `{"port": 5000}`, "0.0.0.0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			homeDir := t.TempDir()
+			testutil.SetHome(t, homeDir)
+			writeAuditListenConfig(t, homeDir, tt.global)
+			projectDir := t.TempDir()
+			writeAuditListenConfig(t, projectDir, `{"host": "0.0.0.0"}`)
+			if got := LoadConfig(projectDir).Host; got != tt.want {
+				t.Errorf("Host = %q, want %q", got, tt.want)
+			}
+		})
+	}
+	t.Run("a config that cannot be opened", func(t *testing.T) {
+		homeDir := t.TempDir()
+		testutil.SetHome(t, homeDir)
+		if err := os.Mkdir(filepath.Join(homeDir, ".hunkyard.config.json"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadConfig(t.TempDir()).Host; got != "127.0.0.1" {
+			t.Errorf("Host = %q, want 127.0.0.1", got)
+		}
+	})
+}
+
 func TestAuditListenHostProjectIgnoredEndToEnd(t *testing.T) {
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)

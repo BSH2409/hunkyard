@@ -82,7 +82,7 @@ Native Windows users can download the matching `.exe` from [GitHub Releases](htt
 
 A fix first shows what it does and which files it changes, and runs after you confirm. For Claude Code it works on the profile `CLAUDE_CONFIG_DIR` names. A skill that came with a plugin, or whose folder is a link to another copy, is explained but not changed.
 
-The detail of a setting shows its value, its default and where the value comes from. When a project's `.hunkyard.config.json` or an environment variable decides, it says that your config has no effect there; doctor changes only your own config. `prompts`, `hooks`, `live_cookie` and `vcs` are edited in the file. A config that is not valid JSON is named with its error and left alone.
+The detail of a setting shows its value, its default and where the value comes from. When a project's `.hunkyard.config.json` or an environment variable decides, it says that your config has no effect there; doctor changes only your own config. `prompts`, `hooks`, `live_cookie` and `vcs` are edited in the file. A config that is not valid JSON is named with its error and left alone; until you correct it, reviews listen on `127.0.0.1` only, unless `--host` or `HUNKYARD_HOST` says otherwise.
 
 Doctor works without the network. It needs an interactive terminal on Linux or macOS; elsewhere, or with `--json`, it prints the checks and exits 1 when something needs attention. In the Yard, `D` opens it and `q` returns. To review a file named `doctor`, use `hunkyard ./doctor`.
 
