@@ -24,7 +24,7 @@ The default destination is `~/.local/bin`. For Bash, Zsh, and Fish, the installe
 To pin a release or use another absolute install directory:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=v2.4.2 bash
+curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=v2.4.3 bash
 curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_INSTALL_DIR="$HOME/bin" bash
 ```
 
@@ -103,7 +103,7 @@ Hunkyard tools are additions to Claude Code and [Codex](#hunkyard-tools-in-codex
 | `secret-guard` | optional | Blocks reading `.env` files, private keys and credential files | optional |
 | `handoff` | optional | `/hunkyard handoff` gives the command that continues the session in Codex | `hunkyard handoff` in a terminal |
 | `tests` | optional | Your test command runs after a turn that edited files, and a failure goes back to the agent once | optional |
-| `notify` | optional | Claude messages your chat when it needs you, or when long work has finished or failed | |
+| `notify` | optional | Claude messages your chat when you are away and it needs you, or long work has finished or failed | |
 
 ```sh
 hunkyard tools                 # the list; enter switches an optional tool, tab changes the agent
@@ -141,9 +141,9 @@ In Claude Code, `/hunkyard tools` opens the same list beside the conversation, a
 
 **Notify.** Select it in `hunkyard tools` and press enter: the screen lists the steps to a Google Chat webhook and takes its URL. `hunkyard tools notify 'URL'` does the same without the screen. Hunkyard sends a test message and saves the URL only when the chat accepts it. In Google Chat you need a Google Workspace account whose organization allows webhooks.
 
-While the tool is on, Claude's instructions tell it to message you when it stops for your answer, and when long work has finished or failed. It runs `hunkyard notify --kind waiting|done|failed` with the message on standard input. You get a compact card with the title, what kind of message it is, the project, the branch and a short block for each `## ` heading; the messages of one session share a thread. A webhook of another chat that accepts `{"text": "…"}`, such as Slack or Mattermost, gets the same message as plain text, without threads.
+While the tool is on, Claude's instructions tell it to message you when you seem to be away and it has stopped for your answer, or long work has finished or failed. Hunkyard sends nothing within 3 minutes of your last typing or prompt in that session, and Claude tells you there instead. It runs `hunkyard notify --kind waiting|done|failed` with the message on standard input. The command returns at once and sends in the background, so Claude does not wait for the chat; when a message does not arrive, the next `hunkyard notify` and `hunkyard tools notify` say so. You get a compact card with the title, what kind of message it is, the project, the branch and a short block for each `## ` heading; the messages of one session share a thread. A webhook of another chat that accepts `{"text": "…"}`, such as Slack or Mattermost, gets the same message as plain text, without threads.
 
-Claude decides when to send, and a permission prompt sends nothing. You answer in Claude Code, because a webhook cannot receive replies. The URL lets anyone post to that space, so it stays in `~/.hunkyard/tools.json`, readable only by you: Hunkyard shows only its host, leaves it out of Claude's instructions, and refuses an agent that tries to change it. `hunkyard tools notify --clear` removes it. A folder named `notify` is reviewed with `hunkyard ./notify`.
+Claude decides when to send, and a permission prompt sends nothing. If you only watch the session for longer than that, you can get a message. You answer in Claude Code, because a webhook cannot receive replies. The URL lets anyone post to that space, so it stays in `~/.hunkyard/tools.json`, readable only by you: Hunkyard shows only its host, leaves it out of Claude's instructions, and refuses an agent that tries to change it. `hunkyard tools notify --clear` removes it. A folder named `notify` is reviewed with `hunkyard ./notify`.
 
 **Updates.** `/hunkyard tools` has a button for each update. It installs without questions: `hunkyard update --yes` for a release, and `hunkyard preferences pack update --yes` for the packs, whose new rules then reach your agent. To read the rules first, run `hunkyard preferences pack update --json`, which only shows them. With the plugin on, Hunkyard looks for a release and fetches the sources of your installed packs at most once a day; `no_update_check` turns both off. Releases are offered on release installs only.
 

@@ -39,7 +39,7 @@ Optional:
   handoff        /hunkyard handoff gives the command that continues in Codex
   tests          Runs your test command after a turn that edited files. Set it in
                  each repository: hunkyard tools tests 'go test ./...'
-  notify         Lets Claude message your chat when it needs you. Set it up:
+  notify         Lets Claude message your chat while you are away. Set it up:
                  hunkyard tools notify URL
 
 Always on:

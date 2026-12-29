@@ -13,6 +13,7 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
 	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/detached"
 	"golang.org/x/term"
 )
 
@@ -150,11 +151,7 @@ func startDetached(args ...string) error {
 		return err
 	}
 	command := exec.Command(executable, args...)
-	detachProcess(command)
-	if err := command.Start(); err != nil {
-		return err
-	}
-	return command.Process.Release()
+	return detached.Start(command)
 }
 
 // CheckAndUpdate looks up the latest release and starts installing a newer one,

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -8,18 +9,26 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BSH2409/hunkyard/internal/clicmd"
+	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/detached"
 	"github.com/BSH2409/hunkyard/internal/feedback"
 	"github.com/BSH2409/hunkyard/internal/tools"
 	"github.com/BSH2409/hunkyard/internal/webhook"
 )
 
+const awayAfter = 3 * time.Minute
+
 const notifyUsage = `Usage: hunkyard notify [--kind waiting|done|failed] < MESSAGE
 
 Send a message to the chat webhook you set with hunkyard tools notify URL.
-Your agent runs this when it needs you or has finished long work.
+Your agent runs this when it needs you, or has finished long work, while you are
+away: nothing is sent within 3 minutes of your last typing there. It returns at
+once and sends in the background; the next call reports a message that failed.
 
 The first line of the message is its title. The rest is Markdown, and each
 "## Heading" starts a section:
@@ -59,11 +68,29 @@ func runNotify(args []string) {
 		fmt.Fprintln(os.Stderr, notifyUsage)
 		clicmd.ExitCode(2)
 	}
+	if ago, isHere := userActiveAgo(time.Now()); isHere {
+		fmt.Printf("Not sent: the user was active in this session %s ago, so tell them there\n", ago.Round(time.Second))
+		return
+	}
 	if err := notifyFrom(os.Stdin, webhook.Kind(*kind)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		clicmd.ExitCode(1)
 	}
-	fmt.Println("Sent")
+	fmt.Println("Sending in the background")
+}
+
+// userActiveAgo reads when the user last typed or sent a prompt, which the plugin
+// in Claude Code keeps in the environment.
+func userActiveAgo(now time.Time) (ago time.Duration, isHere bool) {
+	activeAt, err := strconv.ParseInt(os.Getenv("HUNKYARD_USER_ACTIVE_AT"), 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	ago = now.Sub(time.UnixMilli(activeAt))
+	if ago >= awayAfter {
+		return 0, false
+	}
+	return ago, true
 }
 
 func notifyFrom(input io.Reader, kind webhook.Kind) error {
@@ -83,10 +110,15 @@ func notifyFrom(input io.Reader, kind webhook.Kind) error {
 	if err != nil {
 		return err
 	}
-	return sendNotification(home, cwd, message)
+	if failure := takeNotifyFailure(home); failure != "" {
+		fmt.Println(failure)
+	}
+	return startNotification(home, cwd, message)
 }
 
-func sendNotification(home, cwd string, message webhook.Message) error {
+// startNotification leaves the network to a process of its own, because the agent
+// waits for this one.
+func startNotification(home, cwd string, message webhook.Message) error {
 	switches, err := tools.Read(tools.File(home))
 	switch {
 	case err != nil:
@@ -96,7 +128,69 @@ func sendNotification(home, cwd string, message webhook.Message) error {
 	case !switches.IsOn(tools.Claude, tools.Notify):
 		return errors.New("notify is off. The user can switch it on: hunkyard tools on notify")
 	}
-	return webhook.Send(switches.Webhook, fromSession(cwd, message))
+	encoded, err := json.Marshal(fromSession(cwd, message))
+	if err != nil {
+		return err
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	input, output, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer output.Close()
+	command := exec.Command(executable, "_notify-send")
+	command.Stdin = input
+	err = detached.Start(command)
+	input.Close()
+	if err != nil {
+		return err
+	}
+	_, err = output.Write(encoded)
+	return err
+}
+
+func runNotifySend([]string) {
+	home, err := os.UserHomeDir()
+	if err == nil {
+		err = sendNotification(home, os.Stdin)
+	}
+	if err != nil {
+		clicmd.ExitCode(1)
+	}
+}
+
+func notifyFailureFile(home string) string {
+	return filepath.Join(home, ".hunkyard", "tools", "notify-failure")
+}
+
+// sendNotification keeps a failure for the next hunkyard notify, since nobody
+// waits for this process.
+func sendNotification(home string, input io.Reader) error {
+	var message webhook.Message
+	if err := json.NewDecoder(input).Decode(&message); err != nil {
+		return err
+	}
+	switches, err := tools.Read(tools.File(home))
+	if err == nil {
+		err = webhook.Send(switches.Webhook, message)
+	}
+	if err != nil {
+		failure := fmt.Sprintf("An earlier message did not arrive (%s): %v", message.Title, err)
+		return errors.Join(err, config.AtomicWriteFile(notifyFailureFile(home), []byte(failure), 0o600))
+	}
+	return nil
+}
+
+func takeNotifyFailure(home string) string {
+	failure, err := os.ReadFile(notifyFailureFile(home))
+	if err != nil {
+		return ""
+	}
+	_ = os.Remove(notifyFailureFile(home))
+	return string(failure)
 }
 
 func fromSession(cwd string, message webhook.Message) webhook.Message {
@@ -145,6 +239,9 @@ func toolsNotify(stdout io.Writer, home string, args []string) error {
 			return nil
 		}
 		fmt.Fprintln(stdout, "Messages go to a webhook on "+webhook.Host(switches.Webhook))
+		if failure := takeNotifyFailure(home); failure != "" {
+			fmt.Fprintln(stdout, failure)
+		}
 		return nil
 	case len(args) == 1 && args[0] == "--clear":
 		return tools.SetWebhook(tools.File(home), "")

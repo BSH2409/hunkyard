@@ -4,7 +4,7 @@ import { addYardHooks, startYard } from '../yard/hooks/register'
 import { addCopyButton } from './copy-button'
 import { addDashboard, registerToolsCommand } from './dashboard'
 import { addHandoffPane } from './handoff'
-import { addNotifyInstructions } from './notify'
+import { addNotifyInstructions, addPresence } from './notify'
 import { addStatuslineAnimation, announceAnimation, playSignal } from './status-line'
 import { readSwitches } from './switches'
 import { addToolHooks } from './tool-hooks'
@@ -52,6 +52,7 @@ export const register: Register = (on, options) => {
   addDashboard(on, bin, switchesFile)
   addHandoffPane(on)
   addNotifyInstructions(on)
+  addPresence(on)
   addYardHooks(on, options)
   addUsage(on)
 }
