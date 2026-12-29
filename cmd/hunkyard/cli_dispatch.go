@@ -87,6 +87,7 @@ var commandRegistry = []commandDescriptor{
 	{name: "doctor", handler: runDoctor, help: doctorUsage},
 	{name: "tools", handler: runTools, help: toolsUsage},
 	{name: "handoff", handler: runHandoff, help: handoffUsage},
+	{name: "notify", handler: runNotify, help: notifyUsage},
 	{name: "undo", handler: runUndo, help: undoUsage},
 	{name: "preferences", handler: func(args []string) {
 		if len(args) > 0 && args[0] == "yard" {
@@ -370,6 +371,7 @@ Setup and management:
   hunkyard install --global claude     Install the hunkyard skill for Claude Code
   hunkyard preferences COMMAND        Capture, select, audit, maintain, or migrate preferences
   hunkyard handoff                    Continue this folder's session in the other agent
+  hunkyard notify                     Send a message to your chat webhook
   hunkyard status --json              List local review sessions
   hunkyard stop --session ID          Stop an owned review daemon
   hunkyard cleanup --days N           Clean eligible old review files

@@ -1,10 +1,13 @@
 package toolstui
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/tools"
+	"github.com/BSH2409/hunkyard/internal/webhook"
 )
 
 const (
@@ -17,6 +20,9 @@ const (
 func (m Model) frame(width, height int) termui.Frame {
 	if width <= 0 || height <= 0 {
 		return termui.Frame{Lines: make([]termui.Line, max(0, height))}
+	}
+	if m.isSettingWebhook {
+		return m.webhookFrame(width, height)
 	}
 	area := m.areaLines(max(1, width-2))
 	screen := []termui.Line{m.hostLine(width, " Hunkyard tools", m.heading(tools.Claude), m.heading(tools.Codex))}
@@ -43,6 +49,36 @@ func (m Model) frame(width, height int) termui.Frame {
 		screen = append(screen, nil)
 	}
 	return termui.NewFrame(append(screen, m.footer(width)), width)
+}
+
+func (m Model) webhookFrame(width, height int) termui.Frame {
+	room := max(1, width-2)
+	content := []termui.Line{{{Text: "Notify", Attr: termui.AttrBold}}, nil, termui.Plain("In Google Chat:")}
+	for i, step := range webhook.GoogleChatSteps {
+		number := fmt.Sprintf("%d. ", i+1)
+		for _, text := range termui.Wrap(step, max(1, room-len(number))) {
+			content = append(content, termui.Plain(number+text))
+			number = strings.Repeat(" ", len(number))
+		}
+	}
+	content = append(content, nil)
+	content = append(content, termui.EditorLines("Webhook URL", m.webhook, room)...)
+	if m.failure != "" {
+		content = append(content, nil)
+		content = append(content, m.areaLines(room)...)
+	}
+	// The end, where the user types, stays on a short screen.
+	content = content[max(0, len(content)-(height-1)):]
+	screen := make([]termui.Line, height-1, height)
+	for i, line := range content {
+		screen[i] = slices.Concat(termui.Plain(" "), line)
+	}
+	message := ""
+	if m.busy != "" {
+		message = "Sending a test message…"
+	}
+	hints := []termui.KeyHint{{Key: "enter", Label: "send a test and save"}, {Key: "esc", Label: "cancel"}}
+	return termui.NewFrame(append(screen, termui.Footer(message, hints, nil, width)), width)
 }
 
 func (m Model) hostLine(width int, name string, claude, codex termui.Line) termui.Line {
@@ -107,6 +143,9 @@ func (m Model) footer(width int) termui.Line {
 	if len(m.rows) > 0 {
 		if _, hasSwitch := m.rows[m.cursor].on(m.host); hasSwitch {
 			hints = append(hints, termui.KeyHint{Key: "enter", Label: "switch"})
+		}
+		if m.canChangeWebhook() && !m.rows[m.cursor].NeedsWebhook {
+			hints = append(hints, termui.KeyHint{Key: "w", Label: "change webhook"})
 		}
 		hints = append(hints, termui.KeyHint{Key: "tab", Label: "other agent"})
 	}

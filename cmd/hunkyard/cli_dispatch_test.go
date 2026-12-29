@@ -13,6 +13,7 @@ var publicCommandNames = []string{
 	"doctor",
 	"tools",
 	"handoff",
+	"notify",
 	"undo",
 	"preferences",
 	"feedback",

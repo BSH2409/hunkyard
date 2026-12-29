@@ -138,3 +138,51 @@ func TestTheColumnBeingSwitchedStaysOnANarrowScreen(t *testing.T) {
 		}
 	}
 }
+
+func pasted(m Model, text string) Model {
+	for _, r := range text {
+		m, _ = m.handled(termui.Key{Rune: r, Pasted: true}, 80, 24)
+	}
+	return m
+}
+
+func TestNotifyAsksForItsWebhookFirst(t *testing.T) {
+	notify := []Row{{ID: tools.Notify, Name: "Notify", IsOptional: true, NeedsWebhook: true, Claude: HostState{State: Off}, Codex: HostState{State: NotAvailable}}}
+	m, asked := press(Model{host: tools.Claude}.loaded(notify, nil), "enter")
+	if asked != nil {
+		t.Fatalf("switched on without a webhook: %+v", asked)
+	}
+	for _, want := range []string{"Apps & integrations", "Copy link", "Webhook URL"} {
+		if text := screenText(m, 80, 24); !strings.Contains(text, want) {
+			t.Errorf("no %q in\n%s", want, text)
+		}
+	}
+	m = pasted(m, "https://example.com/q ")
+	m, asked = press(m, "enter")
+	if asked == nil || asked.kind != effectWebhook || asked.address != "https://example.com/q" {
+		t.Fatalf("asked %+v", asked)
+	}
+	refused := m.loaded(notify, errors.New("example.com refused the message")).applied(*asked, errors.New("refused"))
+	if text := screenText(refused, 80, 24); !strings.Contains(text, "https://example.com/q") || !strings.Contains(text, "refused the message") {
+		t.Errorf("after a refusal:\n%s", text)
+	}
+	for _, size := range [][2]int{{80, 24}, {40, 12}, {20, 4}, {3, 2}, {1, 1}} {
+		if lines := strings.Split(screenText(refused, size[0], size[1]), "\n"); len(lines) != size[1] {
+			t.Errorf("%v: %d lines", size, len(lines))
+		}
+	}
+	if cancelled, _ := press(refused, "esc"); strings.Contains(screenText(cancelled, 80, 24), "Webhook URL") {
+		t.Error("esc kept the form open")
+	}
+	notify[0].NeedsWebhook, notify[0].Claude.State = false, On
+	saved := m.loaded(notify, nil).applied(*asked, nil)
+	if text := screenText(saved, 80, 24); strings.Contains(text, "Webhook URL") || !strings.Contains(text, "Sent a test message") {
+		t.Errorf("after saving:\n%s", text)
+	}
+	if _, asked := press(saved, "enter"); asked == nil || asked.kind != effectSwitch || asked.on {
+		t.Errorf("enter asked for %+v", asked)
+	}
+	if changing, _ := press(saved, "w"); !strings.Contains(screenText(changing, 80, 24), "Webhook URL") {
+		t.Error("w does not change the webhook")
+	}
+}
