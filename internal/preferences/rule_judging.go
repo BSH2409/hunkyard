@@ -20,7 +20,7 @@ import (
 // so it cannot favour an arm. Each prompt goes to its own host's model family.
 const (
 	// Two runs a day at this limit cover the busiest day seen so far.
-	ruleJudgeRunLimit = 200
+	ruleJudgeRunLimit = 500
 	ruleJudgeBatch    = 10
 	ruleJudgeLiveArm  = "live"
 	// ruleJudgeRestored keys the rules re-sent after a compaction the host

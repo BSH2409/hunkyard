@@ -230,7 +230,7 @@ type intentModelGrowth struct {
 }
 
 // modelCallsPerDay stops repeated or retried runs from spending more: the
-// two scheduled runs of a day make about 60 at most.
+// two scheduled runs of a day make about 130 at most.
 const modelCallsPerDay = 200
 
 func (g *intentModelGrowth) callsToday() int {
