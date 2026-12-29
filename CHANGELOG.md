@@ -8,7 +8,7 @@
 
 ### Hunkyard tools
 
-- `hunkyard tools on notify` lets Claude message your chat when it needs your answer, and when long work has finished or failed. `hunkyard tools` shows how to get a Google Chat webhook and asks for its URL. Each message is a compact card, and one session's messages share a thread. Messages are sent in the background. Other webhooks get plain text.
+- `hunkyard tools on notify` lets Claude message your chat when you are away and it needs your answer, or long work has finished or failed. Nothing is sent within 3 minutes of your last typing in the session. `hunkyard tools` shows how to get a Google Chat webhook and asks for its URL. Each message is a compact card, and one session's messages share a thread. Messages are sent in the background. Other webhooks get plain text.
 
 ## v2.4.2 — 2026-12-29
 

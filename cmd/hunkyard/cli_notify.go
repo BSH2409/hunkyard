@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/config"
@@ -19,10 +21,13 @@ import (
 	"github.com/BSH2409/hunkyard/internal/webhook"
 )
 
+const awayAfter = 3 * time.Minute
+
 const notifyUsage = `Usage: hunkyard notify [--kind waiting|done|failed] < MESSAGE
 
 Send a message to the chat webhook you set with hunkyard tools notify URL.
-Your agent runs this when it needs you or has finished long work. It returns at
+Your agent runs this when it needs you, or has finished long work, while you are
+away: nothing is sent within 3 minutes of your last typing there. It returns at
 once and sends in the background; the next call reports a message that failed.
 
 The first line of the message is its title. The rest is Markdown, and each
@@ -63,11 +68,29 @@ func runNotify(args []string) {
 		fmt.Fprintln(os.Stderr, notifyUsage)
 		clicmd.ExitCode(2)
 	}
+	if ago, isHere := userActiveAgo(time.Now()); isHere {
+		fmt.Printf("Not sent: the user was active in this session %s ago, so tell them there\n", ago.Round(time.Second))
+		return
+	}
 	if err := notifyFrom(os.Stdin, webhook.Kind(*kind)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		clicmd.ExitCode(1)
 	}
 	fmt.Println("Sending in the background")
+}
+
+// userActiveAgo reads when the user last typed or sent a prompt, which the plugin
+// in Claude Code keeps in the environment.
+func userActiveAgo(now time.Time) (ago time.Duration, isHere bool) {
+	activeAt, err := strconv.ParseInt(os.Getenv("HUNKYARD_USER_ACTIVE_AT"), 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	ago = now.Sub(time.UnixMilli(activeAt))
+	if ago >= awayAfter {
+		return 0, false
+	}
+	return ago, true
 }
 
 func notifyFrom(input io.Reader, kind webhook.Kind) error {

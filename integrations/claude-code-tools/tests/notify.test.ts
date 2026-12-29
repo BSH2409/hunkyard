@@ -29,6 +29,7 @@ describe('the system prompt', () => {
     expect(sections.length).toBe(2)
     expect(sections[1]!.scope).toBe('session')
     expect(sections[1]!.text).toContain('hunkyard notify --kind')
+    expect(sections[1]!.text).toContain('Only write when they seem to be away')
     expect(sections[1]!.text).not.toContain('fixture')
   })
 
@@ -43,4 +44,27 @@ describe('the system prompt', () => {
       expect((await $.prompt.compose({ ...REQUEST, tools })).sections.length).toBe(1)
     })
   }
+})
+
+describe('the time the user was last active', () => {
+  test('follows typing and prompts they send, at most every few seconds', OPTIONS, async ($, on) => {
+    const clock = mock.clock(on)
+    const set: string[] = []
+    on('env.set', ($, e) => {
+      if (e.name === 'HUNKYARD_USER_ACTIVE_AT') set.push(String(e.value))
+      return { value: {} }
+    })
+    on('prompt.edit', ($, e) => ({ text: e.text, cursor: e.cursor }))
+    on('prompt.submit', ($, e) => ({ text: e.text }))
+    const typing = { text: '', cursor: 0, start: 0, end: 0, inputText: 'a' }
+    await $.prompt.edit(typing)
+    await $.prompt.edit(typing)
+    expect(set.length).toBe(1)
+    await clock.advance(60_000)
+    await $.prompt.submit({ text: 'A task finished', origin: { kind: 'task-notification' } })
+    expect(set.length).toBe(1)
+    await $.prompt.submit({ text: 'Go on', origin: { kind: 'composer' } })
+    expect(set.length).toBe(2)
+    expect(Number(set[1]) - Number(set[0])).toBe(60_000)
+  })
 })

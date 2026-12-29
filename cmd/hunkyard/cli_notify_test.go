@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -110,6 +111,21 @@ func TestNotifyDoesNotWaitForTheChat(t *testing.T) {
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("nothing was posted")
+	}
+}
+
+func TestNotifyIsForAUserWhoIsAway(t *testing.T) {
+	now := time.Now()
+	for activeAt, want := range map[string]time.Duration{
+		"": 0, "soon": 0,
+		strconv.FormatInt(now.Add(-40*time.Second).UnixMilli(), 10): 40 * time.Second,
+		strconv.FormatInt(now.Add(-4*time.Minute).UnixMilli(), 10):  0,
+	} {
+		t.Setenv("HUNKYARD_USER_ACTIVE_AT", activeAt)
+		ago, isHere := userActiveAgo(now)
+		if isHere != (want > 0) || ago.Round(time.Second) != want {
+			t.Errorf("%q: %v, %v", activeAt, ago, isHere)
+		}
 	}
 }
 
