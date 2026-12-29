@@ -7,10 +7,6 @@ import (
 	"syscall"
 )
 
-func detachProcess(command *exec.Cmd) {
-	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-}
-
 func shieldFromTerminalSignals(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }

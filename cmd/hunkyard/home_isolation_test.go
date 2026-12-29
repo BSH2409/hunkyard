@@ -8,6 +8,10 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && os.Args[1] == "_notify-send" {
+		runNotifySend(nil)
+		return
+	}
 	cleanup := testutil.PrependFailingForgeCLIs()
 	code := testutil.RunWithTempHome(m)
 	cleanup()
