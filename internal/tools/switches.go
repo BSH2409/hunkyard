@@ -38,6 +38,7 @@ const (
 	SecretGuard  = "secret-guard"
 	Handoff      = "handoff"
 	TurnTests    = "tests"
+	Notify       = "notify"
 	Yard         = "yard"
 	Statusline   = "statusline"
 )
@@ -61,6 +62,7 @@ var Catalog = []Tool{
 	{ID: SecretGuard, Name: "Secret guard", IsOptional: true, IsOptionalInCodex: true},
 	{ID: Handoff, Name: "Handoff", IsOptional: true, InCodex: "hunkyard handoff"},
 	{ID: TurnTests, Name: "Tests after edits", IsOptional: true, IsOptionalInCodex: true},
+	{ID: Notify, Name: "Notify", IsOptional: true},
 	{ID: Yard, Name: "Yard sidebar", InCodex: "hunkyard yard"},
 	{ID: Statusline, Name: "Status line"},
 }
@@ -74,6 +76,8 @@ type Switches struct {
 	Codex  map[string]bool `json:"codex,omitempty"`
 	// TestCommands holds what Tests after edits runs, by repository key.
 	TestCommands map[string]string `json:"tests,omitempty"`
+	// Webhook is where Notify posts. Its address holds a key.
+	Webhook string `json:"webhook,omitempty"`
 }
 
 func File(home string) string { return filepath.Join(home, ".hunkyard", "tools.json") }
@@ -135,6 +139,11 @@ func SetTestCommand(path, repositoryKey, command string) error {
 	})
 }
 
+// SetWebhook removes the webhook when address is empty.
+func SetWebhook(path, address string) error {
+	return change(path, func(switches *Switches) { switches.Webhook = address })
+}
+
 func change(path string, apply func(*Switches)) error {
 	unlock, err := config.LockFile(filepath.Join(filepath.Dir(path), "locks", "tools.lock"))
 	if err != nil {
@@ -150,6 +159,6 @@ func change(path string, apply func(*Switches)) error {
 	if err != nil {
 		return err
 	}
-	// A test command can hold a token.
+	// A test command can hold a token, and the webhook does.
 	return atomicfile.Replace(path, append(data, '\n'), 0o600)
 }

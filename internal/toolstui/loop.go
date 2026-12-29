@@ -48,13 +48,13 @@ func show(on *termui.Screen, setup Setup, color bool) error {
 		}
 		change := *asked
 		go func() {
-			err := setup.Switch(change.host, change.id, change.on)
+			err := change.apply(setup)
 			rows, readErr := setup.Tools()
 			finished <- func() {
 				if err == nil {
 					err = readErr
 				}
-				model = model.loaded(rows, err).switched(change, err)
+				model = model.loaded(rows, err).applied(change, err)
 			}
 		}()
 	}
