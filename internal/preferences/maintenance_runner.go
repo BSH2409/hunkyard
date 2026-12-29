@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/detached"
 )
 
 //go:embed assets/maintenance-instructions.md
@@ -235,9 +236,5 @@ var startDetached = func(argv []string, logPath string) error {
 	command.Stdout, command.Stderr = log, log
 	command.Env = isolatedModelEnv(os.Environ())
 	command.Dir = filepath.Dir(logPath)
-	detachProcess(command)
-	if err := command.Start(); err != nil {
-		return err
-	}
-	return command.Process.Release()
+	return detached.Start(command)
 }

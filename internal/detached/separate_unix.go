@@ -1,12 +1,12 @@
 //go:build !windows
 
-package preferences
+package detached
 
 import (
 	"os/exec"
 	"syscall"
 )
 
-func detachProcess(command *exec.Cmd) {
+func separate(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }
