@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## v2.4.2 — 2026-12-29
+
+### Before you update
+
+- After this update, a release install installs later releases by itself. `"auto_update": false` in the global config keeps the notice only.
+- The update adds the `hunkyard-tools` plugin to every Claude Code profile that has Hunkyard's hooks. Its new tools are off until you switch them on.
+- To review a folder named `tools`, `undo` or `handoff`, write `hunkyard ./tools`, `hunkyard ./undo` or `hunkyard ./handoff`.
 
 ### Automatic updates
 
@@ -9,13 +15,13 @@
 ### Hunkyard tools
 
 - Hunkyard's hooks for Claude Code now come with one plugin, `hunkyard-tools`: the Yard in a sidebar (`/hunkyard yard` or `/yard`) and the animated status line, both always on, and an optional copy button under code blocks. `hunkyard preferences install-hook --host claude`, `hunkyard doctor` and `hunkyard update` install it without asking.
-- `hunkyard tools`, and `/hunkyard tools` in Claude Code, list the tools and switch the optional ones. A folder named `tools` is now reviewed with `hunkyard ./tools`.
+- `hunkyard tools`, and `/hunkyard tools` in Claude Code, list the tools and switch the optional ones.
 - The status line says when new rules for your installed packs, or a Hunkyard release that did not install itself, are available, and a button in `/hunkyard tools` installs them.
 - `hunkyard update` replaces the `hunkyard-statusline` plugin with `hunkyard-tools`. Where you had turned the old one off, it adds nothing; `hunkyard install claude-tools` does.
 - `hunkyard tools on usage` adds the context used, the five-hour and weekly limits and the estimated cost to the end of your Claude Code status line.
-- `hunkyard tools on undo` records what each shell command changed in the repository. `[undo]` under the command in Claude Code, or `hunkyard undo` in a terminal, puts the files back unless they changed since. A folder named `undo` is now reviewed with `hunkyard ./undo`.
+- `hunkyard tools on undo` records what each shell command changed in the repository. `[undo]` under the command in Claude Code, or `hunkyard undo` in a terminal, puts the files back unless they changed since.
 - Two optional guards: `command-guard` blocks commands that would discard uncommitted, unpushed or stashed work, and `secret-guard` blocks reading `.env` files, private keys and credentials. **allow once** or `! hunkyard tools allow ID` lets a blocked call through.
-- `hunkyard handoff`, and the optional `/hunkyard handoff` in Claude Code, continue a session in the other agent: they write your requests, the latest answers, the branch and the changed files to a private file and give the command to run. A folder named `handoff` is now reviewed with `hunkyard ./handoff`.
+- `hunkyard handoff`, and the optional `/hunkyard handoff` in Claude Code, continue a session in the other agent: they write your requests, the latest answers, the branch and the changed files to a private file and give the command to run.
 - `hunkyard tools on tests` runs your tests after a turn that edited files, and sends a failure back to the agent once: `hunkyard tools tests 'COMMAND'` sets the command of a repository.
 - Undo, the two guards and tests after edits can be switched on for Codex: `hunkyard tools on undo --host codex`, or the Codex column of `hunkyard tools` and `/hunkyard tools`. The first one installs a Codex plugin whose hooks Codex asks you to trust once.
 
