@@ -23,6 +23,7 @@ import (
 const toolsUsage = `Usage: hunkyard tools [--json] [--no-mouse]
        hunkyard tools on|off TOOL [--host claude|codex] [--json]
        hunkyard tools tests [COMMAND | --clear]
+       hunkyard tools notify [URL | --clear]
        hunkyard tools allow ID
 
 List Hunkyard's tools for Claude Code and Codex and switch the optional ones.
@@ -38,6 +39,8 @@ Optional:
   handoff        /hunkyard handoff gives the command that continues in Codex
   tests          Runs your test command after a turn that edited files. Set it in
                  each repository: hunkyard tools tests 'go test ./...'
+  notify         Lets Claude message your chat when it needs you. Set it up:
+                 hunkyard tools notify URL
 
 Always on:
   yard           /hunkyard yard opens the Preference Yard beside the chat
@@ -58,6 +61,8 @@ func (h hostTools) Switch(host tools.Host, id string, on bool) error {
 	return switchClaudeTool(h.home, id, on)
 }
 
+func (h hostTools) SetWebhook(address string) error { return setWebhook(h.home, address) }
+
 func (h hostTools) Tools() ([]toolstui.Row, error) {
 	switches, err := tools.Read(tools.File(h.home))
 	codexStates := codexToolStates(h.home, switches)
@@ -66,7 +71,8 @@ func (h hostTools) Tools() ([]toolstui.Row, error) {
 	var rows []toolstui.Row
 	for _, tool := range tools.Catalog {
 		row := toolstui.Row{ID: tool.ID, Name: tool.Name, IsOptional: tool.IsOptional, IsOptionalInCodex: tool.IsOptionalInCodex,
-			Claude: toolstui.HostState{State: toolstui.Off}, Codex: codexStates[tool.ID]}
+			NeedsWebhook: tool.ID == tools.Notify && switches.Webhook == "",
+			Claude:       toolstui.HostState{State: toolstui.Off}, Codex: codexStates[tool.ID]}
 		switch isOn := !tool.IsOptional || switches.IsOn(tools.Claude, tool.ID); {
 		case claudeErr != nil:
 			row.Claude = toolstui.HostState{State: toolstui.NotAvailable, Detail: "The claude command is not on PATH"}
@@ -76,8 +82,11 @@ func (h hostTools) Tools() ([]toolstui.Row, error) {
 			row.Claude.State = toolstui.AlwaysOn
 		case isOn:
 			row.Claude.State = toolstui.On
-			if tool.ID == tools.TurnTests {
+			switch {
+			case tool.ID == tools.TurnTests:
 				row.Claude.Detail = h.missingTestCommand()
+			case row.NeedsWebhook:
+				row.Claude.Detail = "Set where the messages go: hunkyard tools notify URL"
 			}
 		}
 		if tool.ID == tools.TurnTests && row.Codex.State == toolstui.On {
@@ -133,6 +142,7 @@ func codexToolStates(home string, switches tools.Switches) map[string]toolstui.H
 
 var toolsSubcommands = map[string]func(args []string){
 	"allow":         runToolsAllow,
+	tools.Notify:    runToolsNotify,
 	tools.TurnTests: runToolsTests,
 }
 

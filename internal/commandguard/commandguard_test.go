@@ -305,7 +305,7 @@ func TestAllowedOnce(t *testing.T) {
 }
 
 func TestAgentCannotAllowItself(t *testing.T) {
-	const reason = "only the user can allow a blocked call, switch a guard off or set a test command"
+	const reason = "only the user can allow a blocked call, switch a guard off, or set a test command or a webhook"
 	check(t, t.TempDir(), t.TempDir(), map[string]string{
 		"hunkyard tools allow abc":                       reason,
 		"/usr/local/bin/hunkyard tools --json allow abc": reason,
@@ -325,6 +325,10 @@ func TestAgentCannotAllowItself(t *testing.T) {
 		"hunkyard tools --host claude allow abc":         reason,
 		"hunkyard tools --host codex off copy":           "",
 		"hunkyard tools off copy":                        "",
+		"hunkyard tools notify https://example.com/hook": reason,
+		"hunkyard tools notify --clear":                  reason,
+		"hunkyard tools notify":                          "",
+		"hunkyard notify --kind done":                    "",
 		"hunkyard tools on command-guard":                "",
 		"hunkyard tools":                                 "",
 		"git commit -m 'Add hunkyard tools allow'":       "",

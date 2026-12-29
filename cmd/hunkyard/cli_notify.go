@@ -1,0 +1,175 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/clicmd"
+	"github.com/BSH2409/hunkyard/internal/feedback"
+	"github.com/BSH2409/hunkyard/internal/tools"
+	"github.com/BSH2409/hunkyard/internal/webhook"
+)
+
+const notifyUsage = `Usage: hunkyard notify [--kind waiting|done|failed] < MESSAGE
+
+Send a message to the chat webhook you set with hunkyard tools notify URL.
+Your agent runs this when it needs you or has finished long work.
+
+The first line of the message is its title. The rest is Markdown, and each
+"## Heading" starts a section:
+
+  hunkyard notify --kind waiting <<'EOF'
+  Which database should the export use?
+
+  ## What I need
+  Pick one, and I continue.
+
+  ## Options
+  - **Postgres:** already running
+  - **Redis:** faster, lost on a restart
+  EOF
+
+Options:
+  --kind KIND  waiting (default), done or failed
+
+To review a folder named notify, use hunkyard ./notify.`
+
+const toolsNotifyUsage = `Usage: hunkyard tools notify [URL | --clear]
+
+Set the chat webhook that hunkyard notify posts to, and switch Notify on. A test
+message goes there first. Quote the URL. Without one, show which host is set, or
+how to get a webhook in Google Chat. --clear removes it.
+
+Any other webhook that accepts {"text": "…"} works too, without the layout and
+the threads.`
+
+var errToolsNotifyUsage = errors.New("unknown arguments")
+
+func runNotify(args []string) {
+	parser := flag.NewFlagSet("notify", flag.ContinueOnError)
+	parser.SetOutput(io.Discard)
+	kind := parser.String("kind", string(webhook.Waiting), "waiting, done or failed")
+	if parser.Parse(args) != nil || parser.NArg() > 0 {
+		fmt.Fprintln(os.Stderr, notifyUsage)
+		clicmd.ExitCode(2)
+	}
+	if err := notifyFrom(os.Stdin, webhook.Kind(*kind)); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		clicmd.ExitCode(1)
+	}
+	fmt.Println("Sent")
+}
+
+func notifyFrom(input io.Reader, kind webhook.Kind) error {
+	text, err := io.ReadAll(input)
+	if err != nil {
+		return err
+	}
+	message, err := webhook.Parse(kind, string(text))
+	if err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	return sendNotification(home, cwd, message)
+}
+
+func sendNotification(home, cwd string, message webhook.Message) error {
+	switches, err := tools.Read(tools.File(home))
+	switch {
+	case err != nil:
+		return err
+	case switches.Webhook == "":
+		return errors.New("no webhook is set. The user can set one: hunkyard tools notify URL")
+	case !switches.IsOn(tools.Claude, tools.Notify):
+		return errors.New("notify is off. The user can switch it on: hunkyard tools on notify")
+	}
+	return webhook.Send(switches.Webhook, fromSession(cwd, message))
+}
+
+func fromSession(cwd string, message webhook.Message) webhook.Message {
+	message.Project, message.Branch = projectOf(cwd)
+	message.Thread = feedback.LaunchingSession()
+	return message
+}
+
+// projectOf names a linked worktree by its repository.
+func projectOf(cwd string) (name, branch string) {
+	common, err := exec.Command("git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		return filepath.Base(cwd), ""
+	}
+	current, _ := exec.Command("git", "-C", cwd, "branch", "--show-current").Output()
+	return strings.TrimSuffix(filepath.Base(strings.TrimSuffix(strings.TrimSpace(string(common)), "/.git")), ".git"), strings.TrimSpace(string(current))
+}
+
+func runToolsNotify(args []string) {
+	home, err := os.UserHomeDir()
+	if err == nil {
+		err = toolsNotify(os.Stdout, home, args)
+	}
+	switch {
+	case errors.Is(err, errToolsNotifyUsage):
+		fmt.Fprintln(os.Stderr, toolsNotifyUsage)
+		clicmd.ExitCode(2)
+	case err != nil:
+		fmt.Fprintln(os.Stderr, err)
+		clicmd.ExitCode(1)
+	}
+}
+
+func toolsNotify(stdout io.Writer, home string, args []string) error {
+	switch {
+	case len(args) == 0:
+		switches, err := tools.Read(tools.File(home))
+		if err != nil {
+			return err
+		}
+		if switches.Webhook == "" {
+			fmt.Fprintln(stdout, "No webhook is set. In Google Chat:")
+			for i, step := range append(webhook.GoogleChatSteps, "Run: hunkyard tools notify 'URL'") {
+				fmt.Fprintf(stdout, "  %d. %s\n", i+1, step)
+			}
+			return nil
+		}
+		fmt.Fprintln(stdout, "Messages go to a webhook on "+webhook.Host(switches.Webhook))
+		return nil
+	case len(args) == 1 && args[0] == "--clear":
+		return tools.SetWebhook(tools.File(home), "")
+	case len(args) == 1 && !strings.HasPrefix(args[0], "-"):
+		if err := setWebhook(home, args[0]); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "Sent a test message. Claude Code can now message you there.")
+		return nil
+	}
+	return errToolsNotifyUsage
+}
+
+// setWebhook keeps an address only once it has taken a message.
+func setWebhook(home, address string) error {
+	address = strings.TrimSpace(address)
+	test := webhook.Message{Kind: webhook.Done, Title: "Notify is set up", Sections: []webhook.Section{
+		{Heading: "What comes here", Text: "Claude Code messages you here when it needs your answer, and when long work has finished or failed."},
+		{Heading: "Turn it off", Text: "`hunkyard tools off notify`"},
+	}}
+	if err := webhook.Send(address, test); err != nil {
+		return err
+	}
+	if err := tools.SetWebhook(tools.File(home), address); err != nil {
+		return err
+	}
+	return switchClaudeTool(home, tools.Notify, true)
+}
