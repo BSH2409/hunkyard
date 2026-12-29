@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 )
 
 var (
@@ -28,60 +30,68 @@ type fileWork struct {
 func toolFileWork(toolName string, input map[string]any, cwd string) fileWork {
 	if !editTools[toolName] {
 		if name := textField(input["file_path"]); name != "" {
-			return fileWork{named: []string{resolveDir(cwd, name)}}
+			return fileWork{named: []string{shellscript.Resolve(cwd, name)}}
 		}
-		return shellFileWork(shellCommandText(input["command"]), cwd)
+		return shellFileWork(shellscript.CommandText(input["command"]), cwd)
 	}
 	work := fileWork{written: map[string]string{}}
 	for _, name := range editedPaths(toolName, input) {
-		work.written[resolveDir(cwd, name)] = editedText(input)
+		work.written[shellscript.Resolve(cwd, name)] = editedText(input)
 	}
 	return work
 }
 
 func shellFileWork(command, cwd string) fileWork {
-	script := readShellScript(command)
+	commands := shellscript.Read(command)
 	work := fileWork{written: map[string]string{}}
-	for name, text := range script.files {
-		if !strings.Contains(name, unresolvedText) {
-			work.written[resolveDir(cwd, name)] = text
+	for name, text := range scriptFiles(commands) {
+		if !strings.Contains(name, shellscript.Unresolved) {
+			work.written[shellscript.Resolve(cwd, name)] = text
 		}
 	}
-	for _, c := range script.commands {
-		dir := resolveDir(cwd, c.dir)
+	for _, c := range commands {
+		dir := shellscript.Resolve(cwd, c.Dir)
 		if source := inlineScript(c); scriptWrites.MatchString(source) {
 			for _, at := range quotedFileName.FindAllStringSubmatchIndex(source, -1) {
-				name := resolveDir(dir, source[at[2]:at[3]])
+				name := shellscript.Resolve(dir, source[at[2]:at[3]])
 				if _, found := work.written[name]; !found {
 					work.written[name] = source[at[2]-1:]
 				}
 			}
 			continue
 		}
-		files := filesOfKnownType(c.words[1:], dir)
-		if !editsInPlace(c.words) {
+		files := filesOfKnownType(c.Words[1:], dir)
+		if !editsInPlace(c.Words) {
 			work.named = append(work.named, files...)
 			continue
 		}
 		for _, name := range files {
-			work.written[name] = strings.Join(c.words, " ")
+			work.written[name] = strings.Join(c.Words, " ")
 		}
 	}
 	return work
 }
 
+// scriptFiles returns the text of the files the commands write, by name.
+func scriptFiles(commands []shellscript.Command) map[string]string {
+	if len(commands) == 0 {
+		return nil
+	}
+	return commands[0].Files
+}
+
 // inlineScript is the source a script runner gets on its command line or its
 // input, or "".
-func inlineScript(c shellCommand) string {
-	if !scriptRunners.MatchString(path.Base(c.words[0])) {
+func inlineScript(c shellscript.Command) string {
+	if !scriptRunners.MatchString(path.Base(c.Words[0])) {
 		return ""
 	}
-	for i, word := range c.words {
-		if (word == "-c" || word == "-e") && i+1 < len(c.words) {
-			return c.words[i+1]
+	for i, word := range c.Words {
+		if (word == "-c" || word == "-e") && i+1 < len(c.Words) {
+			return c.Words[i+1]
 		}
 	}
-	return c.input
+	return c.Input
 }
 
 func editsInPlace(words []string) bool {
@@ -102,7 +112,7 @@ func filesOfKnownType(words []string, dir string) []string {
 		if fileType(word) == "" {
 			continue
 		}
-		name := resolveDir(dir, word)
+		name := shellscript.Resolve(dir, word)
 		if strings.ContainsAny(word, "*?[") {
 			matches, _ := filepath.Glob(name)
 			files = append(files, matches[:min(len(matches), 1)]...)

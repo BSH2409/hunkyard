@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
@@ -239,24 +239,7 @@ func guardFinding(g guard, action gitAction, command, cwd, dir string, state ses
 	return ""
 }
 
-func shellCommandText(value any) string {
-	switch command := value.(type) {
-	case string:
-		return command
-	case []any:
-		parts := stringValues(command)
-		if len(parts) > 0 && shellInterpreters[filepath.Base(parts[0])] {
-			for i := 1; i+1 < len(parts); i++ {
-				if strings.HasPrefix(parts[i], "-") && strings.HasSuffix(parts[i], "c") {
-					return parts[i+1]
-				}
-			}
-		}
-		return strings.Join(parts, " ")
-	}
-	return ""
-}
-
+//nolint:gocyclo // Override denial, git detection, scope, and overrides form one advisory decision.
 func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 	response := map[string]any{"continue": true}
 	defer func() { _ = json.NewEncoder(output).Encode(response) }()
@@ -280,7 +263,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		s.forgetDiffRead(payload)
 		return
 	}
-	command := shellCommandText(record(payload["tool_input"])["command"])
+	command := shellscript.CommandText(record(payload["tool_input"])["command"])
 	if command == "" {
 		if toolName == readTool {
 			s.recordFileTouches(payload, toolName)
@@ -290,7 +273,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		return
 	}
 	if runsPreferenceOverride(command) {
-		deny("Only the user can grant preference overrides, change what a rule enforces, add a script check or turn rule learning on or off. Ask them to run the command themselves with ! in front, such as: ! hunkyard preferences allow <rule-id> --once")
+		deny("Only the user can grant preference overrides, change what a rule enforces, allow a blocked call, switch a guard off, add a script check, set a test command or turn rule learning on or off. Ask them to run the command themselves with ! in front, such as: ! hunkyard preferences allow <rule-id> --once")
 		return
 	}
 	if verdict := s.guardCommand(payload, command); verdict.blocked {
@@ -368,7 +351,7 @@ func (s *Store) evaluateCommand(guards []guard, actions []gitAction, command, cw
 func guardBlockers(current *generation, guards []guard, action gitAction, command, cwd string, state sessionState) []guardVerdict {
 	dir := cwd
 	if action.Dir != "" {
-		dir = resolveDir(cwd, action.Dir)
+		dir = shellscript.Resolve(cwd, action.Dir)
 	}
 	// Rules apply by the repository the action runs in (`git -C other`),
 	// not the one the agent's shell sits in.

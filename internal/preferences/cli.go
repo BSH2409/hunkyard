@@ -491,7 +491,7 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 	return 0
 }
 
-// Set by the hunkyard-statusline mod, which draws the events itself.
+// Set by the hunkyard-tools plugin while its animation is on, which draws the events itself.
 const statuslineAnimatedEnv = "HUNKYARD_STATUSLINE_ANIMATED"
 
 func runStatusline(args []string, stdin io.Reader, stdout io.Writer) int {

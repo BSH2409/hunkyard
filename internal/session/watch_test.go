@@ -156,6 +156,7 @@ func TestWatchFileMtimes_ConcurrentAddDuringChange(t *testing.T) {
 		roundComplete: make(chan struct{}, 1),
 	}
 
+	t.Cleanup(s.QuiesceForTest)
 	stopWatcher := startWatcher(t, s.watchFileMtimes)
 	defer stopWatcher()
 

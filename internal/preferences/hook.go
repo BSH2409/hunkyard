@@ -297,7 +297,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		diagnose("internal_error")
 		return
 	}
-	authored := userAuthoredText(prompt)
+	authored := UserAuthoredText(prompt)
 	session := textField(payload["session_id"])
 	s.traceIdentity(session, repo)
 	s.joinWordingTrial(session)
@@ -623,7 +623,7 @@ var hostInsertedBlocks = func() []*regexp.Regexp {
 	return blocks
 }()
 
-func userAuthoredText(prompt string) string {
+func UserAuthoredText(prompt string) string {
 	for _, block := range hostInsertedBlocks {
 		prompt = block.ReplaceAllString(prompt, " ")
 	}
@@ -786,7 +786,7 @@ func (s *Store) transcriptContext(payload map[string]any) NeighboringContext {
 			text = strings.Join(parts, "\n")
 		}
 		if textField(content["role"]) == "user" {
-			text = userAuthoredText(text)
+			text = UserAuthoredText(text)
 		}
 		if text != "" && !harnessMessage.MatchString(strings.TrimLeft(text, " \t\r\n")) {
 			messages = append(messages, message{textField(content["role"]), text})
@@ -795,7 +795,7 @@ func (s *Store) transcriptContext(payload map[string]any) NeighboringContext {
 	if len(messages) > 40 {
 		messages = messages[len(messages)-40:]
 	}
-	for len(messages) > 0 && messages[len(messages)-1].role == "user" && normalize(messages[len(messages)-1].text) == normalize(userAuthoredText(textField(payload["prompt"]))) {
+	for len(messages) > 0 && messages[len(messages)-1].role == "user" && normalize(messages[len(messages)-1].text) == normalize(UserAuthoredText(textField(payload["prompt"]))) {
 		messages = messages[:len(messages)-1]
 	}
 	for i := len(messages) - 1; i >= 0; i-- {

@@ -3,6 +3,8 @@ package preferences
 import (
 	"strings"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 )
 
 func firstGitAction(command string) (gitAction, bool) {
@@ -71,7 +73,7 @@ func TestGitActionsShellWrappers(t *testing.T) {
 			t.Errorf("wrapped commit missed: %q", command)
 		}
 	}
-	if text := shellCommandText([]any{"bash", "-l", "-c", "git commit -m x"}); !strings.HasPrefix(text, "git commit") {
+	if text := shellscript.CommandText([]any{"bash", "-l", "-c", "git commit -m x"}); !strings.HasPrefix(text, "git commit") {
 		t.Fatalf("array with separate -c not unwrapped: %q", text)
 	}
 }

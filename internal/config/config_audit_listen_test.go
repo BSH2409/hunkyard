@@ -399,6 +399,16 @@ func TestAuditListenResolveFromMergedConfig(t *testing.T) {
 	}
 }
 
+func TestAProjectCannotSwitchAutomaticUpdates(t *testing.T) {
+	on, off := true, false
+	if got := mergeConfigs(Config{}, Config{AutoUpdate: &off}, ConfigPresence{}); !got.AutoUpdateEnabled() {
+		t.Error("a project turned automatic updates off")
+	}
+	if got := mergeConfigs(Config{AutoUpdate: &off}, Config{AutoUpdate: &on}, ConfigPresence{}); got.AutoUpdateEnabled() {
+		t.Error("a project turned automatic updates on")
+	}
+}
+
 func TestNoUpdateCheckGlobalOnly(t *testing.T) {
 	for _, tc := range []struct{ global, project, want bool }{
 		{false, true, false},

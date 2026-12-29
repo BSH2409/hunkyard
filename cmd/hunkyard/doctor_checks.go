@@ -16,6 +16,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 	"github.com/BSH2409/hunkyard/internal/selfupdate"
 	"github.com/BSH2409/hunkyard/internal/session"
+	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
 type doctorAgent struct{ name, integration, hookHost string }
@@ -28,7 +29,8 @@ var doctorAgents = []doctorAgent{
 const (
 	checkSkill       = "_skill"
 	checkHooks       = "_hooks"
-	checkStatusline  = "claude_statusline"
+	checkTools       = "claude_tools"
+	checkCodexTools  = "codex_tools"
 	checkStore       = "store"
 	checkMaintenance = "maintenance"
 	checkCron        = "cron"
@@ -67,7 +69,9 @@ func (m machineSetup) Checks() doctortui.Report {
 		}
 		add(hookChecks(agent, found)...)
 		if agent.hookHost == "claude" {
-			add(statuslineCheck())
+			add(toolsCheck(m.home))
+		} else {
+			add(codexToolsChecks(m.home)...)
 		}
 	}
 	add(storeCheck(found, storeErr))
@@ -187,20 +191,48 @@ func hookChecks(agent doctorAgent, found map[string]preferences.DoctorCheck) []d
 		Detail: "Codex runs a hook only once you trust it, and Hunkyard cannot see whether you did. In Codex, open /hooks and look for the Hunkyard commands."}}
 }
 
-func statuslineCheck() doctortui.Check {
-	check := doctortui.Check{ID: checkStatusline, Agent: "Claude Code", Title: "Animated status line", State: doctortui.Working, Detail: "Installed. New sessions show it."}
+func toolsCheck(home string) doctortui.Check {
+	check := doctortui.Check{ID: checkTools, Agent: "Claude Code", Title: "Hunkyard tools", State: doctortui.Working}
 	profile := claudeProfileInUse()
-	if hasClaudeStatusline(profile) {
-		return check
+	_, claudeErr := exec.LookPath("claude")
+	_, switchesErr := tools.Read(tools.File(home))
+	switch {
+	case pluginIsEnabled(profile, claudeToolsPlugin) && switchesErr != nil:
+		check.State, check.Detail = doctortui.Broken, "The optional tools are off. "+capitalized(session.UnderHome(switchesErr.Error()))+"."
+	case pluginIsEnabled(profile, claudeToolsPlugin):
+		check.Detail = "The Yard and the status line are always on. Run hunkyard tools for the optional ones."
+	case pluginIsKnown(profile, claudeToolsPlugin) || pluginIsKnown(profile, claudeStatuslinePlugin) && !pluginIsEnabled(profile, claudeStatuslinePlugin):
+		check.State, check.Detail = doctortui.Reminder, "Turned off in Claude Code. To turn them on, run: hunkyard install claude-tools"
+	case claudeErr != nil:
+		check.State, check.Detail = doctortui.Reminder, "Not installed. They need the claude command, which is not on PATH."
+	default:
+		check.State, check.Detail = doctortui.Broken, "Not installed, so Claude Code has no Yard and no animated status line."
+		check.Fix = &doctortui.Fix{Action: "Install the plugin", Changes: []string{session.UnderHome(claudeModMarketplaceDir(home)), session.UnderHome(claudeSettings(profile))}}
 	}
-	check.State, check.Detail = doctortui.NotAdded, "Optional. A small mod for Claude Code that shows each Hunkyard event for a second."
-	if _, err := exec.LookPath("claude"); err != nil {
-		check.Detail += " It needs the claude command, which is not on PATH."
-		return check
-	}
-	home, _ := os.UserHomeDir()
-	check.Fix = &doctortui.Fix{Action: "Add the status line", Changes: []string{session.UnderHome(claudeModMarketplaceDir(home)), session.UnderHome(filepath.Join(profile, "settings.json"))}}
 	return check
+}
+
+// codexToolsChecks is empty until a tool is switched on for Codex.
+func codexToolsChecks(home string) []doctortui.Check {
+	switches, _ := tools.Read(tools.File(home)) // toolsCheck reports a file it cannot read
+	if !hasCodexToolOn(switches) {
+		return nil
+	}
+	check := doctortui.Check{ID: checkCodexTools, Agent: "Codex", Title: "Hunkyard tools", State: doctortui.Working, Detail: "Installed, and Codex trusts their hooks."}
+	state, err := readCodexPluginState(home)
+	_, hunkyardErr := exec.LookPath("hunkyard")
+	switch {
+	case err != nil:
+		check.State, check.Detail = doctortui.Reminder, capitalized(err.Error())+"."
+	case hunkyardErr != nil:
+		check.State, check.Detail = doctortui.Broken, "The hunkyard command is not on PATH, where Codex's hooks look for it."
+	case state == codexPluginMissing:
+		check.State, check.Detail = doctortui.Broken, "The plugin is not enabled in Codex, so the tools you switched on do nothing there."
+		check.Fix = &doctortui.Fix{Action: "Install the plugin", Changes: []string{session.UnderHome(codexMarketplaceDir(home)), session.UnderHome(filepath.Join(codexHome(home), "config.toml"))}}
+	case state == codexPluginNeedsApproval:
+		check.State, check.Detail = doctortui.Reminder, codexToolsNeedApproval+"."
+	}
+	return []doctortui.Check{check}
 }
 
 func storeCheck(found map[string]preferences.DoctorCheck, storeErr error) doctortui.Check {

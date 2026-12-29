@@ -19,6 +19,7 @@ test-results/
 # Agents: Codex, Claude etc
 .codex
 .agents
+!/integrations/codex-tools/.agents
 .mcp.json
 .design-exploration/
 __pycache__/

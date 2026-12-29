@@ -119,6 +119,19 @@ func TestAgentCannotHideAnOverrideInShellSyntax(t *testing.T) {
 	}
 }
 
+func TestAgentCannotAllowACallTheToolsBlocked(t *testing.T) {
+	s := testStore(t)
+	for command, want := range map[string]bool{
+		"/opt/hunkyard tools --json allow abc": true,
+		"hunkyard tools off secret-guard":      true,
+		"hunkyard tools on copy":               false,
+	} {
+		if blocked, reason := denied(preToolUse(t, s, "s1", t.TempDir(), command)); blocked != want || blocked && !strings.Contains(reason, "Only the user can") {
+			t.Errorf("%q blocked = %v %q", command, blocked, reason)
+		}
+	}
+}
+
 func TestGuardSeesPathsStagedInShellSyntax(t *testing.T) {
 	repo := guardRepo(t)
 	if err := os.MkdirAll(filepath.Join(repo, "app"), 0o700); err != nil {

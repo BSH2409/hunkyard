@@ -1,0 +1,11 @@
+{
+  "name": "hunkyard-tools",
+  "description": "The hooks of Hunkyard tools. hunkyard tools lists the tools and switches them.",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Hunkyard tools",
+    "shortDescription": "Undo, guards and tests after edits",
+    "developerName": "Hunkyard",
+    "category": "Developer Tools"
+  }
+}

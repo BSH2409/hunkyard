@@ -15,6 +15,8 @@ import (
 
 var installed atomic.Bool
 
+var userEnvironment []string
+
 func Enabled() bool { return installed.Load() }
 
 const ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; frame-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'; form-action 'self'"
@@ -77,6 +79,7 @@ func NewTransport() *http.Transport {
 }
 
 func Install() {
+	userEnvironment = os.Environ()
 	installed.Store(true)
 	http.DefaultTransport = NewTransport()
 	for key, value := range map[string]string{"GIT_NO_LAZY_FETCH": "1", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"} {
@@ -100,6 +103,15 @@ func Install() {
 	}
 }
 
+// UserEnvironment is the environment without Install's Git settings, for commands
+// of the user's own.
+func UserEnvironment() []string {
+	if !installed.Load() {
+		return os.Environ()
+	}
+	return userEnvironment
+}
+
 func appendGitConfig(key, value string) {
 	count, err := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT"))
 	if err != nil || count < 0 {
@@ -115,16 +127,17 @@ func ValidateArgs(args []string) error {
 	if len(args) == 0 {
 		return nil
 	}
-	if args[0] == "preferences" {
-		return nil
-	} // This namespace parses host names, not listener addresses.
+	switch args[0] {
+	case "preferences", "tools", "_tools-hook":
+		return nil // Their --host names an agent, not a listener address.
+	}
 	if args[0] == "install" && len(args) > 1 {
 		for _, arg := range args[1:] {
 			if strings.HasPrefix(arg, "-") {
 				continue
 			}
 			switch arg {
-			case "codex", "codex-plugin", "claude", "claude-code", "claude-statusline", "all", "prompts":
+			case "codex", "codex-plugin", "claude", "claude-code", "claude-statusline", "claude-tools", "all", "prompts":
 			default:
 				return fmt.Errorf("local-only build: install supports Codex and Claude file-based integrations")
 			}

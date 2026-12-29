@@ -18,6 +18,9 @@ with the `hunkyard preferences list` command.
 /plugin install hunkyard-yard@hunkyard
 ```
 
+The `hunkyard-tools` plugin, which comes with Hunkyard's hooks, has the same
+`/yard`. Uninstall this one where you have that.
+
 It sits next to the main `hunkyard` plugin from the same marketplace; you can
 have both. If `hunkyard` is not on your PATH, set the plugin's `hunkyardBin`
 option to its path. To try it from a checkout instead:

@@ -122,7 +122,7 @@ func turnSignals(data []byte, session, prompt, cwd string, now time.Time) prompt
 					if entry["type"] != "user" {
 						continue
 					}
-					if text := userAuthoredText(textField(block["text"])); text != "" && !harnessMessage.MatchString(text) {
+					if text := UserAuthoredText(textField(block["text"])); text != "" && !harnessMessage.MatchString(text) {
 						events = append(events, event{prompt: text, at: at})
 					}
 				case "tool_use":
@@ -164,7 +164,7 @@ func turnSignals(data []byte, session, prompt, cwd string, now time.Time) prompt
 				}
 				blocks, _ := payload["content"].([]any)
 				for _, raw := range blocks {
-					if text := userAuthoredText(textField(record(raw)["text"])); text != "" && !harnessMessage.MatchString(text) {
+					if text := UserAuthoredText(textField(record(raw)["text"])); text != "" && !harnessMessage.MatchString(text) {
 						events = append(events, event{prompt: text, at: at})
 					}
 				}

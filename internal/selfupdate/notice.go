@@ -25,7 +25,7 @@ type UpdateCheck struct {
 
 // Commands a person runs at a terminal. Agent-facing commands, hooks and the
 // daemon never show the notice.
-var noticeCommands = []string{"review", "status", "inbox", "stats", "resume", "cleanup", "config", "check", "stop", "yard", "doctor", "preferences yard", "--version"}
+var noticeCommands = []string{"review", "status", "inbox", "stats", "resume", "cleanup", "config", "check", "stop", "yard", "doctor", "tools", "preferences yard", "--version"}
 
 func updateCheckCachePath() string {
 	return filepath.Join(hunkyardHome(), "update-check.json")
@@ -62,8 +62,23 @@ func configChecksOff() bool {
 	return global.NoUpdateCheck
 }
 
+// installsAutomatically is false for a config it cannot read, which may say no.
+func installsAutomatically() bool {
+	if ChecksOff() || os.Getenv("CI") != "" {
+		return false
+	}
+	switch os.Getenv("HUNKYARD_AUTO_UPDATE") {
+	case "0":
+		return false
+	case "1":
+		return true
+	}
+	global, _, err := config.LoadConfigFile(config.GlobalConfigPath())
+	return err == nil && global.AutoUpdateEnabled()
+}
+
 func AvailableRelease(current string) string {
-	if updateChecksOff(os.Getenv, configChecksOff()) {
+	if ChecksOff() {
 		return ""
 	}
 	if check, ok := ReadUpdateCheck(); ok && IsNewerVersion(check.Latest, current) {
@@ -90,7 +105,7 @@ func ShowUpdateNotice(command string, args []string, stderr io.Writer) {
 		return
 	}
 	if noticeFromCache(time.Now(), stderr) {
-		startBackgroundCheck()
+		_ = startDetached("_update-check")
 	}
 }
 
@@ -101,28 +116,59 @@ func noticeFromCache(now time.Time, stderr io.Writer) bool {
 	if ok && IsNewerVersion(cached.Latest, buildinfo.Version) {
 		fmt.Fprintf(stderr, "Hunkyard %s is available (you have %s). Run \"hunkyard update\".\n", cached.Latest, buildinfo.Version)
 	}
-	if ok && now.Sub(cached.CheckedAt) < updateCheckInterval {
-		return false
-	}
-	return saveUpdateCheck(UpdateCheck{CheckedAt: now, Latest: cached.Latest}) == nil
+	return claimDueCheck(now, cached)
 }
 
-func startBackgroundCheck() {
+func claimDueCheck(now time.Time, cached UpdateCheck) bool {
+	return now.Sub(cached.CheckedAt) >= updateCheckInterval && saveUpdateCheck(UpdateCheck{CheckedAt: now, Latest: cached.Latest}) == nil
+}
+
+func ChecksOff() bool { return updateChecksOff(os.Getenv, configChecksOff()) }
+
+// DailyRelease returns a newer release for the user to install, looking it up
+// first when the last check is a day old. One that is being installed
+// automatically is returned only by a later call, if this version still runs then.
+func DailyRelease() string {
+	if buildinfo.InstallSource() != buildinfo.SourceRelease || ChecksOff() {
+		return ""
+	}
+	cached, _ := ReadUpdateCheck()
+	if claimDueCheck(time.Now(), cached) {
+		CheckAndUpdate()
+		if installsAutomatically() {
+			return ""
+		}
+	}
+	return AvailableRelease(buildinfo.Version)
+}
+
+// startDetached runs hunkyard on its own, so that it outlives the terminal or the
+// Claude Code session that started it.
+func startDetached(args ...string) error {
 	executable, err := os.Executable()
 	if err != nil {
-		return
+		return err
 	}
-	command := exec.Command(executable, "_update-check")
+	command := exec.Command(executable, args...)
 	detachProcess(command)
-	if command.Start() == nil {
-		_ = command.Process.Release()
+	if err := command.Start(); err != nil {
+		return err
 	}
+	return command.Process.Release()
 }
 
-func RefreshUpdateCheck() int {
+// CheckAndUpdate looks up the latest release and starts installing a newer one,
+// unless the user turned that off. After a failed install the notice remains.
+func CheckAndUpdate() int {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return githubReleases().refreshUpdateCheck(ctx)
+	if code := githubReleases().refreshUpdateCheck(ctx); code != 0 {
+		return code
+	}
+	if AvailableRelease(buildinfo.Version) != "" && installsAutomatically() && startDetached("update", "--yes") != nil {
+		return 1
+	}
+	return 0
 }
 
 func (r releaseServer) refreshUpdateCheck(ctx context.Context) int {

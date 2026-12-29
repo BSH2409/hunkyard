@@ -243,6 +243,7 @@ func TestSettingSources(t *testing.T) {
 		"HUNKYARD_HOST":                 {"host", "::1", "::1"},
 		"HUNKYARD_TELEMETRY":            {"telemetry", "0", "off"},
 		"HUNKYARD_NO_UPDATE_CHECK":      {"no_update_check", "1", "off"},
+		"HUNKYARD_AUTO_UPDATE":          {"auto_update", "0", "off"},
 		"HUNKYARD_NO_INTEGRATION_CHECK": {"no_integration_check", "1", "off"},
 		"HUNKYARD_PREFERENCES_DELIVERY": {"preferences_delivery", "classic", "classic"},
 	} {

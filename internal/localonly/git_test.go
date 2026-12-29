@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/testutil"
@@ -11,7 +12,11 @@ import (
 
 func TestGitGuardDisablesConfiguredProcesses(t *testing.T) {
 	if root := os.Getenv("HUNKYARD_GIT_GUARD_TEST"); root != "" {
+		before := os.Environ()
 		Install()
+		if !slices.Equal(UserEnvironment(), before) {
+			t.Fatal("the user's commands would get the guard's Git settings")
+		}
 		for _, args := range [][]string{{"status", "--porcelain"}, {"diff", "--no-ext-diff", "--no-textconv"}} {
 			command := exec.Command("git", append([]string{"-C", root}, args...)...)
 			if output, err := command.CombinedOutput(); err != nil {

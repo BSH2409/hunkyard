@@ -6,6 +6,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/denials"
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 )
 
 type gitAction struct {
@@ -21,8 +24,8 @@ type gitAction struct {
 
 func gitActions(command string) []gitAction {
 	var actions []gitAction
-	for position, run := range readShellCommands(command) {
-		dir, rest, ok := gitSubcommand(run.words, run.dir)
+	for position, run := range shellscript.Read(command) {
+		dir, rest, ok := shellscript.GitSubcommand(run.Words, run.Dir)
 		if !ok || rest[0] != "commit" && rest[0] != "push" {
 			continue
 		}
@@ -35,23 +38,27 @@ func gitActions(command string) []gitAction {
 	return actions
 }
 
-// Only the user may grant an override, switch off enforcement, have a script
-// run unattended or let their prompts go to a model.
+// Only the user may grant an override, switch off enforcement, have a script or
+// a test command run unattended or let their prompts go to a model.
 func runsPreferenceOverride(command string) bool {
-	for _, run := range readShellCommands(command) {
-		for i := 0; i+1 < len(run.words); i++ {
-			if run.words[i] != "preferences" {
+	commands := shellscript.Read(command)
+	if denials.IsUserOnly(commands) {
+		return true
+	}
+	for _, run := range commands {
+		for i := 0; i+1 < len(run.Words); i++ {
+			if run.Words[i] != "preferences" {
 				continue
 			}
-			switch run.words[i+1] {
+			switch run.Words[i+1] {
 			case "allow", "retire", "merge", "resolve", "edit", "rescope", "unpin":
 				return true
 			case "learning":
-				if slices.Contains(run.words[i+2:], "on") || slices.Contains(run.words[i+2:], "off") {
+				if slices.Contains(run.Words[i+2:], "on") || slices.Contains(run.Words[i+2:], "off") {
 					return true
 				}
 			case "guard":
-				flags := run.words[i+2:]
+				flags := run.Words[i+2:]
 				savesScript := slices.Contains(flags, "add") && slices.ContainsFunc(flags, func(word string) bool {
 					name, _, _ := strings.Cut(strings.TrimLeft(word, "-"), "=")
 					return strings.HasPrefix(word, "-") && name == "script"
@@ -65,29 +72,6 @@ func runsPreferenceOverride(command string) bool {
 	return false
 }
 
-var gitValueOptions = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
-
-func gitSubcommand(words []string, dir string) (segmentDir string, rest []string, ok bool) {
-	if len(words) < 2 || path.Base(words[0]) != "git" {
-		return "", nil, false
-	}
-	segmentDir = dir
-	i := 1
-	for i < len(words) && strings.HasPrefix(words[i], "-") {
-		if slices.Contains(gitValueOptions, words[i]) && i+1 < len(words) {
-			if words[i] == "-C" && !strings.Contains(words[i+1], unresolvedText) {
-				segmentDir = resolveDir(segmentDir, words[i+1])
-			}
-			i++
-		}
-		i++
-	}
-	if i >= len(words) {
-		return "", nil, false
-	}
-	return segmentDir, words[i:], true
-}
-
 // The short options of git commit that take a value, in the same word or the
 // next one, and the long ones that may take it from the next word.
 const commitShortValues = "mFCct"
@@ -95,7 +79,7 @@ const commitShortValues = "mFCct"
 var commitLongValues = []string{"--message", "--file", "--author", "--date", "--fixup", "--squash", "--template", "--cleanup", "--trailer", "--reuse-message", "--reedit-message"}
 
 //nolint:gocyclo // One case per form an option takes on the command line.
-func parseCommitArgs(action *gitAction, run shellCommand) {
+func parseCommitArgs(action *gitAction, run shellscript.Command) {
 	var messages, paths []string
 	include := false
 	value := func(option, text string) {
@@ -106,7 +90,7 @@ func parseCommitArgs(action *gitAction, run shellCommand) {
 			action.readMessageFile(text, run)
 		}
 	}
-	args := expandAlternatives(action.Args)
+	args := shellscript.ExpandAlternatives(action.Args)
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		next := func() string {
@@ -146,31 +130,31 @@ func parseCommitArgs(action *gitAction, run shellCommand) {
 			include = include || strings.Contains(flags, "i")
 		}
 	}
-	if !include && !slices.ContainsFunc(paths, func(name string) bool { return strings.Contains(name, unresolvedText) }) {
+	if !include && !slices.ContainsFunc(paths, func(name string) bool { return strings.Contains(name, shellscript.Unresolved) }) {
 		action.Paths = paths
 	}
 	// Format checks are skipped for a message only the shell can tell.
-	if message := strings.Join(messages, "\n\n"); message != "" && !strings.Contains(message, unresolvedText) {
+	if message := strings.Join(messages, "\n\n"); message != "" && !strings.Contains(message, shellscript.Unresolved) {
 		action.Message = message
 	}
 }
 
-func (a *gitAction) readMessageFile(name string, run shellCommand) {
-	text := run.input
+func (a *gitAction) readMessageFile(name string, run shellscript.Command) {
+	text := run.Input
 	if name != "-" {
-		text = run.files[resolveDir(a.Dir, name)]
+		text = run.Files[shellscript.Resolve(a.Dir, name)]
 		a.MessageFile = name
 	}
-	if !strings.Contains(text, unresolvedText) {
+	if !strings.Contains(text, shellscript.Unresolved) {
 		a.Message = strings.TrimSpace(text)
 	}
 }
 
 func (a gitAction) messageIn(dir string) string {
-	if a.Message != "" || a.MessageFile == "" || strings.Contains(a.MessageFile, unresolvedText) {
+	if a.Message != "" || a.MessageFile == "" || strings.Contains(a.MessageFile, shellscript.Unresolved) {
 		return a.Message
 	}
-	text, _ := os.ReadFile(resolveDir(dir, a.MessageFile))
+	text, _ := os.ReadFile(shellscript.Resolve(dir, a.MessageFile))
 	return strings.TrimSpace(string(text))
 }
 

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
@@ -66,8 +67,8 @@ func readsAndPushes(command, cwd, output string) (diffRoot string, pushes []push
 			pushes = append(pushes, pushedChange{folder: dir, branch: branch, commit: commit, files: codeSentBy(commit, dir, output)})
 		}
 	}
-	for _, run := range readShellCommands(command) {
-		if gitDir, git, isGit := gitSubcommand(run.words, run.dir); isGit {
+	for _, run := range shellscript.Read(command) {
+		if gitDir, git, isGit := shellscript.GitSubcommand(run.Words, run.Dir); isGit {
 			dir, _ := place.place(gitDir)
 			switch git[0] {
 			case "diff", "show":
@@ -77,8 +78,8 @@ func readsAndPushes(command, cwd, output string) (diffRoot string, pushes []push
 					send(git[1:], dir)
 				}
 			}
-		} else if path.Base(run.words[0]) == "gh" && len(run.words) > 2 && run.words[1] == "pr" && run.words[2] == "create" {
-			dir, _ := place.place(run.dir)
+		} else if path.Base(run.Words[0]) == "gh" && len(run.Words) > 2 && run.Words[1] == "pr" && run.Words[2] == "create" {
+			dir, _ := place.place(run.Dir)
 			send(nil, dir)
 		}
 	}

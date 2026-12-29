@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 )
 
 // The lines name Hunkyard and never what it handled: no pack, skill, rule,
@@ -129,15 +131,15 @@ func statuslineFrame(motion, rules, pending, schedule string) string {
 
 func (s *Store) announceCommand(response map[string]any, event string, payload map[string]any) {
 	tool := textField(payload["tool_name"])
-	command := shellCommandText(record(payload["tool_input"])["command"])
+	command := shellscript.CommandText(record(payload["tool_input"])["command"])
 	if !shellTools[tool] || !strings.Contains(command, "hunkyard") || toolOutcome(s.hostKind, event, tool, payload) != "succeeded" {
 		return
 	}
 	output := toolOutput(payload)
-	ran := readShellCommands(command)
+	ran := shellscript.Read(command)
 	for _, announced := range announcedCommands {
-		if announced.output.MatchString(output) && slices.ContainsFunc(ran, func(run shellCommand) bool {
-			return len(run.words) > len(announced.words) && filepath.Base(run.words[0]) == "hunkyard" && slices.Equal(run.words[1:len(announced.words)+1], announced.words)
+		if announced.output.MatchString(output) && slices.ContainsFunc(ran, func(run shellscript.Command) bool {
+			return len(run.Words) > len(announced.words) && filepath.Base(run.Words[0]) == "hunkyard" && slices.Equal(run.Words[1:len(announced.words)+1], announced.words)
 		}) {
 			s.announce(response, announced.announcement, 0, textField(payload["session_id"]), textField(payload["tool_use_id"]))
 			return

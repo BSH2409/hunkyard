@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
@@ -96,7 +97,7 @@ type stepAction struct {
 // stepObserver reads one shell command in the order it runs.
 type stepObserver struct {
 	cwd     string
-	script  *shellScript
+	files   map[string]string
 	steps   map[string]actionStepState
 	actions []stepAction
 }
@@ -104,11 +105,12 @@ type stepObserver struct {
 // observeSteps adds the steps a command takes to steps, and returns the
 // actions in it that a step should come before.
 func observeSteps(command, cwd string, steps map[string]actionStepState) []stepAction {
-	o := &stepObserver{cwd: cwd, script: readShellScript(command), steps: steps}
+	commands := shellscript.Read(command)
+	o := &stepObserver{cwd: cwd, files: scriptFiles(commands), steps: steps}
 	if namedAccount.MatchString(command) {
 		o.take(stepCheckTarget, anyTree)
 	}
-	for _, run := range o.script.commands {
+	for _, run := range commands {
 		o.observe(run)
 	}
 	return o.actions
@@ -129,18 +131,18 @@ func (o *stepObserver) need(step actionStep, dir, tree string) {
 // place resolves the folder a command runs in and its working tree. The
 // shell's folder stands in for one that does not exist yet.
 func (o *stepObserver) place(dir string) (folder, tree string) {
-	folder = resolveDir(o.cwd, dir)
+	folder = shellscript.Resolve(o.cwd, dir)
 	if _, err := os.Stat(folder); err != nil {
 		return o.cwd, anyTree
 	}
 	return folder, cmp.Or(workingTreeKey(folder), anyTree)
 }
 
-func (o *stepObserver) observe(run shellCommand) {
-	if gitDir, git, isGit := gitSubcommand(run.words, run.dir); isGit {
+func (o *stepObserver) observe(run shellscript.Command) {
+	if gitDir, git, isGit := shellscript.GitSubcommand(run.Words, run.Dir); isGit {
 		dir, tree := o.place(gitDir)
 		o.observeGit(git[0], dir, tree)
-	} else if path.Base(run.words[0]) == "gh" && len(run.words) > 2 {
+	} else if path.Base(run.Words[0]) == "gh" && len(run.Words) > 2 {
 		o.observeForge(run)
 	}
 }
@@ -158,15 +160,15 @@ func (o *stepObserver) observeGit(subcommand, dir, tree string) {
 	}
 }
 
-func (o *stepObserver) observeForge(run shellCommand) {
-	subject, verb := run.words[1], run.words[2]
+func (o *stepObserver) observeForge(run shellscript.Command) {
+	subject, verb := run.Words[1], run.Words[2]
 	if slices.Contains(forgeAccountChecks, subject+" "+verb) {
 		o.take(stepCheckTarget, anyTree)
 	}
 	if !slices.Contains(forgeSubjects, subject) || !slices.Contains(forgeWriteVerbs, verb) {
 		return
 	}
-	dir, tree := o.place(run.dir)
+	dir, tree := o.place(run.Dir)
 	o.need(stepCheckTarget, dir, tree)
 	if subject != "pr" || verb != "create" {
 		return
@@ -179,30 +181,30 @@ func (o *stepObserver) observeForge(run shellCommand) {
 
 // pullRequestBody finds the text given to gh pr create: on the command
 // line, on its input, or in a file the command writes or that exists.
-func (o *stepObserver) pullRequestBody(run shellCommand) (string, bool) {
-	for i, word := range run.words {
+func (o *stepObserver) pullRequestBody(run shellscript.Command) (string, bool) {
+	for i, word := range run.Words {
 		flag, value, joined := strings.Cut(word, "=")
-		if !joined && i+1 < len(run.words) {
-			value = run.words[i+1]
+		if !joined && i+1 < len(run.Words) {
+			value = run.Words[i+1]
 		}
 		switch flag {
 		case "--body", "-b":
-			return value, value != "" && !strings.HasPrefix(value, unresolvedText)
+			return value, value != "" && !strings.HasPrefix(value, shellscript.Unresolved)
 		case "--body-file", "-F":
 			if value == "-" {
-				return run.input, run.input != ""
+				return run.Input, run.Input != ""
 			}
-			return o.bodyFile(resolveDir(run.dir, value))
+			return o.bodyFile(shellscript.Resolve(run.Dir, value))
 		}
 	}
 	return "", false
 }
 
 func (o *stepObserver) bodyFile(name string) (string, bool) {
-	if body, written := o.script.files[name]; written {
+	if body, written := o.files[name]; written {
 		return body, true
 	}
-	file := resolveDir(o.cwd, name)
+	file := shellscript.Resolve(o.cwd, name)
 	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() || info.Size() > pullRequestBodyLimit {
 		return "", false
 	}

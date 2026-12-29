@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -15,8 +14,10 @@ import (
 
 func (m machineSetup) Fix(id string) error {
 	switch id {
-	case checkStatusline:
-		return installClaudeStatusline("", io.Discard)
+	case checkTools:
+		return installClaudeTools(m.home)
+	case checkCodexTools:
+		return installCodexTools(m.home)
 	case checkStore:
 		_, err := preferences.UpgradeStore("")
 		return err

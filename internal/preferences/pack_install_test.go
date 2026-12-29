@@ -201,3 +201,71 @@ func TestInventoryNamesEachRulesPack(t *testing.T) {
 		t.Fatalf("inventory rules = %+v, muted %d", inventory.Rules, muted)
 	}
 }
+
+func commitTidyWithOneMoreRule(t *testing.T, s *Store, repo string) {
+	t.Helper()
+	writeHeaderedPack(t, s, filepath.Join(repo, "packs", "tidy"), "tidy", map[string]string{
+		"go": "---\nsurface: formatting\ntier: edit\nlanguages: go\n---\n- [group-methods] Keep the methods of one Go receiver type together.\n- [place-constructor] Place a constructor after its type.\n- [group-vars] Group related package variables.\n",
+	})
+	gitIn(t, repo, "commit", "-q", "-am", "tidy 1.1")
+}
+
+func TestUpdatingPacksFetchesEachRepositoryOnce(t *testing.T) {
+	s := testStore(t)
+	repo := packRepository(t, s)
+	for _, pack := range []string{"tidy", "naming"} {
+		if _, err := s.installPack(packSource{Git: repo + "/.git", Subdir: "packs/" + pack}, nil, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+	if updates, err := s.updatePacks(nil, false); err != nil || len(updates) != 2 {
+		t.Fatalf("updates = %v %v", updates, err)
+	}
+	ran, err := os.ReadFile(trace)
+	if clones := strings.Count(string(ran), "git clone"); err != nil || clones != 1 {
+		t.Fatalf("cloned %d times, %v", clones, err)
+	}
+}
+
+func TestPackUpdatesLooksOnceADayAndForgetsInstalledOnes(t *testing.T) {
+	s := testStore(t)
+	now := s.config.Clock()
+	s.config.Clock = func() time.Time { return now }
+	if found, err := s.PackUpdates(); err != nil || len(found) != 0 {
+		t.Fatalf("without packs: %v %v", found, err)
+	}
+	repo := packRepository(t, s)
+	for _, pack := range []string{"tidy", "naming"} {
+		if _, err := s.installPack(packSource{Git: repo + "/.git", Subdir: "packs/" + pack}, nil, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := t.TempDir()
+	writeHeaderedPack(t, s, filepath.Join(gone, "pack"), "gone", map[string]string{"go": "- [a-rule] Keep one rule here.\n"})
+	if _, err := s.installPack(packSource{Path: filepath.Join(gone, "pack")}, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(gone, "pack")); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := s.PackUpdates(); err != nil || len(found) != 0 {
+		t.Fatalf("when current: %v %v", found, err)
+	}
+	commitTidyWithOneMoreRule(t, s, repo)
+	if found, _ := s.PackUpdates(); len(found) != 0 {
+		t.Fatalf("looked again the same day: %v", found)
+	}
+	now = now.Add(25 * time.Hour)
+	found, err := s.PackUpdates()
+	if err != nil || len(found) != 1 || found[0].Pack != "shared-tidy" || found[0].Added != 1 || found[0].Changed != 0 || found[0].Removed != 0 {
+		t.Fatalf("the next day: %+v %v", found, err)
+	}
+	if _, err := s.updatePacks([]string{"shared-tidy"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := s.PackUpdates(); err != nil || len(found) != 0 {
+		t.Fatalf("after installing it: %v %v", found, err)
+	}
+}

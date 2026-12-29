@@ -219,22 +219,26 @@ var settings = []Setting{
 		Help: "How rules from installed packs reach the agent."},
 
 	{Key: "telemetry", Label: "Usage log", Group: PrivacySettings, Kind: SettingSwitch, fallback: switchOff,
-		environment: "HUNKYARD_TELEMETRY",
-		fromEnv: func(value string) (string, bool) {
-			text, ok := map[string]string{"1": switchOn, "0": switchOff}[value]
-			return text, ok
-		},
+		environment: "HUNKYARD_TELEMETRY", fromEnv: switchFromDigit,
 		Help: "Keep a log of how you use Hunkyard on this computer. It holds counts and times, never prompts, code or paths, and is never sent anywhere."},
 	{Key: "disable_stats", Label: "Review statistics", Group: PrivacySettings, Kind: SettingSwitch, IsNegated: true, fallback: switchOn, inProject: true,
 		Help: "Count your reviews and comments for hunkyard stats, on this computer."},
 	{Key: "no_update_check", Label: "Check for updates", Group: PrivacySettings, Kind: SettingSwitch, IsNegated: true, fallback: switchOn,
 		environment: "HUNKYARD_NO_UPDATE_CHECK", fromEnv: func(value string) (string, bool) { return switchOff, value == "1" },
 		Help: "Ask GitHub once a day whether there is a newer release."},
+	{Key: "auto_update", Label: "Install updates automatically", Group: PrivacySettings, Kind: SettingSwitch, fallback: switchOn,
+		environment: "HUNKYARD_AUTO_UPDATE", fromEnv: switchFromDigit,
+		Help: "Install a newer release in the background when the daily check finds one. Needs the check for updates."},
 	{Key: "no_integration_check", Label: "Check the agent skills", Group: PrivacySettings, Kind: SettingSwitch, IsNegated: true, fallback: switchOn, inProject: true,
 		environment: "HUNKYARD_NO_INTEGRATION_CHECK", fromEnv: func(value string) (string, bool) { return switchOff, value != "" },
 		Help: "Say when a review starts that an installed skill is out of date or missing."},
 	{Key: "telemetry_model_requests", Label: "Log Codex model requests", Group: PrivacySettings, IsAdvanced: true, Kind: SettingSwitch, fallback: switchOff,
 		Help: "Add the outcome and token counts of Codex requests to the usage log. Needs the usage log, and Codex's hooks installed again."},
+}
+
+func switchFromDigit(value string) (string, bool) {
+	text, ok := map[string]string{"1": switchOn, "0": switchOff}[value]
+	return text, ok
 }
 
 func anyText(value string) (string, bool) { return value, value != "" }
