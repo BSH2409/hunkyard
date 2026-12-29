@@ -9,6 +9,7 @@ import (
 
 //go:embed claude-code/skills codex/skills all:codex/plugin/hunkyard
 //go:embed claude-code-tools/.claude-plugin/plugin.json claude-code-tools/hooks
+//go:embed all:codex-tools/.agents all:codex-tools/hunkyard-tools
 //go:embed claude-code-yard/hooks claude-code-yard/types/index.d.ts
 //go:embed prompts/*.md
 var embedded embed.FS
@@ -44,17 +45,30 @@ var FS = prefixFS{prefix: "integrations/", inner: embedded}
 func ClaudeTools() (map[string][]byte, error) {
 	files := map[string][]byte{}
 	for source, target := range map[string]string{"claude-code-tools": "", "claude-code-yard": "yard/"} {
-		err := fs.WalkDir(embedded, source, func(name string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
-				return err
-			}
-			data, err := embedded.ReadFile(name)
-			files[target+strings.TrimPrefix(name, source+"/")] = bytes.ReplaceAll(data, []byte("hunkyard-yard"), []byte("hunkyard-tools"))
-			return err
-		})
+		sourceFiles, err := filesUnder(source)
 		if err != nil {
 			return nil, err
 		}
+		for name, data := range sourceFiles {
+			files[target+name] = bytes.ReplaceAll(data, []byte("hunkyard-yard"), []byte("hunkyard-tools"))
+		}
 	}
 	return files, nil
+}
+
+// CodexTools returns the files of the Codex marketplace that holds hunkyard-tools
+// by path.
+func CodexTools() (map[string][]byte, error) { return filesUnder("codex-tools") }
+
+func filesUnder(folder string) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	err := fs.WalkDir(embedded, folder, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := embedded.ReadFile(name)
+		files[strings.TrimPrefix(name, folder+"/")] = data
+		return err
+	})
+	return files, err
 }

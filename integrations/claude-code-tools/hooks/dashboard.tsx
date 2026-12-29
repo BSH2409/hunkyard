@@ -1,6 +1,7 @@
-import type { EngineInterface, On } from 'claude-code'
+import type { EngineInterface, On, RenderInput } from 'claude-code'
 
 import { openYard } from '../yard/hooks/register'
+import { openHandoff } from './handoff'
 import { isRecord, runHunkyard } from './hunkyard'
 import { readSwitches } from './switches'
 import { forgetInstalled, installUpdate, updateRows } from './updates'
@@ -9,11 +10,12 @@ const PANE = 'hunkyard-tools-dashboard'
 const TEST_TEXT = 'Hunkyard copy works'
 /** Switching a tool on can install the plugin in several profiles. */
 const SWITCH_TIMEOUT_MS = 5 * 60_000
-const NAME_COLUMNS = 24
-const CLAUDE_COLUMNS = 13
+const NAME_COLUMNS = 26
+const CLAUDE_COLUMNS = 16
 
 type State = { state: string; detail?: string }
-type Row = { id: string; name: string; optional: boolean; claude: State; codex: State }
+type Host = 'claude' | 'codex'
+type Row = { id: string; name: string; optional: boolean; optional_in_codex: boolean; claude: State; codex: State }
 
 const isState = (value: unknown): value is State => isRecord(value) && typeof value.state === 'string'
 
@@ -22,6 +24,7 @@ const isRow = (value: unknown): value is Row =>
 
 let rows: Row[] = []
 let problem = ''
+/** The switch being changed, by its button's key. */
 let switching = ''
 let clipboard: 'untested' | 'asking' | 'failed' = 'untested'
 
@@ -31,13 +34,22 @@ async function runTools($: EngineInterface, bin: string, argv: string[]) {
   problem = failure
 }
 
+/** Why tools do not work, once each: every tool of a host has the same reason. */
+const details = () => [...new Set(rows.flatMap(({ claude, codex }) => [claude, codex]).flatMap(({ state, detail }) => (detail && state !== 'built in' ? [detail] : [])))]
+
 async function testCopy($: EngineInterface, surface: string) {
   const result = await $.ui.copy({ text: TEST_TEXT, surface: surface as never })
   clipboard = result.isCopied ? 'asking' : 'failed'
   $.ui.invalidate('ui.render')
 }
 
-const stateOf = ({ state, detail }: State) => detail || state
+const stateOf = ({ state, detail }: State) => (state === 'built in' && detail) || state
+
+const isSwitchedOn = ({ state }: State) => state === 'on' || state === 'needs approval'
+
+const hasSwitch = (row: Row, host: Host) => (host === 'codex' ? row.optional_in_codex : row.optional)
+
+const switchKey = (row: Row, host: Host) => (host === 'codex' ? `${row.id}-codex` : row.id)
 
 /** The review skill's command: its own name, or the one the hunkyard plugin gives it. */
 const SKILL_COMMANDS = ['hunkyard', 'hunkyard:hunkyard']
@@ -49,23 +61,38 @@ export async function registerToolsCommand($: EngineInterface) {
   const others = (await $.command.list()).filter(({ plugin }) => plugin !== 'hunkyard-tools')
   isWithoutSkill = !others.some(({ name }) => SKILL_COMMANDS.includes(name))
   if (isWithoutSkill) {
-    await $.command.register({ name: 'hunkyard', description: "hunkyard: open Hunkyard's tools or the Yard", argumentHint: 'tools | yard', immediate: true })
+    await $.command.register({ name: 'hunkyard', description: "hunkyard: open Hunkyard's tools or the Yard, or hand off to Codex", argumentHint: 'tools | yard | handoff', immediate: true })
   }
 }
 
-async function toggle($: EngineInterface, bin: string, switchesFile: string, row: Row, surface: string) {
+async function toggle($: EngineInterface, bin: string, switchesFile: string, row: Row, host: Host, surface: string) {
   if (switching) return
-  const isTurningOn = row.claude.state !== 'on'
-  switching = row.id
+  const isTurningOn = !isSwitchedOn(row[host])
+  switching = switchKey(row, host)
   $.ui.invalidate('ui.render')
-  await runTools($, bin, [isTurningOn ? 'on' : 'off', row.id])
+  await runTools($, bin, [isTurningOn ? 'on' : 'off', row.id, ...(host === 'codex' ? ['--host', 'codex'] : [])])
   switching = ''
   await readSwitches($, switchesFile)
-  if (row.id === 'copy') {
+  if (row.id === 'copy' && host === 'claude') {
     clipboard = 'untested'
     if (isTurningOn && !problem) await testCopy($, surface)
   }
   $.ui.invalidate('ui.render')
+}
+
+function HostCell($: EngineInterface, e: RenderInput<'Pane'>, bin: string, switchesFile: string, row: Row, host: Host) {
+  const { Button, Text } = $.ui.resolve(e)
+  const key = switchKey(row, host)
+  if (switching === key) return <Text dimColor>…</Text>
+  if (!hasSwitch(row, host)) return <Text dimColor>{stateOf(row[host])}</Text>
+  return (
+    <Button
+      key={key}
+      variant={row[host].state === 'on' ? 'primary' : undefined}
+      label={row[host].state}
+      onPress={press => toggle($, bin, switchesFile, row, host, press.surface)}
+    />
+  )
 }
 
 export function addDashboard(on: On, bin: string, switchesFile: string) {
@@ -73,7 +100,8 @@ export function addDashboard(on: On, bin: string, switchesFile: string) {
     on('command.run', { command }, async ($, e, next) => {
       const word = e.args.trim()
       if (word === 'yard') return openYard($)
-      if (word !== 'tools') return isWithoutSkill ? { text: 'Use /hunkyard tools or /hunkyard yard.' } : next(e)
+      if (word === 'handoff') return openHandoff($, bin)
+      if (word !== 'tools') return isWithoutSkill ? { text: 'Use /hunkyard tools, /hunkyard yard or /hunkyard handoff.' } : next(e)
       clipboard = 'untested'
       forgetInstalled()
       await runTools($, bin, [])
@@ -104,24 +132,15 @@ export function addDashboard(on: On, bin: string, switchesFile: string) {
             <Box width={NAME_COLUMNS}>
               <Text>{row.name}</Text>
             </Box>
-            <Box width={CLAUDE_COLUMNS}>
-              {switching === row.id ? (
-                <Text dimColor>…</Text>
-              ) : !row.optional ? (
-                <Text dimColor>{row.claude.state}</Text>
-              ) : (
-                <Button
-                  key={row.id}
-                  variant={row.claude.state === 'on' ? 'primary' : undefined}
-                  label={row.claude.state}
-                  onPress={press => toggle($, bin, switchesFile, row, press.surface)}
-                />
-              )}
-            </Box>
-            <Text dimColor>{stateOf(row.codex)}</Text>
+            <Box width={CLAUDE_COLUMNS}>{HostCell($, e, bin, switchesFile, row, 'claude')}</Box>
+            {HostCell($, e, bin, switchesFile, row, 'codex')}
           </Box>
         ))}
-        {rows.map(({ id, claude }) => claude.detail && <Text key={`${id}-detail`} dimColor>{claude.detail}</Text>)}
+        {details().map(detail => (
+          <Text key={detail} dimColor>
+            {detail}
+          </Text>
+        ))}
         {updates.rows.map(({ key, text, hasFailed, isRunning }) => (
           <Box key={key} flexDirection="column" marginTop={1}>
             <Text color={hasFailed ? 'error' : undefined}>{text}</Text>

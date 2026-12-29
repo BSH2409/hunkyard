@@ -1,4 +1,4 @@
-import type { EngineInterface, On } from 'claude-code'
+import type { EngineInterface, On, RenderInput } from 'claude-code'
 
 import { isOn } from './switches'
 
@@ -18,21 +18,24 @@ async function copy($: EngineInterface, id: string, press: { source: string; sur
   })
 }
 
+/** What the last press did replaces the button for a moment. */
+export function CopyButton($: EngineInterface, e: RenderInput<'CodeBlock'> | RenderInput<'Pane'>, source: string) {
+  const { Button, Text } = $.ui.resolve(e)
+  const outcome = outcomes.get(e.requestId)
+  if (outcome) return <Text color={outcome.isCopied ? 'success' : 'error'}>{outcome.text}</Text>
+  return <Button key="copy" variant="primary" label="copy" onPress={press => copy($, e.requestId, { source, surface: press.surface })} />
+}
+
 export function addCopyButton(on: On) {
   on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
     const drawn = await next(e)
     const { source, isClosed } = e.props
     if (!isOn('copy') || !isClosed || source === '') return drawn
-    const outcome = outcomes.get(e.requestId)
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const { Box } = $.ui.resolve(e)
     return (
       <Box flexDirection="column">
         {drawn}
-        {outcome ? (
-          <Text color={outcome.isCopied ? 'success' : 'error'}>{outcome.text}</Text>
-        ) : (
-          <Button key="copy" variant="primary" label="copy" onPress={press => copy($, e.requestId, { source, surface: press.surface })} />
-        )}
+        {CopyButton($, e, source)}
       </Box>
     )
   })

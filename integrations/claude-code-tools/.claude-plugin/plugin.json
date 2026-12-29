@@ -1,7 +1,7 @@
 {
   "name": "hunkyard-tools",
   "version": "0.1.0",
-  "description": "Hunkyard's tools for Claude Code: the Yard sidebar, the animated status line with updates, and an optional copy button under code blocks.",
+  "description": "Hunkyard's tools for Claude Code: the Yard sidebar, the animated status line with updates, and optional tools such as a copy button, undo and guards.",
   "author": {
     "name": "BSH2409"
   },

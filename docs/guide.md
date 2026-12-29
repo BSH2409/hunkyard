@@ -90,18 +90,27 @@ Doctor works without the network. It needs an interactive terminal on Linux or m
 
 ## Hunkyard tools
 
-Hunkyard tools are additions to Claude Code. They come as one Claude Code plugin, `hunkyard-tools`, which is installed together with [Hunkyard's hooks](#hooks-and-delivery): by `hunkyard preferences install-hook --host claude`, by `hunkyard doctor`, and by `hunkyard update` in every Claude Code profile that has the hooks. The plugin needs Claude Code 2.1.287 or later.
+Hunkyard tools are additions to Claude Code and [Codex](#hunkyard-tools-in-codex). For Claude Code they come as one plugin, `hunkyard-tools`, which is installed together with [Hunkyard's hooks](#hooks-and-delivery): by `hunkyard preferences install-hook --host claude`, by `hunkyard doctor`, and by `hunkyard update` in every Claude Code profile that has the hooks. The plugin needs Claude Code 2.1.287 or later.
 
 | Tool | | What it adds to Claude Code | In Codex |
 | --- | --- | --- | --- |
 | `yard` | always on | `/hunkyard yard` or `/yard` opens [the Yard](#the-preference-yard) beside the conversation | `hunkyard yard` in a terminal |
 | `statusline` | always on | [Hunkyard's events](#hooks-and-delivery), animated, and a note when new rules for an installed pack, or a Hunkyard release that did not [install itself](#install-a-release), are available | |
 | `copy` | optional | A copy button under every code block in the conversation, outside lists and quotes | built in: `/copy` |
+| `usage` | optional | Context, limits and estimated cost at the end of your status line | built in: `/statusline` |
+| `undo` | optional | `[undo]` under a shell command that changed files | optional: `hunkyard undo ID`, shown after the command |
+| `command-guard` | optional | Blocks shell commands that discard work nobody can bring back | optional |
+| `secret-guard` | optional | Blocks reading `.env` files, private keys and credential files | optional |
+| `handoff` | optional | `/hunkyard handoff` gives the command that continues the session in Codex | `hunkyard handoff` in a terminal |
+| `tests` | optional | Your test command runs after a turn that edited files, and a failure goes back to the agent once | optional |
 
 ```sh
-hunkyard tools                 # the list; enter switches an optional tool
+hunkyard tools                 # the list; enter switches an optional tool, tab changes the agent
 hunkyard tools on copy         # one tool, without the screen
+hunkyard tools on undo --host codex  # the same tool in Codex
 hunkyard tools --json          # the state of every tool
+hunkyard tools tests 'make test'  # the command of Tests after edits in this repository
+hunkyard tools allow ID        # let a call that a guard blocked through once
 hunkyard install claude-tools  # install the plugin, or turn it back on
 ```
 
@@ -109,11 +118,38 @@ In Claude Code, `/hunkyard tools` opens the same list beside the conversation, a
 
 **Copy.** Switching it on in `/hunkyard tools` puts a test text on the clipboard and asks whether you can paste it. Two settings often stop it: in iTerm2, **Settings > General > Selection > Applications in terminal may access clipboard**, and in tmux, `tmux set -s set-clipboard on`.
 
+**Usage in the status line.** Your status line ends with `context 42%  5h 61%  week 18%  $3.20`: how full the context window is, how much of the five-hour and weekly limits is used, and what the session has cost by Claude Code's own estimate, which is not a bill. A percentage turns amber at 75% and red at 90%. A figure Claude Code does not send is left out: a plan without limits has none, and nothing shows before the first reply. When the terminal is too narrow, the cost goes first, then the week, the five hours and the context, so your own text is never cut to make room. A status line of several lines gets the figures on its last line.
+
+**Undo for commands.** While it is on, Hunkyard records the files of the Git working tree before and after each shell command. Under a command that changed any, `[undo]` asks once and then puts them back. `hunkyard undo` does the same in a terminal: it lists the commands that changed files in the repository, `hunkyard undo ID` shows the changes and asks (`--yes` does not), and `--json` prints either. When one of the files changed since, nothing is undone and the file is named. An undo can itself be undone, and commands that ran at the same time are one entry. Edits you make while a command runs, or waits for your approval, count as its changes. Not covered: files Git ignores, files over 50 MB, files outside the repository, submodules, commits and branch moves, databases and remote changes, and what a background command changes after it returns. The copies are in `~/.hunkyard/undo/`, readable only by you, for 7 days and up to 500 MB for each repository; they can hold secrets from files Git does not ignore, and `hunkyard undo --clear` deletes those of the current repository. Your index, branches and Git objects are not touched, and Git filters such as LFS do not run. A repository whose first snapshot takes over 200 MB, or where a snapshot takes over 5 seconds, is skipped, and `hunkyard undo` says so.
+
+**Command guard.** It blocks a command only when there is something to lose, and names it, such as `discards uncommitted changes in 4 files`:
+
+- `git reset --hard`, `git checkout`, `git restore` and `git switch --discard-changes` over uncommitted changes, and `git clean -f` with untracked files
+- `git stash drop` and `git stash clear`, and `git branch -D` when no other branch, remote or tag has the commits; a squash-merged branch counts as unmerged
+- a force push that overwrites commits on the remote, as last fetched. `--force-with-lease` passes, because Git refuses it when the remote has commits you never fetched
+- `rm -r` of the whole disk, your home folder, or a repository with uncommitted changes, unpushed commits or stashes. Repositories in the temporary folder pass, unless the agent works in them
+
+**Secret guard.** It blocks commands that print or upload a `.env` file, a private key, or a cloud, package or Git credential file, and Claude Code's Read and Grep on them. `.env.example` and similar files, public keys and certificates pass, and so does a command that only names the file or uses it, such as `ls .env`, `grep -q KEY .env` or `docker run --env-file .env`. A search of a whole folder is not checked, nor is a file you name with `@`.
+
+**Allowing a blocked call.** Press **allow once** under it in Claude Code, which also asks the agent to repeat the call, or run the command the agent shows you, `! hunkyard tools allow ID`. That lets the same call through once, in the same session and folder, within 10 minutes. Hunkyard refuses an agent that runs it, or that switches a guard off. The guards reduce accidents and are not a security boundary: a program or script can still read a secret or delete work, and when a check fails, the call goes through.
+
+**Handoff.** `hunkyard handoff` continues the work in the other agent. It takes the newest Claude Code or Codex session of the current folder, or the one whose ID you give, and prints the command that starts the other agent on it; `--to claude` or `--to codex` chooses the agent. The agent reads a file in `~/.hunkyard/handoffs/` with your original request, your later messages, the agent's latest ones, the branch and the changed files. No model writes that file, and it says where something was cut or left out. Tool output is not in it, while messages you took back with `/rewind` can be. The command works in a terminal whether the tool is on or off. A folder named `handoff` is reviewed with `hunkyard ./handoff`.
+
+**Tests after edits.** Switch it on, then set a command in each repository with `hunkyard tools tests 'go test ./...'`. `hunkyard tools tests` shows it and `--clear` removes it. The command is kept in your own `~/.hunkyard/tools.json`, shared by the repository's linked worktrees and never read from the repository, and Hunkyard's hooks refuse an agent that tries to set it. When a turn ends, Hunkyard compares the files Git does not ignore with how they were before the turn's first tool call. If any changed, through an edit or a shell command, it runs your command in the root of the working tree with your shell, and `running tests…` stands under the prompt. After 2 minutes, or when the command ends, everything it started is stopped (on Windows, only after 2 minutes). A failure sends the last 50 lines of output back to the agent; if the next run fails too, you only get a notice. A command that takes too long or cannot start is never sent back. Changes you make yourself while the agent works count as the turn's, and changes inside a submodule are not seen.
+
 **Updates.** `/hunkyard tools` has a button for each update. It installs without questions: `hunkyard update --yes` for a release, and `hunkyard preferences pack update --yes` for the packs, whose new rules then reach your agent. To read the rules first, run `hunkyard preferences pack update --json`, which only shows them. With the plugin on, Hunkyard looks for a release and fetches the sources of your installed packs at most once a day; `no_update_check` turns both off. Releases are offered on release installs only.
 
 **The Yard.** The separate `hunkyard-yard` plugin adds the same `/yard`, and a row above the prompt when maintenance or polish is due, so this tool stays off while that plugin is enabled.
 
 The plugin needs Claude Code 2.1.287 or later. It is installed in the Claude Code profile in use (`CLAUDE_CONFIG_DIR`) and in every other profile with Hunkyard's hooks, unless you disabled it there. Its files are in `~/.hunkyard/claude-code-mods/`, which `hunkyard update` refreshes, and the switches in `~/.hunkyard/tools.json`. If that file cannot be read, every tool is off and `hunkyard doctor` says why.
+
+### Hunkyard tools in Codex
+
+`undo`, `command-guard`, `secret-guard` and `tests` work in Codex too, each with its own switch: `hunkyard tools on undo --host codex`, or the Codex column of `hunkyard tools` and `/hunkyard tools`. The first one you switch on installs a Codex plugin, also named `hunkyard-tools`, which holds only hooks.
+
+**Trust.** Codex runs a plugin's hooks once you trust them. It asks when it next starts, and `/hooks` shows them later. Until then the tools show `needs approval`. Switching tools never asks again; an update asks again only when it changes the plugin itself.
+
+The hooks run `hunkyard` from your `PATH`, and a hook that fails lets the call through. Messages from the tools appear in the conversation as `Hook` lines. The plugin is installed in the Codex home in use (`CODEX_HOME`). Its files are in `~/.hunkyard/codex-plugins/`; `hunkyard update` refreshes them where the plugin is installed, and `hunkyard doctor` reports a plugin that is missing or not trusted. To remove it, run `codex plugin remove hunkyard-tools@hunkyard-local`. This was checked with Codex 0.180.0.
 
 ## Connect the launching CLI session
 

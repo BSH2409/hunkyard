@@ -3,9 +3,13 @@ import type { Register } from 'claude-code'
 import { addYardHooks, startYard } from '../yard/hooks/register'
 import { addCopyButton } from './copy-button'
 import { addDashboard, registerToolsCommand } from './dashboard'
+import { addHandoffPane } from './handoff'
 import { addStatuslineAnimation, announceAnimation, playSignal } from './status-line'
 import { readSwitches } from './switches'
+import { addToolHooks } from './tool-hooks'
+import { askAfterTurn } from './turn-tests'
 import { addUpdateNotice, checkForUpdates } from './updates'
+import { addUsage, readUsage } from './usage'
 
 export const register: Register = (on, options) => {
   const signalDir = String(options.signalDir ?? '')
@@ -16,6 +20,7 @@ export const register: Register = (on, options) => {
     await readSwitches($, switchesFile)
     await announceAnimation($)
     const started = await next(e)
+    await readUsage($)
     await startYard($)
     await registerToolsCommand($)
     // Not awaited: a due check reaches the network.
@@ -30,9 +35,21 @@ export const register: Register = (on, options) => {
     return result
   })
 
+  on('classic.Stop', async ($, e, next) => {
+    const result = await next(e)
+    await playSignal($, signalDir, e.session_id)
+    if (result.block) return result
+    const { continue: block, notice } = await askAfterTurn($, bin, { session_id: e.session_id, cwd: e.cwd, stop_hook_active: e.stop_hook_active })
+    if (notice) $.ui.toast(notice)
+    return block ? { ...result, block } : result
+  })
+
   addStatuslineAnimation(on, signalDir)
+  addToolHooks(on, bin)
   addCopyButton(on)
   addUpdateNotice(on)
   addDashboard(on, bin, switchesFile)
+  addHandoffPane(on)
   addYardHooks(on, options)
+  addUsage(on)
 }

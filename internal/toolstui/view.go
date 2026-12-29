@@ -4,12 +4,13 @@ import (
 	"slices"
 
 	"github.com/BSH2409/hunkyard/internal/termui"
+	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
 const (
-	nameWidth   = 26
+	nameWidth   = 28
 	claudeWidth = 16
-	// Below this the Codex column goes, so the switches keep their names.
+	// Below this only the column being switched stays, so the tools keep their names.
 	bothHostsWidth = 60
 )
 
@@ -18,7 +19,7 @@ func (m Model) frame(width, height int) termui.Frame {
 		return termui.Frame{Lines: make([]termui.Line, max(0, height))}
 	}
 	area := m.areaLines(max(1, width-2))
-	screen := []termui.Line{hostLine(width, " Hunkyard tools", termui.Plain("Claude Code"), "Codex")}
+	screen := []termui.Line{m.hostLine(width, " Hunkyard tools", m.heading(tools.Claude), m.heading(tools.Codex))}
 	if height > 6 {
 		screen = append(screen, nil)
 	}
@@ -44,42 +45,70 @@ func (m Model) frame(width, height int) termui.Frame {
 	return termui.NewFrame(append(screen, m.footer(width)), width)
 }
 
-func hostLine(width int, name string, claude termui.Line, codex string) termui.Line {
-	line := slices.Concat(termui.Plain(termui.PadRight(name, nameWidth)), termui.Pad(claude, claudeWidth))
-	if width >= bothHostsWidth {
-		line = slices.Concat(line, termui.Dim(codex))
+func (m Model) hostLine(width int, name string, claude, codex termui.Line) termui.Line {
+	line := termui.Plain(termui.PadRight(name, nameWidth))
+	switch {
+	case width >= bothHostsWidth:
+		return slices.Concat(line, termui.Pad(claude, claudeWidth), codex)
+	case m.host == tools.Codex:
+		return slices.Concat(line, codex)
 	}
-	return line
+	return slices.Concat(line, claude)
+}
+
+func (m Model) heading(host tools.Host) termui.Line {
+	if host == m.host {
+		return termui.Line{{Text: host.Name(), Attr: termui.AttrBold}}
+	}
+	return termui.Dim(host.Name())
+}
+
+// hostAt is the host whose column is at x.
+func hostAt(x, width int) (host tools.Host, ok bool) {
+	switch {
+	case width < bothHostsWidth || x < nameWidth:
+		return "", false
+	case x < nameWidth+claudeWidth:
+		return tools.Claude, true
+	}
+	return tools.Codex, true
 }
 
 func (m Model) row(index int, selected bool, width int) termui.Line {
 	row := m.rows[index]
-	claude := termui.Dim(string(row.Claude.State))
-	if row.Claude.State == On {
-		claude = termui.Line{{Text: string(On), Attr: termui.AttrBold + termui.AttrCyan}}
-	}
-	if m.busy == row.ID {
-		claude = termui.Dim("…")
-	}
-	codex := row.Codex.Detail
-	if codex == "" {
-		codex = string(row.Codex.State)
-	}
-	line := termui.Pad(hostLine(width, "  "+row.Name, claude, codex), width)
+	line := termui.Pad(m.hostLine(width, "  "+row.Name, m.cell(row, tools.Claude), m.cell(row, tools.Codex)), width)
 	if selected {
 		line = termui.Styled(line, termui.AttrReverse)
 	}
 	return termui.Clickable(line, termui.Click{Kind: termui.ClickRow, Index: index})
 }
 
+func (m Model) cell(row Row, host tools.Host) termui.Line {
+	state, _ := row.on(host)
+	switch {
+	case m.busy == row.ID && m.host == host:
+		return termui.Dim("…")
+	case state.State == On:
+		return termui.Line{{Text: string(On), Attr: termui.AttrBold + termui.AttrCyan}}
+	case state.State == NeedsApproval:
+		return termui.Line{{Text: string(NeedsApproval), Attr: termui.AttrYellow}}
+	case state.State == BuiltIn:
+		return termui.Dim(state.Detail)
+	}
+	return termui.Dim(string(state.State))
+}
+
 func (m Model) footer(width int) termui.Line {
 	message := m.message
 	if m.busy != "" {
-		message = "Claude Code is updating its plugins…"
+		message = m.host.Name() + " is updating its plugins…"
 	}
 	var hints []termui.KeyHint
-	if len(m.rows) > 0 && m.rows[m.cursor].IsOptional {
-		hints = []termui.KeyHint{{Key: "enter", Label: "switch"}}
+	if len(m.rows) > 0 {
+		if _, hasSwitch := m.rows[m.cursor].on(m.host); hasSwitch {
+			hints = append(hints, termui.KeyHint{Key: "enter", Label: "switch"})
+		}
+		hints = append(hints, termui.KeyHint{Key: "tab", Label: "other agent"})
 	}
 	return termui.Footer(message, hints, []termui.KeyHint{{Key: "q", Label: "quit"}}, width)
 }

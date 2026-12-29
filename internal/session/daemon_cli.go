@@ -13,6 +13,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/daemon"
 	"github.com/BSH2409/hunkyard/internal/feedback"
+	"github.com/BSH2409/hunkyard/internal/handoff"
+	"github.com/BSH2409/hunkyard/internal/undo"
 )
 
 var startDaemonForConnect = daemon.StartDaemon
@@ -142,6 +144,11 @@ func backgroundCleanup(keep string) {
 		deleteStaleReviewsSilent(revDir, stale, keep, days)
 	}
 	daemon.CleanOrphanedSessions()
+	// Undo deletes its own old snapshots only while it is on.
+	if home, err := os.UserHomeDir(); err == nil {
+		_ = handoff.DeleteExpired(home, time.Now())
+		_ = undo.Sweep(home)
+	}
 }
 
 func deleteStaleReviewsSilent(revDir string, stale []StaleReview, keep string, days int) {

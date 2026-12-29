@@ -18,7 +18,7 @@ import (
 
 func toolStates(t *testing.T, home string) map[string]toolstui.HostState {
 	t.Helper()
-	rows, err := claudeTools{home}.Tools()
+	rows, err := hostTools{home}.Tools()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestToolsFollowThePlugin(t *testing.T) {
 func TestToolsJSONCarriesTheFailureAndTheState(t *testing.T) {
 	home := claudeHome(t)
 	var out bytes.Buffer
-	if reportTools(&out, &bytes.Buffer{}, claudeTools{home}, errors.New("claude says no"), true) {
+	if reportTools(&out, &bytes.Buffer{}, hostTools{home}, errors.New("claude says no"), true) {
 		t.Fatal("a failure reported success")
 	}
 	var reply struct {

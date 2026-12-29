@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 )
 
 const (
@@ -38,7 +40,7 @@ func editedFileFor(name, cwd string) editedFile {
 	if cwd == "" {
 		return editedFile{name: name, inside: !filepath.IsAbs(name)}
 	}
-	name = resolveDir(cwd, name)
+	name = shellscript.Resolve(cwd, name)
 	folder, root := realFolder(filepath.Dir(name)), repositoryRoot(cwd)
 	// A linked worktree is the same repository; a submodule is not.
 	if own := workingTreeRoot(folder); own != "" && own != root && workingTreeRoot(root) != "" {

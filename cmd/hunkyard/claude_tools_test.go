@@ -162,6 +162,24 @@ func TestSwitchingAToolOnInstallsThePluginInEveryHookedProfile(t *testing.T) {
 	}
 }
 
+func TestSwitchingAToolOnRefreshesAnInstalledPlugin(t *testing.T) {
+	home := claudeHome(t)
+	writeClaudeProfile(t, home, ".claude", nil, true)
+	if err := switchClaudeTool(home, tools.CopyButton, true); err != nil {
+		t.Fatal(err)
+	}
+	module := filepath.Join(claudeModMarketplaceDir(home), claudeToolsPlugin, "hooks", "register.tsx")
+	if err := os.WriteFile(module, []byte("from an older Hunkyard"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := switchClaudeTool(home, tools.Usage, true); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(module); err != nil || strings.Contains(string(data), "older") {
+		t.Errorf("the plugin kept its old files: %q, %v", data, err)
+	}
+}
+
 func TestAFailedInstallLeavesTheToolOff(t *testing.T) {
 	home := claudeHome(t)
 	t.Setenv("FAKE_CLAUDE_REFUSES", "install")

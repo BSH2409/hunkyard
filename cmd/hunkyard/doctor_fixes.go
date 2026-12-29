@@ -16,6 +16,8 @@ func (m machineSetup) Fix(id string) error {
 	switch id {
 	case checkTools:
 		return installClaudeTools(m.home)
+	case checkCodexTools:
+		return installCodexTools(m.home)
 	case checkStore:
 		_, err := preferences.UpgradeStore("")
 		return err

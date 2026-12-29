@@ -1,4 +1,6 @@
-package preferences
+// Package shellscript reads the commands a shell command line runs, also inside
+// loops, substitutions, nested shells and scripts the line itself writes.
+package shellscript
 
 import (
 	"maps"
@@ -6,43 +8,46 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 )
 
-type shellCommand struct {
-	words  []string
-	dir    string
-	input  string
-	output string
-	files  map[string]string // the script's, by the end of it
+type Command struct {
+	Words     []string
+	Dir       string
+	Input     string
+	InputFile string
+	Output    string
+	Files     map[string]string // the script's, by the end of it
 }
 
-const unresolvedText = "\x00"
+// Unresolved starts text that only the running shell can tell.
+const Unresolved = "\x00"
 
 // One word that stands for several, from braces or a loop variable. It counts
-// as unresolved wherever expandAlternatives is not called.
+// as unresolved wherever ExpandAlternatives is not called.
 const (
-	alternativesStart = unresolvedText + "{"
-	alternativesNext  = unresolvedText + ","
-	alternativesEnd   = unresolvedText + "}"
+	alternativesStart = Unresolved + "{"
+	alternativesNext  = Unresolved + ","
+	alternativesEnd   = Unresolved + "}"
 	alternativesLimit = 64
 )
 
 // Bounds the nested scripts read for one command, so a script that runs itself
 // ends.
-const shellScriptLimit = 32
+const nestedScriptLimit = 32
 
 var (
-	shellInterpreters = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true}
-	shellKeywords     = []string{"{", "}", "!", "if", "then", "elif", "else", "fi", "while", "until", "do", "done", "time"}
-	shellDeclarations = []string{"export", "local", "declare", "readonly"}
-	shellAssignment   = regexp.MustCompile(`^([A-Za-z_]\w*)=`)
-	shellParameter    = regexp.MustCompile(`^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\}|\{[^}]*\}|[0-9?@*#!$-])`)
-	shellRedirection  = regexp.MustCompile(`^(?:\d*|&)(<<<|<<-?|<>|<&|<|>>|>&|>\||>)`)
-	shellHome         = regexp.MustCompile(`^~(?:[/\s;&|)]|$)`)
-	shellBraces       = regexp.MustCompile(`^\{[^{}\s'"$` + "`" + `;&|()<>\\]*,[^{}\s'"$` + "`" + `;&|()<>\\]*\}`)
-	hereDocumentName  = regexp.MustCompile(`^[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|(\\?)([\w.-]+))`)
+	interpreters       = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true}
+	keywords           = []string{"{", "}", "!", "if", "then", "elif", "else", "fi", "while", "until", "do", "done", "time"}
+	declarations       = []string{"export", "local", "declare", "readonly"}
+	assignment         = regexp.MustCompile(`^([A-Za-z_]\w*)=`)
+	parameterReference = regexp.MustCompile(`^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\}|\{[^}]*\}|[0-9?@*#!$-])`)
+	redirection        = regexp.MustCompile(`^(?:\d*|&)(<<<|<<-?|<>|<&|<|>>|>&|>\||>)`)
+	homeFolder         = regexp.MustCompile(`^~(?:[/\s;&|)]|$)`)
+	braceList          = regexp.MustCompile(`^\{[^{}\s'"$` + "`" + `;&|()<>\\]*,[^{}\s'"$` + "`" + `;&|()<>\\]*\}`)
+	hereDocumentName   = regexp.MustCompile(`^[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|(\\?)([\w.-]+))`)
 )
 
 // Commands that run the command after them, with their options that take a
@@ -64,38 +69,41 @@ var commandPrefixes = map[string]struct {
 	"timeout": {valued: []string{"-k", "--kill-after", "-s", "--signal"}, operands: 1},
 }
 
-type shellReader struct {
+type reader struct {
 	source    string
 	at        int
 	dir       string
 	variables map[string]string
-	script    *shellScript
+	script    *script
 	printed   []string
 }
 
-type shellScript struct {
-	commands []shellCommand
+type script struct {
+	commands []Command
 	files    map[string]string
 	nested   int
 }
 
 type pendingCommand struct {
-	words   []string
-	input   string
-	output  string
-	appends bool
+	words     []string
+	input     string
+	inputFile string
+	output    string
+	appends   bool
 }
 
-func readShellCommands(command string) []shellCommand {
+// Read returns the commands in the order they stand. A relative Dir starts from
+// the folder the command line runs in.
+func Read(command string) []Command {
 	home, _ := os.UserHomeDir()
-	script := &shellScript{files: map[string]string{}}
-	reader := shellReader{source: command, variables: map[string]string{"HOME": home}, script: script}
-	reader.readList(0)
-	return script.commands
+	read := &script{files: map[string]string{}}
+	line := reader{source: command, variables: map[string]string{"HOME": home}, script: read}
+	line.readList(0)
+	return read.commands
 }
 
 //nolint:gocyclo // One case per shell operator keeps the grammar in one place.
-func (r *shellReader) readList(closing byte) {
+func (r *reader) readList(closing byte) {
 	var command pendingCommand
 	openCases := 0
 	end := func() {
@@ -122,7 +130,7 @@ func (r *shellReader) readList(closing byte) {
 		case strings.HasPrefix(rest, "<(") || strings.HasPrefix(rest, ">("):
 			r.at += 2
 			r.readSubshell()
-		case shellRedirection.MatchString(rest):
+		case redirection.MatchString(rest):
 			r.readRedirection(&command)
 		case c == '|' && !strings.HasPrefix(rest, "||"):
 			printed, _ := command.prints()
@@ -149,7 +157,7 @@ func (r *shellReader) readList(closing byte) {
 				case "esac":
 					openCases--
 				}
-				if slices.Contains(shellKeywords, word) {
+				if slices.Contains(keywords, word) {
 					continue
 				}
 			}
@@ -158,7 +166,7 @@ func (r *shellReader) readList(closing byte) {
 	}
 }
 
-func (r *shellReader) readSubshell() shellReader {
+func (r *reader) readSubshell() reader {
 	inner := r.nested(r.source)
 	inner.at = r.at
 	inner.readList(')')
@@ -166,12 +174,12 @@ func (r *shellReader) readSubshell() shellReader {
 	return inner
 }
 
-func (r *shellReader) nested(source string) shellReader {
-	return shellReader{source: source, dir: r.dir, variables: maps.Clone(r.variables), script: r.script}
+func (r *reader) nested(source string) reader {
+	return reader{source: source, dir: r.dir, variables: maps.Clone(r.variables), script: r.script}
 }
 
-func (r *shellReader) readRedirection(command *pendingCommand) {
-	match := shellRedirection.FindStringSubmatch(r.source[r.at:])
+func (r *reader) readRedirection(command *pendingCommand) {
+	match := redirection.FindStringSubmatch(r.source[r.at:])
 	r.at += len(match[0])
 	operator := match[1]
 	if operator == "<<" || operator == "<<-" {
@@ -185,6 +193,8 @@ func (r *shellReader) readRedirection(command *pendingCommand) {
 	switch operator {
 	case "<<<":
 		command.input = target
+	case "<":
+		command.inputFile = target
 	case ">", ">>", ">|":
 		command.output, command.appends = target, operator == ">>"
 	}
@@ -192,7 +202,7 @@ func (r *shellReader) readRedirection(command *pendingCommand) {
 
 // The document is cut out of the source, so the rest of the operator's line is
 // read as the shell reads it.
-func (r *shellReader) cutHereDocument(indented bool) string {
+func (r *reader) cutHereDocument(indented bool) string {
 	rest := r.source[r.at:]
 	name := hereDocumentName.FindStringSubmatch(rest)
 	line := strings.IndexByte(rest, '\n')
@@ -222,7 +232,7 @@ func (r *shellReader) cutHereDocument(indented bool) string {
 	return ""
 }
 
-func (r *shellReader) expandDocument(document string, expands bool) string {
+func (r *reader) expandDocument(document string, expands bool) string {
 	if !expands {
 		return document
 	}
@@ -230,7 +240,7 @@ func (r *shellReader) expandDocument(document string, expands bool) string {
 	return inner.readExpanded(0)
 }
 
-func (r *shellReader) readWord() string {
+func (r *reader) readWord() string {
 	var word strings.Builder
 	for start := r.at; r.at < len(r.source); {
 		c, rest := r.source[r.at], r.source[r.at:]
@@ -246,11 +256,11 @@ func (r *shellReader) readWord() string {
 			word.WriteString(r.readQuoted())
 		case c == '$' || c == '`':
 			word.WriteString(r.readExpansion())
-		case r.at == start && shellHome.MatchString(rest):
+		case r.at == start && homeFolder.MatchString(rest):
 			word.WriteString(r.variables["HOME"])
 			r.at++
-		case shellBraces.MatchString(rest):
-			braces := shellBraces.FindString(rest)
+		case braceList.MatchString(rest):
+			braces := braceList.FindString(rest)
 			word.WriteString(alternatives(strings.Split(braces[1:len(braces)-1], ",")))
 			r.at += len(braces)
 		default:
@@ -261,7 +271,7 @@ func (r *shellReader) readWord() string {
 	return word.String()
 }
 
-func (r *shellReader) readQuoted() string {
+func (r *reader) readQuoted() string {
 	escaped := r.source[r.at] == '$'
 	if escaped {
 		r.at++
@@ -279,7 +289,7 @@ func (r *shellReader) readQuoted() string {
 	return text
 }
 
-func (r *shellReader) readExpanded(closing byte) string {
+func (r *reader) readExpanded(closing byte) string {
 	var text strings.Builder
 	for r.at < len(r.source) {
 		c, rest := r.source[r.at], r.source[r.at:]
@@ -302,7 +312,7 @@ func (r *shellReader) readExpanded(closing byte) string {
 	return text.String()
 }
 
-func (r *shellReader) readEscaped() string {
+func (r *reader) readEscaped() string {
 	var text strings.Builder
 	for ; r.at < len(r.source); r.at++ {
 		c := r.source[r.at]
@@ -325,32 +335,32 @@ func (r *shellReader) readEscaped() string {
 	return text.String()
 }
 
-func (r *shellReader) readExpansion() string {
+func (r *reader) readExpansion() string {
 	rest := r.source[r.at:]
 	length := arithmeticLength(strings.TrimPrefix(rest, "$"))
-	switch parameter := shellParameter.FindStringSubmatch(rest); {
+	switch parameter := parameterReference.FindStringSubmatch(rest); {
 	case rest[0] == '`':
 		quoted, _, _ := strings.Cut(strings.ReplaceAll(rest[1:], "\\`", "\\\x01"), "`")
 		inner := r.nested(strings.ReplaceAll(quoted, "\\\x01", "`"))
 		inner.readList(0)
 		r.at = min(r.at+len(quoted)+2, len(r.source))
-		return unresolvedText + rest[:min(len(quoted)+2, len(rest))]
+		return Unresolved + rest[:min(len(quoted)+2, len(rest))]
 	case length > 0:
 		r.at += length + 1
-		return unresolvedText + rest[:length+1]
+		return Unresolved + rest[:length+1]
 	case strings.HasPrefix(rest, "$("):
 		r.at += 2
 		inner := r.readSubshell()
-		if len(inner.printed) == 1 && inner.printed[0] != unresolvedText {
+		if len(inner.printed) == 1 && inner.printed[0] != Unresolved {
 			return strings.TrimRight(inner.printed[0], "\n")
 		}
-		return unresolvedText + strings.TrimSuffix(rest, r.source[r.at:])
+		return Unresolved + strings.TrimSuffix(rest, r.source[r.at:])
 	case parameter != nil:
 		r.at += len(parameter[0])
 		if value, known := r.variables[parameter[1]+parameter[2]]; known {
 			return value
 		}
-		return unresolvedText + parameter[0]
+		return Unresolved + parameter[0]
 	}
 	r.at++
 	return "$"
@@ -385,44 +395,48 @@ func (c pendingCommand) prints() (string, bool) {
 	return c.input, c.words[0] == "cat" || c.words[0] == "tee"
 }
 
-func (r *shellReader) run(command pendingCommand) {
+func (r *reader) run(command pendingCommand) {
 	command.words = r.applyEnvironment(command.words)
 	if len(command.words) == 0 {
+		// $(< file) prints the file, and a loop with < after done hands it to its body.
+		if command.inputFile != "" {
+			r.script.commands = append(r.script.commands, Command{Words: []string{"cat"}, Dir: r.dir, InputFile: command.inputFile, Files: r.script.files})
+		}
 		return
 	}
 	text, known := command.prints()
 	if !known {
-		text = unresolvedText
+		text = Unresolved
 	}
 	r.printed = append(r.printed, text)
 	r.write(command)
 	name, args := path.Base(command.words[0]), command.words[1:]
 	switch {
-	case slices.Contains(shellDeclarations, name):
+	case slices.Contains(declarations, name):
 		r.assign(args)
 	case name == "for" && len(args) > 0:
 		delete(r.variables, args[0])
-		if values := expandAlternatives(args[1:]); len(values) > 1 && values[0] == "in" && !slices.ContainsFunc(values, func(value string) bool { return strings.Contains(value, unresolvedText) }) {
+		if values := ExpandAlternatives(args[1:]); len(values) > 1 && values[0] == "in" && !slices.ContainsFunc(values, func(value string) bool { return strings.Contains(value, Unresolved) }) {
 			r.variables[args[0]] = alternatives(values[1:])
 		}
 	case name == "cd":
 		r.changeDir(args)
 	case (name == "." || name == "source") && len(args) > 0:
-		inner := r.runScript(r.script.files[resolveDir(r.dir, args[0])])
+		inner := r.runScript(r.script.files[Resolve(r.dir, args[0])])
 		r.dir, r.variables = inner.dir, inner.variables
-	case shellInterpreters[name]:
+	case interpreters[name]:
 		r.runScript(r.interpreted(command))
 	default:
-		r.script.commands = append(r.script.commands, shellCommand{command.words, r.dir, command.input, command.output, r.script.files})
+		r.script.commands = append(r.script.commands, Command{command.words, r.dir, command.input, command.inputFile, command.output, r.script.files})
 		r.runScript(r.startedScript(command))
 	}
 }
 
-func (r *shellReader) applyEnvironment(words []string) []string {
+func (r *reader) applyEnvironment(words []string) []string {
 	for i := 0; i < len(words); {
 		prefix, known := commandPrefixes[path.Base(words[i])]
 		switch {
-		case shellAssignment.MatchString(words[i]):
+		case assignment.MatchString(words[i]):
 			i++
 		case !known:
 			return words[i:]
@@ -445,7 +459,7 @@ func alternatives(words []string) string {
 	return alternativesStart + strings.Join(words, alternativesNext) + alternativesEnd
 }
 
-func expandAlternatives(words []string) []string {
+func ExpandAlternatives(words []string) []string {
 	var expanded []string
 	for i, word := range words {
 		before, rest, found := strings.Cut(word, alternativesStart)
@@ -455,7 +469,7 @@ func expandAlternatives(words []string) []string {
 			continue
 		}
 		for choice := range strings.SplitSeq(choices, alternativesNext) {
-			expanded = append(expanded, expandAlternatives([]string{before + choice + after})...)
+			expanded = append(expanded, ExpandAlternatives([]string{before + choice + after})...)
 		}
 		if len(expanded) > alternativesLimit {
 			return append(expanded[:alternativesLimit], words[i+1:]...)
@@ -464,17 +478,17 @@ func expandAlternatives(words []string) []string {
 	return expanded
 }
 
-func (r *shellReader) startedScript(command pendingCommand) string {
+func (r *reader) startedScript(command pendingCommand) string {
 	if strings.Contains(command.words[0], "/") {
-		return r.script.files[resolveDir(r.dir, command.words[0])]
+		return r.script.files[Resolve(r.dir, command.words[0])]
 	}
-	if slices.ContainsFunc(command.words, func(word string) bool { return shellInterpreters[path.Base(word)] }) {
+	if slices.ContainsFunc(command.words, func(word string) bool { return interpreters[path.Base(word)] }) {
 		return command.input
 	}
 	return ""
 }
 
-func (r *shellReader) assign(words []string) {
+func (r *reader) assign(words []string) {
 	for _, word := range words {
 		if name, value, assigned := strings.Cut(word, "="); assigned {
 			r.variables[name] = value
@@ -482,7 +496,7 @@ func (r *shellReader) assign(words []string) {
 	}
 }
 
-func (r *shellReader) changeDir(args []string) {
+func (r *reader) changeDir(args []string) {
 	target := r.variables["HOME"]
 	for _, arg := range args {
 		if arg == "-" || !strings.HasPrefix(arg, "-") {
@@ -490,12 +504,12 @@ func (r *shellReader) changeDir(args []string) {
 			break
 		}
 	}
-	if target != "-" && !strings.Contains(target, unresolvedText) {
-		r.dir = resolveDir(r.dir, target)
+	if target != "-" && !strings.Contains(target, Unresolved) {
+		r.dir = Resolve(r.dir, target)
 	}
 }
 
-func (r *shellReader) write(command pendingCommand) {
+func (r *reader) write(command pendingCommand) {
 	files := []string{command.output}
 	switch command.words[0] {
 	case "cat":
@@ -508,7 +522,7 @@ func (r *shellReader) write(command pendingCommand) {
 		if name == "" || command.input == "" || strings.HasPrefix(name, "-") {
 			continue
 		}
-		name = resolveDir(r.dir, name)
+		name = Resolve(r.dir, name)
 		if command.appends {
 			r.script.files[name] += command.input
 		} else {
@@ -517,7 +531,7 @@ func (r *shellReader) write(command pendingCommand) {
 	}
 }
 
-func (r *shellReader) interpreted(command pendingCommand) string {
+func (r *reader) interpreted(command pendingCommand) string {
 	args := command.words[1:]
 	for i, arg := range args {
 		if strings.HasPrefix(arg, "-") && strings.HasSuffix(arg, "c") && i+1 < len(args) {
@@ -526,24 +540,41 @@ func (r *shellReader) interpreted(command pendingCommand) string {
 	}
 	for _, arg := range args {
 		if !strings.HasPrefix(arg, "-") {
-			return r.script.files[resolveDir(r.dir, arg)]
+			return r.script.files[Resolve(r.dir, arg)]
 		}
 	}
 	return command.input
 }
 
-func (r *shellReader) runScript(source string) shellReader {
+func (r *reader) runScript(source string) reader {
 	inner := r.nested(source)
-	if source != "" && r.script.nested < shellScriptLimit {
+	if source != "" && r.script.nested < nestedScriptLimit {
 		r.script.nested++
 		inner.readList(0)
 	}
 	return inner
 }
 
-func resolveDir(dir, name string) string {
+var gitBashDrive = regexp.MustCompile(`^/([A-Za-z])(/|$)`)
+
+func Resolve(dir, name string) string {
+	if runtime.GOOS == "windows" {
+		name = windowsPath(filepath.VolumeName(dir), name)
+	}
 	if filepath.IsAbs(name) {
 		return filepath.Clean(name)
 	}
 	return filepath.Join(dir, name)
+}
+
+// windowsPath adds the drive to a path that starts at the root. Git Bash writes
+// D:/shop as /d/shop.
+func windowsPath(volume, name string) string {
+	if drive := gitBashDrive.FindStringSubmatch(name); drive != nil {
+		return strings.ToUpper(drive[1]) + ":/" + name[len(drive[0]):]
+	}
+	if name == "" || !strings.ContainsRune(`/\`, rune(name[0])) || strings.HasPrefix(name, "//") || strings.HasPrefix(name, `\\`) {
+		return name
+	}
+	return volume + name
 }

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 )
 
 var pushedRange = regexp.MustCompile(`(?m)^\s*\+?\s*([0-9a-f]{7,40})\.{2,3}([0-9a-f]{7,40})\s+\S+ -> `)
@@ -22,17 +24,17 @@ type pushedBranch struct {
 
 func lastPush(command, cwd, output string) (pushedBranch, bool) {
 	var last pushedBranch
-	for _, run := range readShellCommands(command) {
-		dir, args := run.dir, []string(nil)
-		if gitDir, git, isGit := gitSubcommand(run.words, run.dir); isGit {
+	for _, run := range shellscript.Read(command) {
+		dir, args := run.Dir, []string(nil)
+		if gitDir, git, isGit := shellscript.GitSubcommand(run.Words, run.Dir); isGit {
 			if git[0] != "push" || slices.Contains(git, "--dry-run") || slices.Contains(git, "-n") {
 				continue
 			}
 			dir, args = gitDir, git[1:]
-		} else if path.Base(run.words[0]) != "gh" || len(run.words) < 3 || run.words[1] != "pr" || run.words[2] != "create" {
+		} else if path.Base(run.Words[0]) != "gh" || len(run.Words) < 3 || run.Words[1] != "pr" || run.Words[2] != "create" {
 			continue
 		}
-		folder := resolveDir(cwd, dir)
+		folder := shellscript.Resolve(cwd, dir)
 		if _, err := os.Stat(folder); err != nil {
 			folder = cwd
 		}
@@ -136,10 +138,10 @@ func realFolder(dir string) string {
 func sharedGitDir(root string) string {
 	dir := filepath.Join(root, ".git")
 	if pointer, err := os.ReadFile(dir); err == nil {
-		dir = resolveDir(root, strings.TrimSpace(strings.TrimPrefix(string(pointer), "gitdir:")))
+		dir = shellscript.Resolve(root, strings.TrimSpace(strings.TrimPrefix(string(pointer), "gitdir:")))
 	}
 	if shared, err := os.ReadFile(filepath.Join(dir, "commondir")); err == nil {
-		dir = resolveDir(dir, strings.TrimSpace(string(shared)))
+		dir = shellscript.Resolve(dir, strings.TrimSpace(string(shared)))
 	}
 	return dir
 }

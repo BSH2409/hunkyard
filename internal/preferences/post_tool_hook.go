@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
@@ -93,14 +94,14 @@ func (s *Store) postToolUseHook(event string, payload map[string]any, output io.
 	s.announceCommand(response, event, payload)
 	tool := textField(payload["tool_name"])
 	if shellTools[tool] {
-		s.notePushedBranch(event, payload, shellCommandText(record(payload["tool_input"])["command"]))
+		s.notePushedBranch(event, payload, shellscript.CommandText(record(payload["tool_input"])["command"]))
 	}
 	category := ""
 	switch {
 	case editTools[tool]:
 		category = "edit"
 	case telemetry.Enabled() && shellTools[tool]:
-		command := strings.TrimSpace(shellCommandText(record(payload["tool_input"])["command"]))
+		command := strings.TrimSpace(shellscript.CommandText(record(payload["tool_input"])["command"]))
 		if !strings.ContainsAny(command, "|;&\n\r") && verificationCommand.MatchString(command) {
 			category = "verification"
 		}

@@ -176,7 +176,7 @@ Rules, guards and packs work on macOS and Linux, including WSL. On native Window
 | Command | What it opens |
 | --- | --- |
 | `hunkyard doctor` | Checks of the skill, hooks, rule store and settings, with fixes |
-| `hunkyard tools` | Tools for Claude Code: Yard sidebar, animated status line, updates, and an optional copy button |
+| `hunkyard tools` | Tools for Claude Code and Codex: undo, guards, usage, handoff, tests after edits and more |
 | `hunkyard yard` | Reviews waiting for you, suggestions to decide, your rules and packs, and rules that are ignored or rarely help |
 | `hunkyard stats` | Rounds per review, time to approve, and the rules behind your comments |
 

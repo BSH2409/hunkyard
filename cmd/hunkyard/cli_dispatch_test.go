@@ -12,6 +12,8 @@ var publicCommandNames = []string{
 	"yard",
 	"doctor",
 	"tools",
+	"handoff",
+	"undo",
 	"preferences",
 	"feedback",
 	"completion",

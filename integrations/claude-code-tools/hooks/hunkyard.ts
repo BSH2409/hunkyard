@@ -7,10 +7,10 @@ export const firstLine = (text: string) => (text.trim().split('\n')[0] ?? '').tr
 export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Resolves what went wrong as `failure`, which is empty after a run that worked. */
-export async function runHunkyard($: EngineInterface, bin: string, argv: string[], timeoutMs: number): Promise<{ failure: string; reply: unknown }> {
+export async function runHunkyard($: EngineInterface, bin: string, argv: string[], timeoutMs: number, stdin?: string): Promise<{ failure: string; reply: unknown }> {
   let run: ProcessRunResult
   try {
-    run = await $.process.run([bin, ...argv], { timeoutMs })
+    run = await $.process.run([bin, ...argv], { timeoutMs, stdin })
   } catch (error) {
     return { failure: firstLine(String(error)) || `${bin} did not finish`, reply: null }
   }
