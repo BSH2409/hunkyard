@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.4.3 — 2026-12-29
 
 ### Before you update
 
