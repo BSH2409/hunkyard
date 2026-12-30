@@ -57,8 +57,8 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 		return map[string]any{"status": "skipped", "reason": errorOffline, "next_polish_at": previous.NextPolishAt}
 	}
 	// Whatever happens, the next run is an interval away: a broken CLI is
-	// tried again tomorrow, not every hour. A run that went offline or
-	// slept is tried again soon instead.
+	// tried again tomorrow, not every hour. A run that went offline, slept
+	// or found the login expired is tried again soon instead.
 	run := previous
 	run.LastPolishAt, run.NextPolishAt = now.Format(time.RFC3339), now.Add(setting.Every()).Format(time.RFC3339)
 	run.Outcome, run.ErrorClass, run.Adviser, run.Counts = "", "", "", autoPolishCounts{}
@@ -96,7 +96,7 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 	// run changed itself.
 	run.ChangedSince, run.OwnChanges = now.Format(time.RFC3339), s.updateStamps(touched)
 	failure = machineFailure(failure, start)
-	if retryableFailure(failure) {
+	if retryableFailure(failure) || failure == errorAuthFailed {
 		run.NextPolishAt = s.config.Clock().UTC().Add(jobRetryDelay).Format(time.RFC3339)
 	}
 	if failure != "" {
@@ -185,7 +185,7 @@ func autoPolishErrorClass(ctx context.Context, err error) string {
 	case "adviser_offline":
 		return errorOffline
 	case "not_logged_in":
-		return "auth_failed"
+		return errorAuthFailed
 	case "no_decision":
 		return "invalid_output"
 	case "no_adviser":

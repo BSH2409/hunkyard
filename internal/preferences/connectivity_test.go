@@ -23,7 +23,7 @@ func setSlept(t *testing.T, slept bool) {
 	t.Cleanup(func() { sleptSince = previous })
 }
 
-func TestAutoPolishRetriesSoonAfterGoingOfflineOrSleeping(t *testing.T) {
+func TestAutoPolishRetriesSoonAfterGoingOfflineSleepingOrALoginFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		exit      error
@@ -34,7 +34,7 @@ func TestAutoPolishRetriesSoonAfterGoingOfflineOrSleeping(t *testing.T) {
 	}{
 		{"the CLI cannot reach its service", errors.New("exit status 1: getaddrinfo ENOTFOUND api.anthropic.com"), false, "offline", "2026-08-20T10:30:00Z", true},
 		{"the machine slept during the call", errors.New("exit status 1: stream closed"), true, "suspended", "2026-08-20T10:30:00Z", true},
-		{"a login failure the machine slept through", errors.New("exit status 1: 401 Unauthorized"), true, "auth_failed", "2026-08-21T09:00:00Z", false},
+		{"a login failure the machine slept through", errors.New("exit status 1: 401 Unauthorized"), true, "auth_failed", "2026-08-20T10:30:00Z", true},
 		{"an ordinary failure", errors.New("exit status 1: stream closed"), false, "command_failed", "2026-08-21T09:00:00Z", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

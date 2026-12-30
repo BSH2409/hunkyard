@@ -13,6 +13,9 @@ const (
 	errorSuspended = "suspended"
 )
 
+// The user has to log in, so this one is shown as failed, not as retrying.
+const errorAuthFailed = "auth_failed"
+
 const jobRetryDelay = 30 * time.Minute
 
 var offlineFailure = regexp.MustCompile(`(?i)ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED|getaddrinfo|network is unreachable|could not resolve host|connection error|unable to connect|failed to connect|error sending request|dns error`)

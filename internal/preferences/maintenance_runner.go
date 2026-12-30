@@ -177,7 +177,7 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 			cancel()
 			switch {
 			case err != nil && !timedOut && (authFailure.MatchString(err.Error()) || authFailure.Match(output)):
-				fail("auth_failed")
+				fail(errorAuthFailed)
 				return nil //nolint:nilerr // The failure is recorded as a maintenance outcome, not returned.
 			case (timedOut || err != nil) && sleptSince(start):
 				fail(errorSuspended)
