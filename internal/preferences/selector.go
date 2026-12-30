@@ -56,8 +56,8 @@ type selectionOptions struct {
 	// Held rules are left out before the budget applies, and still hide pack rules
 	// they duplicate.
 	held func(rule) bool
-	// wanted leaves out other matching rules before the budget applies.
-	wanted        func(rule) bool
+	// sentApart are rules sent on top of the budget, which take no room in it.
+	sentApart     []rule
 	budget        int
 	placed        map[string]packPlacement
 	packMode      string
@@ -230,7 +230,7 @@ func selectPersona(rules []rule, prompt, repoKey string, options selectionOption
 	displaced := displacedPackRules(active, personalDirectives)
 	selected := []rule{}
 	for _, r := range relevant {
-		if !displaced[textField(r["id"])] && (options.wanted == nil || options.wanted(r)) {
+		if !displaced[textField(r["id"])] && !slices.Contains(idsOf(options.sentApart), textField(r["id"])) {
 			selected = append(selected, r)
 		}
 	}

@@ -214,7 +214,7 @@ var settings = []Setting{
 		environment: "HUNKYARD_PREFERENCES_DELIVERY", fromEnv: oneOf(PreferencesDeliveryModes),
 		Help: "How your rules reach the agent."},
 	{Key: "preferences_pack_delivery", Label: "Send pack rules", Group: PreferenceSettings, IsAdvanced: true, Kind: SettingChoice, fallbackOf: whenLearning(learningPackDelivery, "pull"),
-		options:     []SettingOption{{"pull", "the agent reads a pack when it needs it"}, {"push", "matched to each prompt"}, {"intent", "also a few for the kind of request"}, {"intent-model", "also a few, the request sorted by your trained model"}, {"rerank", "your matching rules less the rarely needed, plus the most often needed"}, {"past-prompts", "your matching rules less the rarely needed, plus those similar prompts needed"}},
+		options:     []SettingOption{{"pull", "the agent reads a pack when it needs it"}, {"push", "matched to each prompt"}, {"intent", "also a few for the kind of request"}, {"intent-model", "also a few, the request sorted by your trained model"}, {"rerank", "your matching rules, plus the most often needed"}, {"past-prompts", "your matching rules, plus those similar prompts needed"}},
 		environment: "HUNKYARD_PACK_PROMPT_DELIVERY", fromEnv: oneOf(PreferencesPackDeliveryModes),
 		Help: "How rules from installed packs reach the agent."},
 

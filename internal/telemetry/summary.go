@@ -62,8 +62,7 @@ type packUsage struct {
 }
 
 type promptChoiceUsage struct {
-	Prompts  int `json:"prompts"`
-	HeldBack int `json:"held_back"`
+	Prompts int `json:"prompts"`
 }
 
 type ruleCoverageUsage struct {
@@ -211,7 +210,6 @@ func (s *UsageSummary) countPromptRules(kind string, line []byte) {
 		Delivery string `json:"delivery"`
 		Choice   string `json:"choice"`
 		Layer    string `json:"layer"`
-		HeldBack int    `json:"held_back"`
 	}
 	if json.Unmarshal(line, &event) != nil || event.Delivery == "" {
 		return
@@ -237,7 +235,6 @@ func (s *UsageSummary) countPromptRules(kind string, line []byte) {
 		s.PromptChoices[key] = &promptChoiceUsage{}
 	}
 	s.PromptChoices[key].Prompts++
-	s.PromptChoices[key].HeldBack += event.HeldBack
 }
 
 type packShadowObservation struct {

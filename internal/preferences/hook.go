@@ -441,7 +441,6 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		}
 		var chosen, held []string
 		choice, judgedPrompts := choiceMatched, 0
-		var verdicts map[string][2]int
 		if scoredMode {
 			choice = choiceNoModel
 		}
@@ -462,7 +461,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			if packMode == arm {
 				var scorable bool
 				chosen, scorable = pick(held)
-				choice, judgedPrompts, verdicts = choiceUnscorable, rates.Prompts, rates.Rules
+				choice, judgedPrompts = choiceUnscorable, rates.Prompts
 				if scorable {
 					choice = choiceScored
 				}
@@ -487,20 +486,19 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		}
 		sentBy := promptDelivery{Mode: packMode, Choice: choice}
 		if scoredMode {
-			delivery := scoreDelivery(chosen, verdicts, choice == choiceScored, picks, modelKind, shadowRules)
-			sentBy.Held = delivery.held
-			if ranked {
-				delivery.chosen = absentRules(delivery.chosen, state)
-			}
-			if turned && delivery.wanted != nil {
-				options.wanted = delivery.wanted
+			scored, reason := scoreDelivery(chosen, choice == choiceScored, picks, modelKind, shadowRules)
+			if turned && choice == choiceScored {
+				options.sentApart = scored
 				deliver(selectPersona(promptRules(rules, options.placed, packMode), query, repo, options))
 			}
-			delivery.chosen = slices.DeleteFunc(delivery.chosen, func(r rule) bool {
+			if ranked {
+				scored = absentRules(scored, state)
+			}
+			scored = slices.DeleteFunc(scored, func(r rule) bool {
 				return slices.Contains(selection.RuleIDs, textField(r["id"]))
 			})
-			if len(delivery.chosen) > 0 {
-				selection = prependedSelection(delivery.chosen, delivery.reason, selection)
+			if len(scored) > 0 {
+				selection = prependedSelection(scored, reason, selection)
 				shown = selection.rules
 				health["emitted_tokens"] = selection.EstimatedTokens
 			}

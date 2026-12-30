@@ -10,17 +10,16 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-func TestPromptChoiceSaysWhatChoseTheRulesAndCountsThoseHeldBack(t *testing.T) {
+func TestPromptChoiceSaysWhatChoseTheRules(t *testing.T) {
 	const prompt = "why is the database migration for this table failing since this morning"
 	for _, tc := range []struct {
 		name, mode, prompt, choice string
 		trained                    bool
-		held                       float64
 	}{
-		{"pull", packPromptPull, prompt, choiceMatched, true, 0},
-		{"no model yet", packShadowPastPrompts, prompt, choiceNoModel, false, 0},
-		{"scored", packShadowPastPrompts, prompt, choiceScored, true, 1},
-		{"unscorable", packShadowPastPrompts, prompt + " with password=hunter2hunter2", choiceUnscorable, true, 0},
+		{"pull", packPromptPull, prompt, choiceMatched, true},
+		{"no model yet", packShadowPastPrompts, prompt, choiceNoModel, false},
+		{"scored", packShadowPastPrompts, prompt, choiceScored, true},
+		{"unscorable", packShadowPastPrompts, prompt + " with password=hunter2hunter2", choiceUnscorable, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", tc.mode)
@@ -35,7 +34,7 @@ func TestPromptChoiceSaysWhatChoseTheRulesAndCountsThoseHeldBack(t *testing.T) {
 			cwd := t.TempDir()
 			promptContextIn(t, s, "s1", cwd, tc.prompt)
 			event := onlyEvent(t, read(), "prompt_choice")
-			if event["delivery"] != tc.mode || event["choice"] != tc.choice || event["held_back"] != tc.held {
+			if event["delivery"] != tc.mode || event["choice"] != tc.choice {
 				t.Errorf("recorded %v", event)
 			}
 			if event["own_rules"] != float64(4) || event["pack_rules"] != float64(2) {
@@ -47,7 +46,7 @@ func TestPromptChoiceSaysWhatChoseTheRulesAndCountsThoseHeldBack(t *testing.T) {
 			repo, _ := RepositoryKey(cwd)
 			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
 			inContext := logged[0].Delivery.InContext
-			for directive, want := range map[string]bool{scoredProven: true, scoredTyped: true, scoredRare: false, scoredUnknown: true} {
+			for directive, want := range map[string]bool{scoredProven: true, scoredTyped: true, scoredRare: true, scoredUnknown: true} {
 				if slices.Contains(inContext, textField(storedRule(t, s, directive)["id"])) != want {
 					t.Errorf("%q logged as in context: %v, want %v", directive, !want, want)
 				}

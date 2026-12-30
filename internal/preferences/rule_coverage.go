@@ -14,12 +14,10 @@ const (
 	choiceUnscorable = "unscorable" // the model could not score this prompt
 )
 
-// promptDelivery counts what a delivery did with the rules that matched a
-// prompt.
+// promptDelivery is how a prompt's rules were chosen and which the agent had.
 type promptDelivery struct {
 	Mode   string `json:"mode"`
 	Choice string `json:"choice"`
-	Held   int    `json:"held"`
 	// InContext are the rules any arm picked that the agent then had.
 	InContext []string `json:"in_context,omitempty"`
 }
@@ -37,7 +35,7 @@ func recordPromptChoice(delivery promptDelivery, judgedPrompts int, rules []rule
 		}
 	}
 	telemetry.Record("prompt_choice", map[string]any{
-		"delivery": delivery.Mode, "choice": delivery.Choice, "held_back": delivery.Held,
+		"delivery": delivery.Mode, "choice": delivery.Choice,
 		"judged_prompts": judgedPrompts, "own_rules": own, "pack_rules": len(rules) - own,
 	})
 }
