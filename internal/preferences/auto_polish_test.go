@@ -346,17 +346,17 @@ func TestAutoPolishFailureMovesTheSchedule(t *testing.T) {
 	calls := 0
 	fakeAdvice(t, func(context.Context, []string, []string, string, []byte) (io.Reader, func() error, error) {
 		calls++
-		return strings.NewReader(""), func() error { return errors.New("exit status 1: 401 Unauthorized") }, nil
+		return strings.NewReader(""), func() error { return errors.New("exit status 1: stream closed") }, nil
 	})
 	report := s.runAutoPolish(context.Background(), polishOn, claudeSet, autoPolishRequest{})
-	if report["status"] != "failed" || report["error_class"] != "auth_failed" || report["next_polish_at"] != "2026-08-21T09:00:00Z" || calls != 1 {
+	if report["status"] != "failed" || report["error_class"] != "command_failed" || report["next_polish_at"] != "2026-08-21T09:00:00Z" || calls != 1 {
 		t.Fatalf("report %v after %d calls", report, calls)
 	}
 	run := s.lastAutoPolish()
-	if run.Outcome != "failed" || run.ErrorClass != "auth_failed" || len(run.CarriedScopes) != 3 {
+	if run.Outcome != "failed" || run.ErrorClass != "command_failed" || len(run.CarriedScopes) != 3 {
 		t.Errorf("run %+v", run)
 	}
-	if failed := activityKinds(t, s, activityPolishFailed); len(failed) != 1 || failed[0].Detail != "auth_failed" || len(activityKinds(t, s, activityPolished)) != 0 {
+	if failed := activityKinds(t, s, activityPolishFailed); len(failed) != 1 || failed[0].Detail != "command_failed" || len(activityKinds(t, s, activityPolished)) != 0 {
 		t.Errorf("activity %+v", failed)
 	}
 	*now = now.Add(time.Hour)
