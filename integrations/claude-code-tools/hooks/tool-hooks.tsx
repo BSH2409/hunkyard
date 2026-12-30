@@ -1,6 +1,7 @@
 import type { EngineInterface, On, ToolCallInput } from 'claude-code'
 
-import { DeniedRow } from './denied-row'
+import { DeniedRow, allow, allowOnce } from './denied-row'
+import { ALLOW, KEEP, askToAllow } from './guard-question'
 import { isRecord, runHunkyard } from './hunkyard'
 import { type ToolId, isOn } from './switches'
 import { UndoRow } from './undo-row'
@@ -31,8 +32,10 @@ export async function askTools($: EngineInterface, bin: string, event: keyof typ
 }
 
 /** What the agent reads. */
-function denyText({ id, reason }: Denial) {
-  const stop = `Blocked by Hunkyard: ${reason}. Stop here and let the user decide; do not try another way.`
+function denyText({ id, reason }: Denial, answer?: string) {
+  const blocked = `Blocked by Hunkyard: ${reason}.`
+  if (answer && answer !== ALLOW && answer !== KEEP) return `${blocked} The user answered: ${answer}`
+  const stop = `${blocked} ${answer === KEEP ? 'The user kept it blocked. ' : ''}Stop here and let the user decide; do not try another way.`
   return id ? `${stop} Only they can allow this call once, with [allow once] under it or by running: ! hunkyard tools allow ${id}` : stop
 }
 
@@ -46,10 +49,17 @@ export function addToolHooks(on: On, bin: string) {
   on('tool.call', async ($, e, next) => {
     const id = e.tool_use_id ?? ''
     const input = hookInputOf(e, await $.session.id(), await $.session.cwd())
-    const before = await askTools($, bin, 'PreToolUse', input)
+    let before = await askTools($, bin, 'PreToolUse', input)
+    let answer: string | undefined
+    const denialId = before.denied?.id
+    if (before.denied && denialId) {
+      answer = await askToAllow($, before.denied.reason, () => void allowOnce($, bin, id, denialId))
+      // Asked again, the guards use up the permission and undo records the call.
+      if (answer === ALLOW && !(await allow($, bin, denialId))) before = await askTools($, bin, 'PreToolUse', input)
+    }
     if (before.denied) {
       denials.set(id, before.denied)
-      return { deny: denyText(before.denied) }
+      return { deny: denyText(before.denied, answer) }
     }
     const ran = await next(e)
     const after = await askTools($, bin, 'PostToolUse', input)
