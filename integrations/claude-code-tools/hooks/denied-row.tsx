@@ -7,8 +7,13 @@ const ALLOW_TIMEOUT_MS = 10_000
 
 const answers = new Map<string, { isAllowed: boolean; text: string }>()
 
-async function allowOnce($: EngineInterface, bin: string, toolUseId: string, id: string) {
-  const { failure } = await runHunkyard($, bin, ['tools', 'allow', id], ALLOW_TIMEOUT_MS)
+/** Resolves to why it failed, or to an empty string. */
+export async function allow($: EngineInterface, bin: string, id: string) {
+  return (await runHunkyard($, bin, ['tools', 'allow', id], ALLOW_TIMEOUT_MS)).failure
+}
+
+export async function allowOnce($: EngineInterface, bin: string, toolUseId: string, id: string) {
+  const failure = await allow($, bin, id)
   answers.set(toolUseId, failure ? { isAllowed: false, text: failure } : { isAllowed: true, text: 'allowed once' })
   $.ui.invalidate('ui.render')
   if (failure) return
