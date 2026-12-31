@@ -332,8 +332,8 @@ func TestOfflineAndSignedOutDoNotCount(t *testing.T) {
 			} else {
 				d.expect(message)
 			}
-			if d.record().Tries != 0 {
-				t.Errorf("%d tries", d.record().Tries)
+			if record := d.record(); record.Tries != 0 || len(record.ReviewedAt) != 0 {
+				t.Errorf("%d tries, reviewed at %v", record.Tries, record.ReviewedAt)
 			}
 			if err := os.Remove(filepath.Join(d.agent.folder, "failure")); err != nil {
 				t.Fatal(err)
@@ -408,4 +408,102 @@ func TestOnlyOneWorkerRuns(t *testing.T) {
 	if d.reviews() != 0 {
 		t.Errorf("%d reviews", d.reviews())
 	}
+}
+
+func TestAReviewWhoseAnswerWasLostIsNotRepeated(t *testing.T) {
+	d := startDesk(t, posting)
+	d.findsABug()
+	d.github.change(func(state *fakeGitHub) { state.LosesReviews = true })
+	d.run()
+	d.expect()
+	// A second run could find something else, while the first review stands.
+	d.agent.answer("findings", `{"findings":[]}`)
+	d.github.change(func(state *fakeGitHub) { state.LosesReviews = false })
+	d.change(func(record *Record) {
+		record.NotBefore = time.Time{}
+		earlier := record.Waiting[0]
+		earlier.ID, earlier.Account, earlier.At = "E0", "octocat-work", earlier.At.Add(-time.Minute)
+		record.add(earlier, time.Now())
+	})
+	d.run()
+	d.expect("Changes requested")
+	if posts := d.github.reviews(); len(posts) != 1 || d.reviews() != 1 || d.record().PostedReview != posts[0].Text {
+		t.Errorf("%d reviews, posted %+v, kept %q", d.reviews(), posts, d.record().PostedReview)
+	}
+}
+
+func TestAReviewThatNeverArrivedIsDoneAgain(t *testing.T) {
+	d := startDesk(t, posting)
+	d.findsABug()
+	d.github.change(func(state *fakeGitHub) { state.LosesReviews = true })
+	d.run()
+	d.github.change(func(state *fakeGitHub) { state.LosesReviews, state.Pulls[0].Reviews = false, nil })
+	d.change(func(record *Record) { record.NotBefore = time.Time{} })
+	d.run()
+	d.expect("Changes requested")
+	if d.reviews() != 2 || len(d.github.reviews()) != 1 {
+		t.Errorf("%d reviews, %d posts", d.reviews(), len(d.github.reviews()))
+	}
+}
+
+func TestNewerCommitsAreNotReadyToApprove(t *testing.T) {
+	d := startDesk(t, posting)
+	d.change(func(record *Record) { record.Pushes = 1 })
+	t.Setenv("FAKE_NEW_HEAD", d.repository.commit(map[string]string{"cart.go": "package cart\n\nvar total = 3\n"}))
+	d.during("push")
+	d.run()
+	d.expect("New commits since my review")
+	if strings.Contains(d.messages[0], "Approve it") {
+		t.Errorf("message %q", d.messages[0])
+	}
+}
+
+func TestACredentialStaysOutOfTheChat(t *testing.T) {
+	d := startDesk(t, nil)
+	d.agent.answer("findings", findingsJSON(t, reported{Path: "cart.go", Line: 3, Kind: "security", Title: "It logs token=abcdefghijklmnop123456", Explanation: "Everybody can read the log."}))
+	d.run()
+	d.expect("Trial, nothing posted")
+	if strings.Contains(d.messages[0], "abcdefghijklmnop") {
+		t.Errorf("message %q", d.messages[0])
+	}
+}
+
+func TestAnAgentProblemIsToldOnceTheChatWorks(t *testing.T) {
+	d := startDesk(t, posting)
+	d.agent.answer("failure", "usage limit reached")
+	d.isChatDown = true
+	d.run()
+	if record := d.record(); record.State != Queued || record.NotBefore.IsZero() {
+		t.Errorf("record %+v", record)
+	}
+	d.isChatDown = false
+	d.change(func(record *Record) { record.NotBefore = time.Time{} })
+	d.run()
+	d.expect("Usage limit reached")
+}
+
+func TestATooLargeDiffIsToldAtOnce(t *testing.T) {
+	d := startDesk(t, posting)
+	head := d.repository.commit(map[string]string{"cart.go": "package cart // " + strings.Repeat("long ", diffLimit/5) + "\n"})
+	d.github.change(func(state *fakeGitHub) { state.Pulls[0].Head = head })
+	d.run()
+	d.expect("Review failed")
+	if d.record().State != Idle || !strings.Contains(d.messages[0], "600 KB") {
+		t.Errorf("state %s, message %q", d.record().State, d.messages)
+	}
+}
+
+func TestSwitchingOffDropsWhatWaits(t *testing.T) {
+	d := startDesk(t, posting)
+	if _, err := Poll(context.Background(), d.home, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := Stop(d.home); err != nil {
+		t.Fatal(err)
+	}
+	if err := Begin(d.home, []string{"octocat"}, time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	d.run()
+	d.expect()
 }

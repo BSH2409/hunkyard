@@ -53,7 +53,7 @@ func Work(ctx context.Context, home string) error {
 			return err
 		}
 		if !w.switches.IsOn(tools.Claude, tools.ReviewRequests) {
-			return removeCopies(home)
+			return dropWork(home)
 		}
 		w.agent = agentOf(w.switches)
 		if err := w.tellSignedOut(); err != nil {
@@ -167,6 +167,11 @@ func (w *worker) answer(ctx context.Context, record Record) error {
 		return w.waitForAgent(record, signInAgain, "Run `"+login+"` on your computer. Your review requests wait until then.")
 	case errors.Is(err, errAgentLimit):
 		return w.waitForAgent(record, usageLimit, "Your review requests are tried again every 30 minutes.")
+	case errors.Is(err, errTooLarge):
+		return w.change(record, func(record *Record) {
+			record.Unsent = append(record.Unsent, record.message(reviewFailed, webhook.Section{Heading: "Why", Text: "It is too large: " + err.Error() + ". Review this one yourself."}))
+			record.dismiss(time.Now())
+		})
 	}
 	return w.fail(record, err, time.Now().Add(retryDelay))
 }
@@ -181,24 +186,29 @@ func stored(err error) error {
 	return fmt.Errorf("%w: %w", errStore, err)
 }
 
+// wait tries again later. The run does not count for the limits of a day.
 func (w *worker) wait(record Record) error {
-	return w.change(record, func(record *Record) { record.retry(time.Now().Add(retryDelay)) })
+	return w.change(record, func(record *Record) {
+		if record.State == Running {
+			record.ReviewedAt = record.ReviewedAt[:max(0, len(record.ReviewedAt)-1)]
+		}
+		record.retry(time.Now().Add(retryDelay))
+	})
 }
 
+// waitForAgent tells a problem once, and again when the chat did not take it.
 func (w *worker) waitForAgent(record Record, status webhook.Status, text string) error {
-	isNew := false
-	if err := changePollState(w.home, func(state *pollState) {
-		isNew = state.AgentProblem != status.Label
-		state.AgentProblem = status.Label
-	}); err != nil {
+	if err := w.wait(record); err != nil {
 		return err
 	}
-	if isNew {
-		if err := w.post(webhook.Message{Status: status, Title: "Reviews with " + w.agent.host, Sections: []webhook.Section{{Heading: "What happens now", Text: text}}}); err != nil {
-			return err
-		}
+	state, err := readPollState(w.home)
+	if err != nil || state.AgentProblem == status.Label {
+		return err
 	}
-	return w.wait(record)
+	if err := w.post(webhook.Message{Status: status, Title: "Reviews with " + w.agent.host, Sections: []webhook.Section{{Heading: "What happens now", Text: text}}}); err != nil {
+		return err
+	}
+	return changePollState(w.home, func(state *pollState) { state.AgentProblem = status.Label })
 }
 
 func (w *worker) fail(record Record, cause error, tryAgainAt time.Time) error {
@@ -238,6 +248,11 @@ func (w *worker) review(ctx context.Context, record Record) error {
 		return err
 	}
 	end := func(change func(*Record)) error { return stored(w.change(record, change)) }
+	if record.Posting != nil && pull.IsOpen {
+		if hasArrived, err := w.resume(ctx, record, pull); err != nil || hasArrived {
+			return err
+		}
+	}
 	switch {
 	case !pull.IsOpen:
 		return end(func(record *Record) { record.dismiss(time.Now()) })
@@ -414,30 +429,57 @@ func (w *worker) deliver(ctx context.Context, signedIn account, record Record, r
 
 // conclude posts the review when posts is on, and leaves the message to send.
 func (w *worker) conclude(ctx context.Context, signedIn account, record Record, reviewed, pull pullRequest, copied checkout, findings []Finding, posts bool) error {
+	if !slices.ContainsFunc(findings, Finding.isBlocking) {
+		return w.finish(record, readyToApprove, reviewed.Head, pull, findings, "", nil)
+	}
+	if !posts {
+		return w.finish(record, trial, reviewed.Head, pull, findings, "", nil)
+	}
+	if err := stored(w.change(record, func(record *Record) {
+		record.Findings, record.Posting = findings, &Posting{Account: signedIn.login, Head: reviewed.Head}
+	})); err != nil {
+		return err
+	}
+	posted, withheld, err := signedIn.requestChanges(ctx, record.Repository, record.Number, reviewed, copied, findings)
+	if err != nil {
+		return err
+	}
+	status := changesRequested
+	if posted == "" {
+		status = reviewFailed
+	}
 	var notes []string
-	if pull.Head != reviewed.Head {
-		notes = append(notes, fmt.Sprintf("This is about commit %.7s. There are newer commits, which I have not reviewed.", reviewed.Head))
+	if withheld > 0 {
+		notes = append(notes, fmt.Sprintf("I kept %d findings off GitHub, because they seem to have a credential in them. See `hunkyard tools reviews`.", withheld))
 	}
-	status, posted := readyToApprove, ""
-	if slices.ContainsFunc(findings, Finding.isBlocking) {
-		status = trial
-		if posts {
-			var err error
-			withheld := 0
-			if posted, withheld, err = signedIn.requestChanges(ctx, record.Repository, record.Number, reviewed, copied, findings); err != nil {
-				return err
-			}
-			if status = changesRequested; posted == "" {
-				status = reviewFailed
-			}
-			if withheld > 0 {
-				notes = append(notes, fmt.Sprintf("I kept %d findings off GitHub, because they seem to have a credential in them. See `hunkyard tools reviews`.", withheld))
-			}
-		}
+	return w.finish(record, status, reviewed.Head, pull, findings, posted, notes)
+}
+
+// resume finishes a run whose review reached GitHub without an answer. When it did
+// not arrive, the pull request is reviewed again.
+func (w *worker) resume(ctx context.Context, record Record, pull pullRequest) (hasArrived bool, err error) {
+	signedIn, err := signIn(ctx, record.Posting.Account)
+	if err != nil {
+		return false, err
 	}
+	posted, hasArrived, err := signedIn.arrived(ctx, record.Repository, record.Number, record.Posting.Head)
+	if err != nil {
+		return false, err
+	}
+	if !hasArrived {
+		return false, stored(w.change(record, func(record *Record) { record.Posting = nil }))
+	}
+	return true, w.finish(record, changesRequested, record.Posting.Head, pull, record.Findings, posted, nil)
+}
+
+func (w *worker) finish(record Record, status webhook.Status, head string, pull pullRequest, findings []Finding, posted string, notes []string) error {
 	return stored(w.change(record, func(now *Record) {
 		now.Findings, now.PostedReview = findings, posted
-		now.Unsent = append(now.Unsent, now.resultMessage(status, record.first(), findings, pull, notes))
-		now.finish(reviewed.Head, time.Now())
+		now.Unsent = append(now.Unsent, now.resultMessage(status, record.first(), head, findings, pull, notes))
+		if now.State != Running {
+			// Nothing ran, so what waits can be about newer commits.
+			now.Next = now.Waiting
+		}
+		now.finish(head, time.Now())
 	}))
 }

@@ -83,10 +83,14 @@ func Begin(home string, logins []string, now time.Time) error {
 	})
 }
 
+func pollLock(home string) string {
+	return filepath.Join(home, ".hunkyard", "locks", "review-requests-poll.lock")
+}
+
 // Poll records what somebody asked since the last poll, and reports whether the
 // worker has something to do.
 func Poll(ctx context.Context, home string, now time.Time) (bool, error) {
-	unlock, err := config.TryLockFile(filepath.Join(home, ".hunkyard", "locks", "review-requests-poll.lock"))
+	unlock, err := config.TryLockFile(pollLock(home))
 	if err != nil || unlock == nil {
 		return false, err
 	}
@@ -106,7 +110,7 @@ func Poll(ctx context.Context, home string, now time.Time) (bool, error) {
 	defer cancel()
 	failures := []error{cleanErr}
 	for _, login := range switches.List(tools.ReviewAccounts) {
-		if err := pollAccount(ctx, home, login, switches.List(tools.ReviewRepositories), now); err != nil && !errors.Is(err, errOffline) {
+		if err := pollAccount(ctx, home, login, switches, now); err != nil && !errors.Is(err, errOffline) {
 			failures = append(failures, fmt.Errorf("%s: %w", login, err))
 		}
 	}
@@ -118,7 +122,7 @@ func Poll(ctx context.Context, home string, now time.Time) (bool, error) {
 	return len(due) > 0 || len(state.SignedOut) > 0, errors.Join(append(failures, err)...)
 }
 
-func pollAccount(ctx context.Context, home, login string, repositories []string, now time.Time) error {
+func pollAccount(ctx context.Context, home, login string, switches tools.Switches, now time.Time) error {
 	state, err := readPollState(home)
 	if err != nil {
 		return err
@@ -131,7 +135,7 @@ func pollAccount(ctx context.Context, home, login string, repositories []string,
 	if since.Before(watched.StartedAt) {
 		since = watched.StartedAt
 	}
-	requests, err := requestsFor(ctx, login, since, repositories)
+	requests, err := requestsFor(ctx, login, since, switches)
 	if errors.Is(err, errSignedOut) {
 		return changePollState(home, func(state *pollState) {
 			if !watched.IsSignedOut {
@@ -156,10 +160,10 @@ func pollAccount(ctx context.Context, home, login string, repositories []string,
 	})
 }
 
-func requestsFor(ctx context.Context, login string, since time.Time, repositories []string) ([]Request, error) {
+func requestsFor(ctx context.Context, login string, since time.Time, switches tools.Switches) ([]Request, error) {
 	signedIn, err := signIn(ctx, login)
 	if err != nil {
 		return nil, err
 	}
-	return signedIn.requests(ctx, since, repositories)
+	return signedIn.requests(ctx, since, switches.List(tools.ReviewRepositories), switches.List(tools.ReviewAccounts))
 }

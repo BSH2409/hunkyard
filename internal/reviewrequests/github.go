@@ -64,7 +64,7 @@ var (
 	offlineFailure   = regexp.MustCompile(`(?i)error connecting to|no such host|network is unreachable|no route to host|connection refused|connection reset|i/o timeout|could not resolve host|TLS handshake timeout`)
 	repositoryName   = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*/[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 	loginName        = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?(?:\[bot\])?$`)
-	codeOrQuote      = regexp.MustCompile("(?s)```.*?(?:```|$)|`[^`\n]*`|(?m:^[ \t]*>.*$)")
+	codeOrQuote      = regexp.MustCompile("(?s)```.*?(?:```|$)|`[^`\n]*`|(?m:^[ \t]*>[^\n]*$)")
 )
 
 // signIn reads the login's token without making it the active account of gh.
@@ -174,7 +174,7 @@ const searchQuery = `query($search: String!, $after: String) {
       id number title body url headRefOid createdAt
       author { login }
       repository { nameWithOwner }
-      timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 20) { nodes { ... on ReviewRequestedEvent {
+      timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 100) { nodes { ... on ReviewRequestedEvent {
         id createdAt actor { login } requestedReviewer { ... on User { login } }
       } } }
     } }
@@ -206,8 +206,9 @@ func (a account) search(ctx context.Context, words string) ([]pullNode, error) {
 }
 
 // requests finds who asked for the account's review since then, in the repositories
-// that match a pattern and by people who may write there.
-func (a account) requests(ctx context.Context, since time.Time, repositories []string) ([]Request, error) {
+// that match a pattern and by people who may write there. All logins are the same
+// person, whose own pull requests do not count.
+func (a account) requests(ctx context.Context, since time.Time, repositories, logins []string) ([]Request, error) {
 	requested, err := a.search(ctx, "user-review-requested:"+a.login)
 	if err != nil {
 		return nil, err
@@ -217,7 +218,8 @@ func (a account) requests(ctx context.Context, since time.Time, repositories []s
 		return nil, err
 	}
 	isWatched := func(pull pullNode) bool {
-		return !strings.EqualFold(pull.Author.Login, a.login) && matchesAny(repositories, pull.Repository.NameWithOwner)
+		isOwn := slices.ContainsFunc(append([]string{a.login}, logins...), func(login string) bool { return strings.EqualFold(login, pull.Author.Login) })
+		return !isOwn && matchesAny(repositories, pull.Repository.NameWithOwner)
 	}
 	var found []Request
 	add := func(pull pullNode, kind Kind, id, by, text string, at time.Time) {

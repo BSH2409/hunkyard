@@ -65,6 +65,9 @@ type fakeGitHub struct {
 	Failure     string // what every call prints before it fails
 	// LosesReviews makes GitHub keep a review and then fail to answer.
 	LosesReviews bool
+	// RefusesLines makes GitHub refuse comments on lines, as it does for a diff that
+	// it does not show.
+	RefusesLines bool
 }
 
 type gitHubFolder struct {
@@ -331,9 +334,15 @@ func (state *fakeGitHub) rest(args []string, input []byte) (any, string) {
 			}
 			return reviews, ""
 		case kind == fmt.Sprintf("pulls/%d/reviews", pull.Number):
-			var payload struct{ Body, Event string }
+			var payload struct {
+				Body, Event string
+				Comments    []any
+			}
 			if err := json.Unmarshal(input, &payload); err != nil || payload.Event != "REQUEST_CHANGES" {
 				return nil, "unexpected review"
+			}
+			if state.RefusesLines && len(payload.Comments) > 0 {
+				return nil, "gh: Unprocessable Entity (HTTP 422)"
 			}
 			by := ""
 			for login, token := range state.Tokens {

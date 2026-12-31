@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/webhook"
 )
 
 func writeCopy(t *testing.T, home, name string, usedAt time.Time) {
@@ -160,5 +161,27 @@ func TestClearKeepsTheStart(t *testing.T) {
 	poll(t, home, noon.Add(time.Hour))
 	if records := recordsIn(t, home); len(records) != 0 {
 		t.Errorf("old requests are back: %+v", records)
+	}
+}
+
+func TestAResultThatWasNotSentIsKept(t *testing.T) {
+	at := time.Now().AddDate(0, 0, -40)
+	pull := requestedPull(1)
+	pull.ClosedAt = at
+	startGitHub(t, fakeGitHub{Pulls: []*fakePull{pull}})
+	home := t.TempDir()
+	setNetwork(t, true)
+	if err := (store{home}).update("example/shop", 1, func(record *Record) {
+		record.add(requestAt("1", "a"), at)
+		record.finish("a", at)
+		record.Unsent = []webhook.Message{{Title: "Done"}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := clean(context.Background(), home, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if records := recordsIn(t, home); len(records) != 1 {
+		t.Errorf("%d records", len(records))
 	}
 }

@@ -55,41 +55,65 @@ func (a account) requestChanges(ctx context.Context, repository string, number i
 		return "", withheld, err
 	}
 	address = fmt.Sprintf("%s/pulls/%d/reviews", address, number)
-	mark := "<!-- hunkyard-review " + pull.Head + " -->"
+	text, err := a.post(ctx, address, pull.Head, findings, copied.shown)
+	if err != nil && strings.Contains(err.Error(), "HTTP 422") {
+		// GitHub refuses the whole review for one line that its own diff leaves out.
+		text, err = a.post(ctx, address, pull.Head, findings, nil)
+	}
+	return text, withheld, err
+}
+
+func reviewMark(head string) string { return "<!-- hunkyard-review " + head + " -->" }
+
+// post puts a finding on its line when the diff shows it, and otherwise in the text
+// of the review.
+func (a account) post(ctx context.Context, address, head string, findings []Finding, shown map[string]map[int]bool) (string, error) {
 	var body, posted strings.Builder
 	body.WriteString("This should not be deployed yet.\n")
 	comments := []reviewComment{}
 	for _, finding := range findings {
-		if copied.shown[finding.Path][finding.Line] {
+		if shown[finding.Path][finding.Line] {
 			comments = append(comments, reviewComment{finding.Path, finding.Line, "RIGHT", finding.comment()})
 		} else {
-			fmt.Fprintf(&body, "\n`%s`: %s\n", strings.ReplaceAll(finding.Path, "`", ""), finding.comment())
+			place := strings.ReplaceAll(finding.Path, "`", "")
+			if finding.Line > 0 {
+				place = fmt.Sprintf("%s:%d", place, finding.Line)
+			}
+			fmt.Fprintf(&body, "\n`%s`: %s\n", place, finding.comment())
 		}
 	}
-	fmt.Fprintf(&body, "\nHunkyard reviewed this automatically for @%s. Push a fix and request the review again for another look.\n%s", a.login, mark)
+	fmt.Fprintf(&body, "\nHunkyard reviewed this automatically for @%s. Push a fix and request the review again for another look.\n%s", a.login, reviewMark(head))
 	posted.WriteString(body.String())
 	for _, comment := range comments {
 		fmt.Fprintf(&posted, "\n\n%s:%d\n%s", comment.Path, comment.Line, comment.Body)
 	}
-
-	// An earlier try can have arrived although GitHub did not answer.
-	reviews, err := everyPage[remark](ctx, a, address+"?per_page=100")
+	payload, err := json.Marshal(map[string]any{"commit_id": head, "event": "REQUEST_CHANGES", "body": body.String(), "comments": comments})
 	if err != nil {
-		return "", withheld, err
-	}
-	if slices.ContainsFunc(reviews, func(review remark) bool {
-		return strings.EqualFold(review.User.Login, a.login) && strings.Contains(review.Body, mark)
-	}) {
-		return posted.String(), withheld, nil
-	}
-	payload, err := json.Marshal(map[string]any{"commit_id": pull.Head, "event": "REQUEST_CHANGES", "body": body.String(), "comments": comments})
-	if err != nil {
-		return "", withheld, err
+		return "", err
 	}
 	if _, err := runGH(ctx, a.token, payload, "api", "--method", "POST", address, "--input", "-"); err != nil {
-		return "", withheld, err
+		return "", err
 	}
-	return posted.String(), withheld, nil
+	return posted.String(), nil
+}
+
+// arrived finds the text of a review for which GitHub gave no answer.
+func (a account) arrived(ctx context.Context, repository string, number int, head string) (string, bool, error) {
+	address, err := repositoryAddress(repository)
+	if err != nil {
+		return "", false, err
+	}
+	reviews, err := everyPage[remark](ctx, a, fmt.Sprintf("%s/pulls/%d/reviews?per_page=100", address, number))
+	if err != nil {
+		return "", false, err
+	}
+	at := slices.IndexFunc(reviews, func(review remark) bool {
+		return strings.EqualFold(review.User.Login, a.login) && strings.Contains(review.Body, reviewMark(head))
+	})
+	if at < 0 {
+		return "", false, nil
+	}
+	return reviews[at].Body, true, nil
 }
 
 func (f Finding) comment() string {

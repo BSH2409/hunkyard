@@ -127,7 +127,7 @@ func cleanRecords(ctx context.Context, home string, now time.Time) error {
 	}
 	old := now.AddDate(0, 0, -keptDays)
 	for _, record := range records {
-		if record.State != Idle || record.LastActivity.After(old) {
+		if record.State != Idle || len(record.Unsent) > 0 || record.LastActivity.After(old) {
 			continue
 		}
 		if len(record.Findings) > 0 || record.PostedReview != "" {
@@ -187,15 +187,38 @@ func removeCopies(home string) error {
 	return errors.Join(os.RemoveAll(filepath.Join(folderIn(home), "clones")), os.RemoveAll(filepath.Join(folderIn(home), "checkouts")))
 }
 
-// Stop deletes the private copies. A review that is running does it at its end.
+// dropWork deletes the private copies and what waits for a review, which must not
+// start when the tool is switched on again later.
+func dropWork(home string) error {
+	records, err := store{home}.all()
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		if record.State != Idle {
+			if err := (store{home}).update(record.Repository, record.Number, func(record *Record) { record.dismiss(time.Now()) }); err != nil {
+				return err
+			}
+		}
+	}
+	return removeCopies(home)
+}
+
+// Stop drops the work. A review that is running does it at its end.
 func Stop(home string) error {
-	_, err := whileIdle(home, func() error { return removeCopies(home) })
+	_, err := whileIdle(home, func() error { return dropWork(home) })
 	return err
 }
 
 // Clear deletes everything about past reviews. Requests count from now on, so the
 // old ones do not come back.
 func Clear(home string, now time.Time) error {
+	// A poll that is running would bring back what it has already found.
+	unlock, err := config.LockFile(pollLock(home))
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	isIdle, err := whileIdle(home, func() error {
 		if err := changePollState(home, func(state *pollState) {
 			for login, watched := range state.Accounts {

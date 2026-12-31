@@ -62,7 +62,7 @@ func TestAReviewRequestsChangesOnTheChangedLines(t *testing.T) {
 			t.Errorf("%q is not in %q", part, second.Body)
 		}
 	}
-	for part, isIncluded := range map[string]bool{"A line out of sight": true, "`cart.go`": true, "unconfirmed": false, "Hunkyard reviewed this automatically for @octocat": true, "<!-- hunkyard-review b -->": true} {
+	for part, isIncluded := range map[string]bool{"A line out of sight": true, "`cart.go:90`": true, "unconfirmed": false, "Hunkyard reviewed this automatically for @octocat": true, "<!-- hunkyard-review b -->": true} {
 		if strings.Contains(sent.Body, part) != isIncluded {
 			t.Errorf("%q in the body %q: %v", part, sent.Body, !isIncluded)
 		}
@@ -76,15 +76,11 @@ func TestNothingBlockingPostsNothing(t *testing.T) {
 	}
 }
 
-func TestARetryAfterATimeoutPostsNoSecondReview(t *testing.T) {
-	github := startGitHub(t, fakeGitHub{LosesReviews: true, Pulls: []*fakePull{requestedPull(101)}})
-	if _, _, err := octocat.requestChanges(context.Background(), "example/shop", 101, examplePull, exampleCheckout(t), []Finding{blocking(3, "One")}); err == nil {
-		t.Fatal("the timeout is not told")
-	}
-	github.change(func(state *fakeGitHub) { state.LosesReviews = false })
-	posted(t, github, blocking(3, "One"))
-	if reviews := github.reviews(); len(reviews) != 1 {
-		t.Errorf("%d reviews", len(reviews))
+func TestALineThatGitHubRefusesMovesToTheText(t *testing.T) {
+	github := startGitHub(t, fakeGitHub{RefusesLines: true, Pulls: []*fakePull{requestedPull(101)}})
+	sent, _ := posted(t, github, blocking(3, "One"))
+	if len(sent.Comments) != 0 || !strings.Contains(sent.Body, "**One**") || !strings.Contains(sent.Body, "`cart.go:3`") {
+		t.Errorf("sent %+v", sent)
 	}
 }
 

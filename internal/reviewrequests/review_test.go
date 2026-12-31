@@ -112,6 +112,7 @@ func TestOnlyProvenRulesCount(t *testing.T) {
 		finding("a better way", "guidance_conflict", "AGENTS.md", "Wrap every error"),
 		finding("a conflict with nothing", "guidance_conflict", "", ""),
 		finding("cleaner", "suggestion", "", ""),
+		reported{Path: "cart.go", Line: 3, Kind: "bug", Title: "a bare claim"},
 		elsewhere,
 	))
 	findings, err := reviewWith(t, "codex")
@@ -143,7 +144,7 @@ func TestOnlyProvenRulesCount(t *testing.T) {
 
 func TestAnUnconfirmedFindingDoesNotBlock(t *testing.T) {
 	fake := startAgent(t, "codex")
-	fake.answer("findings", findingsJSON(t, reported{Path: "cart.go", Line: 3, Kind: "bug", Title: "one"}, reported{Path: "cart.go", Line: 3, Kind: "bug", Title: "two"}))
+	fake.answer("findings", findingsJSON(t, reported{Path: "cart.go", Line: 3, Kind: "bug", Title: "one", Explanation: "It breaks."}, reported{Path: "cart.go", Line: 3, Kind: "bug", Title: "two", Explanation: "It breaks."}))
 	fake.answer("verdicts", `{"verdicts":[{"number":2,"is_confirmed":true},{"number":7,"is_confirmed":true}]}`)
 	findings, err := reviewWith(t, "codex")
 	if err != nil || len(findings) != 2 || findings[0].isBlocking() || !findings[1].isBlocking() {
@@ -233,5 +234,17 @@ func TestIntentsOfMentions(t *testing.T) {
 	}
 	if _, err := reviewer.intentsOf(context.Background(), mentions[:1]); err == nil {
 		t.Error("two answers for one mention passed")
+	}
+}
+
+func TestClaudeReviewsAFileThatBecameAFolder(t *testing.T) {
+	startAgent(t, "claude")
+	copied := exampleCheckout(t)
+	copied.files = append(copied.files, "config")
+	if err := os.Mkdir(filepath.Join(copied.folder, "config"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (agent{host: "claude", model: "a-model", effort: "medium"}).review(context.Background(), examplePull, copied, exampleRules); err != nil {
+		t.Error(err)
 	}
 }

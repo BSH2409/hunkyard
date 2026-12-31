@@ -25,7 +25,7 @@ func requestsOf(t *testing.T, login string, since time.Time) []Request {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requests, err := signedIn.requests(context.Background(), since, exampleOf)
+	requests, err := signedIn.requests(context.Background(), since, exampleOf, []string{"octocat", "octocat-work"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +67,7 @@ func TestWhatCountsAsAMention(t *testing.T) {
 		"me@octocat.com":                     false,
 		"example/@octocat/x":                 false,
 		"> @octocat review please\n\nAgreed": false,
+		"> Fixed.\n\n@octocat review please": true,
 		"run `ping @octocat` first":          false,
 		"```\n@octocat\n```\nabove":          false,
 	} {
@@ -126,7 +127,10 @@ func TestOwnPullRequestsAndOtherRepositoriesAreIgnored(t *testing.T) {
 	own, other := requestedPull(101), requestedPull(102, fakeEvent{"E2", "hubot", "octocat", noon.Add(time.Minute)})
 	own.Author, own.Comments = "Octocat", []fakeComment{{"C1", "hubot", "@octocat done", noon.Add(time.Minute)}}
 	other.Repository = "elsewhere/shop"
-	startGitHub(t, fakeGitHub{Pulls: []*fakePull{own, other}})
+	// Asking the other account of the same person is still their own pull request.
+	ofOtherAccount := requestedPull(103, fakeEvent{"E3", "hubot", "octocat", noon.Add(time.Minute)})
+	ofOtherAccount.Author = "octocat-work"
+	startGitHub(t, fakeGitHub{Pulls: []*fakePull{own, other, ofOtherAccount}})
 	if requests := requestsOf(t, "octocat", noon); len(requests) != 0 {
 		t.Errorf("found %+v", requests)
 	}
@@ -168,7 +172,7 @@ func TestFailuresAreTold(t *testing.T) {
 		"Post \"https://api.github.com/graphql\": dial tcp: lookup api.github.com: no such host": errOffline,
 	} {
 		github.change(func(state *fakeGitHub) { state.Failure = failure })
-		if _, err := signedIn.requests(context.Background(), noon, exampleOf); !errors.Is(err, want) {
+		if _, err := signedIn.requests(context.Background(), noon, exampleOf, nil); !errors.Is(err, want) {
 			t.Errorf("%q: %v", failure, err)
 		}
 	}

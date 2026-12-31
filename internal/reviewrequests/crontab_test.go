@@ -43,14 +43,16 @@ func TestTheCronJobLeavesOthersAlone(t *testing.T) {
 func TestADamagedCronBlockIsLeftAlone(t *testing.T) {
 	folder := fakeCommand(t, "crontab")
 	table := filepath.Join(folder, "table")
-	damaged := cronBegin + "\n0 9 * * 1 /usr/bin/backup\n"
-	if err := os.WriteFile(table, []byte(damaged), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := InstallCron(t.TempDir(), "/usr/bin/hunkyard"); err == nil {
-		t.Error("no error")
-	}
-	if text, _ := os.ReadFile(table); string(text) != damaged {
-		t.Errorf("table:\n%s", text)
+	backup := cronBegin + "\n0 9 * * 1 /usr/bin/backup\n"
+	for _, damaged := range []string{backup, cronBegin + "\n" + backup + cronEnd + "\n"} {
+		if err := os.WriteFile(table, []byte(damaged), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if InstallCron(t.TempDir(), "/usr/bin/hunkyard") == nil || RemoveCron(t.TempDir()) == nil {
+			t.Error("no error")
+		}
+		if text, _ := os.ReadFile(table); string(text) != damaged {
+			t.Errorf("table:\n%s", text)
+		}
 	}
 }

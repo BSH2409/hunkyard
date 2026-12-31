@@ -163,7 +163,13 @@ func (m Model) areaLines(layout termui.Layout, rows int) []termui.Line {
 		}
 		return append(about, options...)
 	}
-	help := append([]termui.Line{nil}, termui.Paragraph(m.selectedOption().Help, width)...)
+	help := termui.Paragraph(m.selectedOption().Help, width)
+	if m.failure != "" {
+		help = colored(m.failure, termui.AttrRed, width)
+	}
+	if len(help)+1 < rows {
+		help = append([]termui.Line{nil}, help...)
+	}
 	if len(about)+1+len(row.Options)+len(help) <= rows {
 		return slices.Concat(about, []termui.Line{nil}, options, help)
 	}
@@ -175,7 +181,7 @@ func (m Model) hostLines(row Row, width int) []termui.Line {
 	state, _ := row.on(m.host)
 	var lines []termui.Line
 	switch {
-	case m.failure != "":
+	case m.failure != "" && m.focus == onTools:
 		lines = colored(m.failure, termui.AttrRed, width)
 	case state.State == BuiltIn:
 		lines = termui.Paragraph("In "+m.host.Name()+": "+state.Detail, width)
@@ -227,7 +233,7 @@ func (m Model) optionLines(row Row, width, rows int) []termui.Line {
 		}
 		value := termui.Line{{Text: text, Attr: attr}}
 		if option.Kind == tools.ChoiceOption && text != "…" {
-			value = choiceLine(option)
+			value = choiceLine(option, width-labelWidth-4)
 		}
 		line := append(termui.Line{{Text: marker + termui.PadRight(option.Label, labelWidth) + "  "}}, value...)
 		if isSelected {
@@ -238,7 +244,8 @@ func (m Model) optionLines(row Row, width, rows int) []termui.Line {
 	return lines
 }
 
-func choiceLine(option OptionValue) termui.Line {
+// choiceLine shows every value, or only the chosen one when they do not fit.
+func choiceLine(option OptionValue, width int) termui.Line {
 	var line termui.Line
 	for i, choice := range option.Choices {
 		gap := "  "
@@ -250,6 +257,9 @@ func choiceLine(option OptionValue) termui.Line {
 		} else {
 			line = append(line, termui.Dim(gap+"○ "+choice)...)
 		}
+	}
+	if termui.LineWidth(line) > width {
+		return termui.Line{{Text: "● " + option.Value, Attr: termui.AttrBold}}
 	}
 	return line
 }

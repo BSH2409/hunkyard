@@ -204,10 +204,12 @@ func describe(pull pullRequest, copied checkout, diff string, hasFiles bool) (st
 	if hasFiles {
 		size := 0
 		for _, file := range copied.files {
-			whole, err := os.ReadFile(filepath.Join(copied.folder, filepath.FromSlash(file)))
-			if errors.Is(err, os.ErrNotExist) {
+			path := filepath.Join(copied.folder, filepath.FromSlash(file))
+			// A deleted file can have a folder in its place.
+			if info, err := os.Stat(path); errors.Is(err, os.ErrNotExist) || err == nil && info.IsDir() {
 				continue
 			}
+			whole, err := os.ReadFile(path)
 			if err != nil {
 				return "", err
 			}
@@ -228,11 +230,12 @@ type ruleBook struct {
 	byID   map[string]string
 }
 
-// proven keeps the findings about changed files that cite no rule or a real one.
+// proven keeps the findings about changed files that say what goes wrong, and cite
+// no rule or a real one.
 func (b ruleBook) proven(reports []reported, copied checkout) []Finding {
 	var findings []Finding
 	for _, report := range reports[:min(len(reports), findingLimit)] {
-		if !slices.Contains(copied.files, report.Path) {
+		if !slices.Contains(copied.files, report.Path) || report.Kind != suggestion && strings.TrimSpace(report.Explanation) == "" {
 			continue
 		}
 		finding := Finding{Path: report.Path, Line: max(report.Line, 0), Kind: report.Kind, Title: report.Title, Explanation: report.Explanation, Suggestion: report.Suggestion}
@@ -311,4 +314,4 @@ func (a agent) intentsOf(ctx context.Context, mentions []Request) ([]intent, err
 	return answer.Intents, nil
 }
 
-var errTooLarge = errors.New("the pull request is too large")
+var errTooLarge = fmt.Errorf("its diff is larger than %d KB", diffLimit/1000)

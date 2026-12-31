@@ -52,7 +52,15 @@ type Record struct {
 	Unsent       []webhook.Message `json:"unsent,omitempty"`
 	Findings     []Finding         `json:"findings,omitempty"`
 	PostedReview string            `json:"posted_review,omitempty"`
-	LastActivity time.Time         `json:"last_activity"`
+	// Posting is the review that is on its way to GitHub, with Findings. It stays
+	// when GitHub gives no answer, because the review can have arrived.
+	Posting      *Posting  `json:"posting,omitempty"`
+	LastActivity time.Time `json:"last_activity"`
+}
+
+type Posting struct {
+	Account string `json:"account"`
+	Head    string `json:"head"`
 }
 
 func (r *Record) add(request Request, now time.Time) {
@@ -83,6 +91,7 @@ func (r *Record) finish(head string, now time.Time) {
 		r.RepeatedHead = head
 	}
 	r.HandledHead = head
+	r.Posting = nil
 	r.Waiting = slices.DeleteFunc(r.Next, func(request Request) bool { return request.Head == head })
 	r.Next = nil
 	r.State = Idle
@@ -95,7 +104,7 @@ func (r *Record) finish(head string, now time.Time) {
 
 // dismiss ends a run without an answer, so the next request gets a review.
 func (r *Record) dismiss(now time.Time) {
-	r.Waiting, r.Next, r.State = nil, nil, Idle
+	r.Waiting, r.Next, r.State, r.Posting = nil, nil, Idle, nil
 	r.Tries, r.Pushes, r.NotBefore, r.IsLimitTold = 0, 0, time.Time{}, false
 	r.LastActivity = now
 }

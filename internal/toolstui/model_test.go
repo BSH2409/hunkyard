@@ -339,3 +339,23 @@ func TestAToolOfItsOwnNamesNoAgent(t *testing.T) {
 		t.Errorf("while switching:\n%s", text)
 	}
 }
+
+func TestTheChosenValueStaysVisibleWhenNarrow(t *testing.T) {
+	m, _ := press(Model{host: tools.Claude}.loaded([]Row{reviewsRow(On, "octocat", "example/*", "high")}, nil), "e", "end")
+	for _, width := range []int{28, 32, 46} {
+		if text := screenText(m, width, 24); !strings.Contains(text, "● high") {
+			t.Errorf("%d columns:\n%s", width, text)
+		}
+	}
+}
+
+func TestAFailureToSaveIsShownAtEverySize(t *testing.T) {
+	reviews := []Row{reviewsRow(On, "octocat", "example/*", "high")}
+	m, _ := press(Model{host: tools.Claude}.loaded(reviews, nil), "e", "end")
+	m = m.loaded(reviews, errors.New("disk full"))
+	for _, height := range []int{8, 14, 24} {
+		if text := screenText(m, 80, height); strings.Count(text, "disk full") != 1 || !strings.Contains(text, "● high") {
+			t.Errorf("%d rows:\n%s", height, text)
+		}
+	}
+}

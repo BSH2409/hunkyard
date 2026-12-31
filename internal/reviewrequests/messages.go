@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/discussion"
 	"github.com/BSH2409/hunkyard/internal/webhook"
 )
 
@@ -11,6 +12,7 @@ var (
 	readyToApprove   = webhook.Status{Label: "Ready to approve", Color: "#188038", Icon: "check_circle"}
 	changesRequested = webhook.Status{Label: "Changes requested", Color: "#b06000", Icon: "rate_review"}
 	trial            = webhook.Status{Label: "Trial, nothing posted", Color: "#1a73e8", Icon: "science"}
+	outdated         = webhook.Status{Label: "New commits since my review", Color: "#5f6368", Icon: "history"}
 	reviewFailed     = webhook.Status{Label: "Review failed", Color: "#c5221f", Icon: "error"}
 	nothingChanged   = webhook.Status{Label: "Asked again, nothing changed", Color: "#5f6368", Icon: "history"}
 	waitsForTomorrow = webhook.Status{Label: "Waiting until tomorrow", Color: "#5f6368", Icon: "schedule"}
@@ -35,8 +37,8 @@ func (r *Record) message(status webhook.Status, sections ...webhook.Section) web
 	}
 }
 
-// resultMessage tells how a finished review went.
-func (r *Record) resultMessage(status webhook.Status, asked Request, findings []Finding, pull pullRequest, notes []string) webhook.Message {
+// resultMessage tells how a finished review of the commit head went.
+func (r *Record) resultMessage(status webhook.Status, asked Request, head string, findings []Finding, pull pullRequest, notes []string) webhook.Message {
 	var blocking, optional, unconfirmed []Finding
 	for _, finding := range findings {
 		switch {
@@ -49,6 +51,12 @@ func (r *Record) resultMessage(status webhook.Status, asked Request, findings []
 		}
 	}
 	review := webhook.Section{Heading: "Review", Text: "Nothing stops a deployment. Approve it on GitHub if you agree."}
+	if pull.Head != head {
+		notes = append([]string{fmt.Sprintf("This is about commit %.7s. There are newer commits, which I have not reviewed.", head)}, notes...)
+		if status == readyToApprove {
+			status, review.Text = outdated, "Nothing in the commit I reviewed stops a deployment. Look at the newer ones before you approve."
+		}
+	}
 	if len(blocking) > 0 {
 		review = webhook.Section{Heading: "Stops a deployment", Text: listed(blocking)}
 	}
@@ -75,7 +83,7 @@ func listed(findings []Finding) string {
 		if finding.Kind == guidanceConflict {
 			title = fmt.Sprintf("%s suggests %q. More reasonable: %s", finding.Source, finding.Rule, finding.Suggestion)
 		}
-		lines = append(lines, fmt.Sprintf("- %s: %s", finding.place(), harmless(strings.Join(strings.Fields(title), " "), listedLength)))
+		lines = append(lines, fmt.Sprintf("- %s: %s", finding.place(), harmless(discussion.Redact(strings.Join(strings.Fields(title), " ")), listedLength)))
 	}
 	if more := len(findings) - listedFindings; more > 0 {
 		lines = append(lines, fmt.Sprintf("- and %d more", more))

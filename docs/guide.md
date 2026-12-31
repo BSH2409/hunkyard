@@ -145,7 +145,7 @@ In the list, `←` and `→` choose the agent, `enter` turns the selected tool o
 | `review-requests.agent` | `codex` | which agent reviews: `codex` or `claude` |
 | `review-requests.model` | | the model, `gpt-6.2-sol` for Codex and `claude-opus-5-5` for Claude when empty |
 | `review-requests.effort` | `medium` | `low`, `medium` or `high` |
-| `review-requests.largest` | `5000` | the most changed lines it reviews, 100 to 20000 |
+| `review-requests.largest` | `5000` | the most changed lines it reviews, 100 to 20000; a diff over 600 KB is never reviewed |
 | `review-requests.daily` | `20` | the most reviews in a day, 1 to 100; one pull request gets at most 5 |
 
 `secret-guard.protect` and `secret-guard.allow` take patterns separated by commas: `*.tfvars` matches a file name, `config/prod.yml` the end of a path, and `secrets/` everything in a folder of that name. A file that both name is allowed. A link is allowed only when the file it leads to is.
@@ -185,13 +185,13 @@ Claude decides when to send, and a permission prompt sends nothing. If you only 
 - **What it does:** when something should stop the branch from being deployed, it requests changes in your name, with a comment on each line. That is a confirmed bug, a security hole, lost data, missing behavior, or a broken rule of the repository or of yours, quoted. It never approves and never merges: without such a problem, the message asks you to approve on GitHub.
 - **Trial first:** until you turn on `review-requests.post`, it writes nothing to GitHub, and the message shows what stops the deployment.
 
-To set it up, sign in to each account with `gh auth login`, set the [Notify](#hunkyard-tools) webhook, and turn the tool on in `hunkyard tools`, which asks for your accounts and repositories. It adds a job to your crontab that looks for requests every 5 minutes, so it needs Linux or macOS with cron. Turning it off removes the job.
+To set it up, sign in to each account with `gh auth login`, set the [Notify](#hunkyard-tools) webhook, and turn the tool on in `hunkyard tools`, which asks for your accounts and repositories. It adds a job to your crontab that looks for requests every 5 minutes, so it needs Linux or macOS with cron. Turning it off removes the job, the private copies and the requests that still wait.
 
 Before the agent reviews, it takes a first look at the change and picks what it has to know. It then works by three sources: Hunkyard's review method, the repository's own guidance, and your preferences with the [rule packs](#team-packs) the change touches. The guidance is `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `REVIEW.md`, Copilot instructions, and the rules and skills in `.claude` and `.agents`, as they were before the pull request. Where the repository says nothing, common industry standards apply. Where its guidance looks wrong for the code, the review says what the repository suggests and what would be more reasonable, as an optional comment. A second pass tries to disprove each finding, and what it cannot confirm goes only to your chat.
 
-Many requests for one pull request give one review. Asked again without new commits, you get one message that nothing changed. New commits during a review start it once more. Asleep or offline, it catches up later. An expired login gets one message and is tried again every 30 minutes. Any other failure is tried three times.
+Many requests for one pull request give one review. Asked again without new commits, you get one message that nothing changed. New commits during a review start it once more. If they keep coming, the message says that it is about an older commit. Asleep or offline, it catches up later. An expired login gets one message and is tried again every 30 minutes. Any other failure is tried three times.
 
-The agent sees only the pull request's files: no network, no GitHub login and none of your other files. The private copies go 14 days after their last use, and sooner above 3 GB in total. Findings and logs stay 30 days. `hunkyard tools reviews` lists the reviews and the space they use, and `--clear` deletes everything.
+The agent sees only the pull request's files: no network, no GitHub login and none of your other files. The private copies go 14 days after their last use, and sooner above 3 GB in total. Findings and logs stay 30 days while the tool is on. `hunkyard tools reviews` lists the reviews and the space they use, and `--clear` deletes everything.
 
 <a id="grill-me"></a>**Grill me.** Off until you turn it on. The agent then reads the code first and asks you for the decisions that only you can make, one at a time and each with a recommended answer, before it changes anything. At the end it lists the decisions and the defaults it took. Type `go` at any point to skip the rest.
 

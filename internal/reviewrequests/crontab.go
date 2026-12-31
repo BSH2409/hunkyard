@@ -72,8 +72,9 @@ func changeCrontab(home, block string) error {
 	changed := table
 	before, rest, hasBlock := strings.Cut(table, cronBegin+"\n")
 	_, after, isWhole := strings.Cut(rest, cronEnd+"\n")
+	// A second beginning, inside or after the block, can have somebody's jobs in it.
 	switch {
-	case hasBlock && (!isWhole || strings.Contains(after, cronBegin)):
+	case hasBlock && (!isWhole || strings.Contains(rest, cronBegin)):
 		return errors.New("the block of Hunkyard's review requests in your crontab is damaged. Remove it with crontab -e")
 	case hasBlock:
 		changed = before + block + after
