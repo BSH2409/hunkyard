@@ -317,9 +317,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		query := authored + " " + context.PreviousUserRequest
 		var rules []rule
 		var picked Selection
-		options := selectionOptions{}
+		options := selectionOptions{repoLanguages: repositoryLanguages(cwd)}
 		if ranked {
-			options = selectionOptions{held: state.isPresent, budget: rankedPromptBudgetTokens}
+			options.held, options.budget = state.isPresent, rankedPromptBudgetTokens
 		}
 		rules, picked, selectionErr = s.promptPick(query, repo, textField(payload["cwd"]), options)
 		if ranked {
