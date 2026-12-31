@@ -53,7 +53,7 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 	if !request.now && !previous.due(now) {
 		return map[string]any{"status": "skipped", "reason": "not_due", "next_polish_at": previous.NextPolishAt}
 	}
-	if !networkUp() {
+	if !IsNetworkUp() {
 		return map[string]any{"status": "skipped", "reason": errorOffline, "next_polish_at": previous.NextPolishAt}
 	}
 	// Whatever happens, the next run is an interval away: a broken CLI is

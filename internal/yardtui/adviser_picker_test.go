@@ -103,13 +103,13 @@ func TestAdviserPickerChooses(t *testing.T) {
 		wantMessage string
 	}{
 		{name: "enter through: both jobs on the current choice", model: both, keys: keys("M enter enter enter enter"), wantEffect: chose(config.AdviserForBoth, sonnetMedium)},
-		{name: "both jobs on fable", model: both, keys: keys("M enter enter down down enter enter"), wantEffect: chose(config.AdviserForBoth, fableMedium)},
+		{name: "both jobs on fable", model: both, keys: keys("M enter enter end up enter enter"), wantEffect: chose(config.AdviserForBoth, fableMedium)},
 		{
-			name: "auto resolve only, another model and effort", model: both, keys: keys("M down enter enter down down enter up up enter"),
+			name: "auto resolve only, another model and effort", model: both, keys: keys("M down enter enter end up enter up up enter"),
 			wantEffect: chose(config.AdviserForResolve, preferences.Adviser{Host: "claude", Model: "claude-fable-5-2", Effort: "low"}),
 		},
 		{name: "auto resolve only on the other AI", model: both, keys: keys("M down enter down enter enter enter"), wantEffect: chose(config.AdviserForResolve, codexDefault)},
-		{name: "polish only on the current AI", model: both, keys: keys("M end enter down enter up enter"), wantEffect: chose(config.AdviserForPolish, fableMedium)},
+		{name: "polish only on the current AI", model: both, keys: keys("M end enter end up enter up enter"), wantEffect: chose(config.AdviserForPolish, fableMedium)},
 		{
 			name: "a model id typed in", model: both, keys: slices.Concat(keys("M enter enter end enter"), typed("claude-next_2.1:beta"), keys("enter down enter")),
 			wantEffect: chose(config.AdviserForBoth, preferences.Adviser{Host: "claude", Model: "claude-next_2.1:beta", Effort: "high"}),
@@ -426,8 +426,8 @@ func TestLoopPolishesWithThePickersChoice(t *testing.T) {
 		wantMessage string
 		wantPolish  preferences.Adviser
 	}{
-		{name: "both jobs on fable", keys: "M enter enter down down enter enter", wantMessage: "Auto resolve and Polish now use claude · claude-fable-5-2 · medium.", wantPolish: fableMedium},
-		{name: "polish only on fable", keys: "M end enter down enter up enter", wantMessage: "Polish now uses claude · claude-fable-5-2 · medium.", wantPolish: fableMedium},
+		{name: "both jobs on fable", keys: "M enter enter end up enter enter", wantMessage: "Auto resolve and Polish now use claude · claude-fable-5-2 · medium.", wantPolish: fableMedium},
+		{name: "polish only on fable", keys: "M end enter end up enter up enter", wantMessage: "Polish now uses claude · claude-fable-5-2 · medium.", wantPolish: fableMedium},
 		{name: "auto resolve only leaves Polish", keys: "M down enter enter up enter enter", wantMessage: "Auto resolve now uses claude · claude-haiku-5-5 · medium.", wantPolish: opusHigh},
 	}
 	for _, tc := range tests {

@@ -96,7 +96,7 @@ func (m Model) listLines(layout termui.Layout) []termui.Line {
 	for i := range m.rows {
 		entries[i].Index = i
 	}
-	return termui.ListWindow(entries, m.cursor, layout.ListWidth, layout.ListRows, m.focus == onEditor, func(entry termui.ListEntry, selected bool) termui.Line {
+	return termui.ListWindow(entries, m.cursor, layout.ListWidth, layout.ListRows, m.focus == onEditor || m.focus == onPicker, func(entry termui.ListEntry, selected bool) termui.Line {
 		return m.row(layout, m.rows[entry.Index], entry.Index, selected)
 	})
 }
@@ -120,7 +120,7 @@ func (m Model) row(layout termui.Layout, row Row, index int, selected bool) term
 		width = bothHostsWidth
 	}
 	line := termui.Pad(m.columns(width, name, cell[tools.Claude], cell[tools.Codex]), layout.ListWidth)
-	if m.focus == onEditor {
+	if m.focus == onEditor || m.focus == onPicker {
 		return line
 	}
 	return termui.Clickable(line, termui.Click{Kind: termui.ClickRow, Index: index})
@@ -155,6 +155,9 @@ func (m Model) areaLines(layout termui.Layout, rows int) []termui.Line {
 	if m.focus == onEditor {
 		return m.editorLines(head, width, rows)
 	}
+	if m.focus == onPicker {
+		return m.pickerLines(head, width, rows)
+	}
 	about := slices.Concat(head, termui.Paragraph(row.Summary, width), m.hostLines(row, width))
 	options := m.optionLines(row, width, rows)
 	if m.focus == onTools {
@@ -163,7 +166,13 @@ func (m Model) areaLines(layout termui.Layout, rows int) []termui.Line {
 		}
 		return append(about, options...)
 	}
-	help := append([]termui.Line{nil}, termui.Paragraph(m.selectedOption().Help, width)...)
+	help := termui.Paragraph(m.selectedOption().Help, width)
+	if m.failure != "" {
+		help = colored(m.failure, termui.AttrRed, width)
+	}
+	if len(help)+1 < rows {
+		help = append([]termui.Line{nil}, help...)
+	}
 	if len(about)+1+len(row.Options)+len(help) <= rows {
 		return slices.Concat(about, []termui.Line{nil}, options, help)
 	}
@@ -175,7 +184,7 @@ func (m Model) hostLines(row Row, width int) []termui.Line {
 	state, _ := row.on(m.host)
 	var lines []termui.Line
 	switch {
-	case m.failure != "":
+	case m.failure != "" && m.focus == onTools:
 		lines = colored(m.failure, termui.AttrRed, width)
 	case state.State == BuiltIn:
 		lines = termui.Paragraph("In "+m.host.Name()+": "+state.Detail, width)
@@ -214,7 +223,7 @@ func (m Model) optionLines(row Row, width, rows int) []termui.Line {
 		option := row.Options[i]
 		text, attr := option.Shown(), termui.AttrDim
 		switch {
-		case m.running != nil && m.running.option == option.Key:
+		case m.running != nil && (m.running.option == option.Key || m.running.lists == option.Key):
 			text = "…"
 		case option.IsRequired && !option.IsSet:
 			attr = termui.AttrYellow
@@ -225,13 +234,37 @@ func (m Model) optionLines(row Row, width, rows int) []termui.Line {
 		if isSelected {
 			marker = "▸ "
 		}
-		line := termui.Line{{Text: marker + termui.PadRight(option.Label, labelWidth) + "  "}, {Text: text, Attr: attr}}
+		value := termui.Line{{Text: text, Attr: attr}}
+		if option.Kind == tools.ChoiceOption && text != "…" {
+			value = choiceLine(option, width-labelWidth-4)
+		}
+		line := append(termui.Line{{Text: marker + termui.PadRight(option.Label, labelWidth) + "  "}}, value...)
 		if isSelected {
 			line = termui.Styled(line, termui.AttrReverse)
 		}
 		lines = append(lines, termui.Clickable(termui.Clip(line, width), termui.Click{Kind: termui.ClickChoice, Index: i}))
 	}
 	return lines
+}
+
+// choiceLine shows every value, or only the chosen one when they do not fit.
+func choiceLine(option OptionValue, width int) termui.Line {
+	var line termui.Line
+	for i, choice := range option.Choices {
+		gap := "  "
+		if i == 0 {
+			gap = ""
+		}
+		if choice == option.Value {
+			line = append(line, termui.Line{{Text: gap}, {Text: "● " + choice, Attr: termui.AttrBold}}...)
+		} else {
+			line = append(line, termui.Dim(gap+"○ "+choice)...)
+		}
+	}
+	if termui.LineWidth(line) > width {
+		return termui.Line{{Text: "● " + option.Value, Attr: termui.AttrBold}}
+	}
+	return line
 }
 
 func (m Model) editorLines(head []termui.Line, width, rows int) []termui.Line {
@@ -257,7 +290,7 @@ func (m Model) editorLines(head []termui.Line, width, rows int) []termui.Line {
 func helpLines(width int) []termui.Line {
 	return slices.Concat(
 		termui.HelpSection("Tools", []termui.KeyHint{{Key: "↑↓ j k", Label: "move"}, {Key: "←→ h l tab", Label: "the agent to change"}, {Key: "enter", Label: "turn on or off"}, {Key: "e", Label: "options"}}, width),
-		termui.HelpSection("Options", []termui.KeyHint{{Key: "enter", Label: "change"}, {Key: "u", Label: "back to the default"}, {Key: "esc", Label: "back to the tools"}}, width),
+		termui.HelpSection("Options", []termui.KeyHint{{Key: "enter", Label: "change"}, {Key: "space", Label: "pick in a list"}, {Key: "u", Label: "back to the default"}, {Key: "esc", Label: "back to the tools"}}, width),
 		termui.HelpSection("Leave", []termui.KeyHint{{Key: "q", Label: "quit"}, {Key: "ctrl+c", Label: "quit"}}, width))
 }
 
@@ -267,10 +300,29 @@ func (m Model) progress() string {
 		return ""
 	case m.running.option == tools.NotifyWebhook && m.running.text != "":
 		return "Sending a test message…"
+	case m.running.lists == tools.ReviewRepositories:
+		return "Reading your repositories from GitHub…"
+	case m.running.lists == tools.ReviewModel || m.running.lists == tools.ReviewHelperModel:
+		return "Reading the models of the agent…"
+	case m.running.lists != "":
+		return "Reading your accounts from gh…"
+	case m.running.switches && m.selected().RunsAlone:
+		return "Checking your logins and the cron job…"
 	case m.running.switches:
 		return m.running.host.Name() + " is updating its plugins…"
 	}
 	return "Saving…"
+}
+
+// changeLabel says what enter does with the option.
+func (v OptionValue) changeLabel() string {
+	switch v.Kind {
+	case tools.SwitchOption:
+		return map[string]string{"on": "turn off", "off": "turn on"}[v.Value]
+	case tools.ChoiceOption:
+		return "use " + v.nextChoice()
+	}
+	return "change"
 }
 
 func (m Model) footer(width int) termui.Line {
@@ -291,12 +343,10 @@ func (m Model) footer(width int) termui.Line {
 		}
 		add("enter", save)
 		add("esc", "cancel")
+	case m.focus == onPicker:
+		hints, trailing = m.picker.hints(), []termui.KeyHint{{Key: "↑↓", Label: "move"}}
 	case m.focus == onOptions:
-		if option.Kind == tools.SwitchOption {
-			add("enter", map[string]string{"on": "turn off", "off": "turn on"}[option.Value])
-		} else {
-			add("enter", "change")
-		}
+		add("enter", option.changeLabel())
 		if option.IsSet {
 			add("u", "default")
 		}
@@ -307,7 +357,10 @@ func (m Model) footer(width int) termui.Line {
 			if state.State == Off {
 				verb = "turn on"
 			}
-			add("enter", verb+" in "+m.host.Name())
+			if !row.RunsAlone {
+				verb += " in " + m.host.Name()
+			}
+			add("enter", verb)
 		}
 		switch {
 		case row.missingOption() >= 0:

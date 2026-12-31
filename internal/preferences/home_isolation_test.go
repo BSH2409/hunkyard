@@ -14,8 +14,8 @@ func TestMain(m *testing.M) {
 		fmt.Println("skipping preference engine tests:", ErrUnsupportedPlatform)
 		os.Exit(0)
 	}
-	networkUp = func() bool { return true }
-	sleptSince = func(time.Time) bool { return false }
+	IsNetworkUp = func() bool { return true }
+	HasSleptSince = func(time.Time) bool { return false }
 	// The detached command would be this test binary, which runs every test again.
 	startDetached = func([]string, string) error { return nil }
 	home, err := os.MkdirTemp("", "preferences-test-home-")

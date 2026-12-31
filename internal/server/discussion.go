@@ -266,7 +266,8 @@ func (s *Server) runDiscussion(request discussionRequest, agent, prompt string, 
 		author = "Codex"
 		role = "Emphasize behavior, contracts, runtime safety, and test evidence when relevant to the question."
 	}
-	result := discussion.Run(s.effectiveCtx(), agent, "Your participant name is "+author+". "+role+"\n"+prompt)
+	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	result := discussion.Run(s.effectiveCtx(), agent, global.AgentModels.ReviewChatOn(agent), "Your participant name is "+author+". "+role+"\n"+prompt)
 	sum := sha256.Sum256([]byte(request.ID + ":" + agent))
 	replyID := "rp_" + hex.EncodeToString(sum[:12])
 	if result.Status == "replied" {

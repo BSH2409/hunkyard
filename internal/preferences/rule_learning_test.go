@@ -203,6 +203,18 @@ func TestTheJudgeKeepsNoSessionOfThePrompts(t *testing.T) {
 	}
 }
 
+func TestTheJudgeRunsOnTheChosenModel(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"agent_models": {"rule_learning": {"claude": "claude-opus-5-6"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for host, model := range map[string]string{"claude": "claude-opus-5-6", "codex": "gpt-6.2-sol"} {
+		if argv := judgeArgv(host); !slices.Contains(argv, model) {
+			t.Errorf("%s does not run %s: %v", host, model, argv)
+		}
+	}
+}
+
 func TestSetupAsksOnceWhetherToLearn(t *testing.T) {
 	for _, tc := range []struct {
 		name, answer string

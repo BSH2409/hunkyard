@@ -46,6 +46,10 @@ func (v OptionValue) Shown() string {
 	return v.Value
 }
 
+func (v OptionValue) nextChoice() string {
+	return v.Choices[(slices.Index(v.Choices, v.Value)+1)%len(v.Choices)]
+}
+
 type Row struct {
 	ID                string    `json:"id"`
 	Name              string    `json:"name"`
@@ -54,8 +58,10 @@ type Row struct {
 	Claude            HostState `json:"claude"`
 	Codex             HostState `json:"codex"`
 	// Summary and Options are for the user's eyes: agents can read the JSON.
-	Summary string        `json:"-"`
-	Options []OptionValue `json:"-"`
+	Summary string `json:"-"`
+	// RunsAlone tools belong to no agent, so both columns show the same switch.
+	RunsAlone bool          `json:"-"`
+	Options   []OptionValue `json:"-"`
 }
 
 func (r Row) on(host tools.Host) (state HostState, hasSwitch bool) {
@@ -75,11 +81,15 @@ type Setup interface {
 	Switch(host tools.Host, id string, on bool) error
 	// SetOption goes back to the default when text is empty.
 	SetOption(key, text string) error
+	// Choices are the values to pick from. Some can come with an error.
+	Choices(key string) ([]tools.Choice, error)
 }
 
 // effect is what a key asks the loop to do.
 type effect struct {
 	quits bool
+	// lists is the key of the option whose choices to read.
+	lists string
 	// option is the key of the option to set to text, before any switching.
 	option, text string
 	// switches turns the tool on or off.
@@ -107,6 +117,7 @@ const (
 	onTools focus = iota
 	onOptions
 	onEditor
+	onPicker
 )
 
 type Model struct {
@@ -117,6 +128,7 @@ type Model struct {
 	focus  focus
 	option int
 	input  string
+	picker picker
 	// isTurningOn is an editor that opened because the tool needs its option first.
 	isTurningOn bool
 	// running is the change being made.
@@ -153,8 +165,12 @@ func (m Model) selectedOption() OptionValue {
 }
 
 func (m Model) handled(key termui.Key, width, height int) (Model, *effect) {
+	isTyping := m.focus == onEditor || m.focus == onPicker
 	switch mouse := key.Mouse; {
-	case key.Pasted && m.focus != onEditor, mouse != nil && mouse.Wheel != 0:
+	case mouse != nil && mouse.Wheel != 0 && m.focus == onPicker && m.running == nil && !m.showHelp:
+		m.picker = m.picker.moved(m.picker.cursor + termui.WheelStep*mouse.Wheel)
+		return m, nil
+	case key.Pasted && !isTyping, mouse != nil && mouse.Wheel != 0:
 		return m, nil
 	case mouse != nil:
 		return m.clicked(mouse.X, mouse.Y, width, height)
@@ -165,7 +181,7 @@ func (m Model) handled(key termui.Key, width, height int) (Model, *effect) {
 func (m Model) update(key termui.Key) (Model, *effect) {
 	name := termui.KeyName(key)
 	switch {
-	case name == "ctrl+c", name == "q" && m.focus != onEditor && !m.showHelp:
+	case name == "ctrl+c", name == "q" && m.focus != onEditor && m.focus != onPicker && !m.showHelp:
 		return m, &effect{quits: true}
 	case m.running != nil:
 		return m, nil
@@ -177,6 +193,8 @@ func (m Model) update(key termui.Key) (Model, *effect) {
 		return m, nil
 	case m.focus == onEditor:
 		return m.edit(key)
+	case m.focus == onPicker:
+		return m.pick(key)
 	case name == "?":
 		m.showHelp = true
 		return m, nil
@@ -254,11 +272,22 @@ func (m Model) changeOption() (Model, *effect) {
 		flipped := map[string]string{"on": "off", "off": "on"}[option.Value]
 		return m.started(effect{option: option.Key, text: flipped})
 	}
+	if option.Kind == tools.ChoiceOption {
+		return m.started(effect{option: option.Key, text: option.nextChoice()})
+	}
+	if option.IsPicked {
+		return m.started(effect{lists: option.Key})
+	}
+	return m.openEditor(), nil
+}
+
+func (m Model) openEditor() Model {
+	option := m.selectedOption()
 	m.focus, m.input = onEditor, ""
 	if option.IsSet && !option.IsSecret {
 		m.input = option.Value
 	}
-	return m, nil
+	return m
 }
 
 func (m Model) edit(key termui.Key) (Model, *effect) {
@@ -272,8 +301,17 @@ func (m Model) edit(key termui.Key) (Model, *effect) {
 	case strings.TrimSpace(m.input) == "" && (option.IsSecret || !option.IsSet):
 		return m.leftEditor(), nil
 	}
-	change := effect{option: option.Key, text: strings.TrimSpace(m.input)}
-	if m.isTurningOn {
+	return m.saved(strings.TrimSpace(m.input))
+}
+
+// saved sets the selected option, and turns the tool on when that was all it needed.
+func (m Model) saved(text string) (Model, *effect) {
+	option := m.selectedOption()
+	change := effect{option: option.Key, text: text}
+	isLastMissing := !slices.ContainsFunc(m.selected().Options, func(another OptionValue) bool {
+		return another.IsRequired && !another.IsSet && another.Key != option.Key
+	})
+	if m.isTurningOn && isLastMissing {
 		change.switches, change.host, change.id, change.on = true, m.host, m.selected().ID, true
 	}
 	return m.started(change)
@@ -281,7 +319,7 @@ func (m Model) edit(key termui.Key) (Model, *effect) {
 
 // leftEditor goes back to where the editor was opened.
 func (m Model) leftEditor() Model {
-	m.focus, m.input = onOptions, ""
+	m.focus, m.input, m.picker = onOptions, "", picker{}
 	if m.isTurningOn {
 		m.focus, m.isTurningOn = onTools, false
 	}
@@ -298,6 +336,8 @@ func (m Model) clicked(x, y, width, height int) (Model, *effect) {
 		return m.update(termui.KeyNamed(target.Key))
 	case m.running != nil:
 		return m, nil
+	case target.Kind == termui.ClickChoice && m.focus == onPicker:
+		return m.clickedChoice(target.Index)
 	case target.Kind == termui.ClickChoice:
 		isSelected := m.focus == onOptions && m.option == target.Index
 		m.message, m.failure, m.focus, m.option = "", "", onOptions, target.Index
@@ -318,12 +358,17 @@ func (m Model) clicked(x, y, width, height int) (Model, *effect) {
 	return m, nil
 }
 
-// applied follows loaded, which has the new state.
-func (m Model) applied(change effect, err error) Model {
+// applied follows loaded, which has the new state. It asks for the next option that
+// the tool needs.
+func (m Model) applied(change effect, err error) (Model, *effect) {
 	if err != nil {
-		return m
+		return m, nil
 	}
-	if m.focus == onEditor {
+	if missing := m.selected().missingOption(); m.isTurningOn && !change.switches && missing >= 0 {
+		m.option = missing
+		return m.changeOption()
+	}
+	if m.focus == onEditor || m.focus == onPicker {
 		m = m.leftEditor()
 	}
 	switch {
@@ -332,5 +377,5 @@ func (m Model) applied(change effect, err error) Model {
 	case change.switches && change.on && change.host == tools.Claude && change.id == tools.CopyButton:
 		m.message = "Test it with /hunkyard tools in Claude Code"
 	}
-	return m
+	return m, nil
 }

@@ -40,7 +40,7 @@ func TestProviderCLIResponses(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	for _, agent := range []string{"claude", "codex"} {
-		result := Run(context.Background(), agent, "a frozen request")
+		result := Run(context.Background(), agent, "a-model", "a frozen request")
 		if result.Status != "replied" || !strings.Contains(strings.ToLower(result.Body), agent) {
 			t.Fatalf("%s: %+v", agent, result)
 		}
@@ -48,13 +48,13 @@ func TestProviderCLIResponses(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\necho 'authentication expired' >&2\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if got := Run(context.Background(), "claude", "question"); got.Status != "authentication" {
+	if got := Run(context.Background(), "claude", "a-model", "question"); got.Status != "authentication" {
 		t.Fatalf("authentication failure: %+v", got)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	started := time.Now()
-	if got := Run(ctx, "codex", "question"); got.Status != "interrupted" || time.Since(started) > time.Second {
+	if got := Run(ctx, "codex", "a-model", "question"); got.Status != "interrupted" || time.Since(started) > time.Second {
 		t.Fatalf("cancelled request: %+v", got)
 	}
 }
@@ -96,7 +96,7 @@ printf '%s' '{"result":"Independent participant","is_error":false}'
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", directory+string(os.PathListSeparator)+os.Getenv("PATH"))
-	if result := Run(context.Background(), "claude", "Question"); result.Status != "replied" {
+	if result := Run(context.Background(), "claude", "a-model", "Question"); result.Status != "replied" {
 		t.Fatalf("participant did not start independently: %+v", result)
 	}
 	args, err := os.ReadFile(filepath.Join(directory, "claude-args"))
@@ -104,7 +104,7 @@ printf '%s' '{"result":"Independent participant","is_error":false}'
 		t.Fatal(err)
 	}
 	want := []string{
-		"--print", "--model", "haiku", "--effort", "low", "--output-format", "json",
+		"--print", "--model", "a-model", "--effort", "low", "--output-format", "json",
 		"--tools", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
 		"--setting-sources", "user", "--settings", `{"disableAllHooks":true}`, "--safe-mode",
 		"--disable-slash-commands", "--no-session-persistence",

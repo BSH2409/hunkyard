@@ -4,4 +4,4 @@ package discussion
 
 import "os/exec"
 
-func stopWholeRequest(command *exec.Cmd) {}
+func StopWithChildren(command *exec.Cmd) {}

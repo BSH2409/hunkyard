@@ -31,9 +31,11 @@ var (
 	// In the order an unset host is chosen from those installed.
 	AdviserHosts  = []string{"claude", "codex"}
 	AdviserModels = map[string][]string{
-		"claude": {"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"},
+		"claude": {"claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-opus-5-5", "claude-opus-5-6", "claude-fable-5-2"},
 		"codex":  {"gpt-6.2-sol", "gpt-6.1-sol"},
 	}
+	// ModelNotes say what a model is for, by its name.
+	ModelNotes     = map[string]string{}
 	AdviserEfforts = []string{"low", "medium", "high"}
 
 	adviserDefaults = map[AdviserJob]map[string]AdviserModel{
