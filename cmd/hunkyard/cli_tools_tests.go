@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,8 +15,6 @@ const toolsTestsUsage = `Usage: hunkyard tools tests [COMMAND | --clear]
 Show, set or remove the command that Tests after edits runs in this repository.
 Quote it: hunkyard tools tests 'go test ./...'`
 
-var errToolsTestsUsage = errors.New("unknown arguments")
-
 func runToolsTests(args []string) {
 	home, err := os.UserHomeDir()
 	if err == nil {
@@ -26,14 +23,7 @@ func runToolsTests(args []string) {
 			err = toolsTests(os.Stdout, home, cwd, args)
 		}
 	}
-	switch {
-	case errors.Is(err, errToolsTestsUsage):
-		fmt.Fprintln(os.Stderr, toolsTestsUsage)
-		clicmd.ExitCode(2)
-	case err != nil:
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(err)
 }
 
 func toolsTests(stdout io.Writer, home, cwd string, args []string) error {
@@ -53,5 +43,5 @@ func toolsTests(stdout io.Writer, home, cwd string, args []string) error {
 	case len(args) == 1 && strings.TrimSpace(args[0]) != "" && !strings.HasPrefix(args[0], "-"):
 		return turntests.SetCommand(home, cwd, args[0])
 	}
-	return errToolsTestsUsage
+	return toolsUsageError(toolsTestsUsage)
 }

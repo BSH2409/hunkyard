@@ -145,19 +145,12 @@ func runToolsReviews(args []string) {
 	if err == nil {
 		err = toolsReviews(os.Stdout, home, args)
 	}
-	switch {
-	case errors.Is(err, errToolsSetUsage):
-		fmt.Fprintln(os.Stderr, toolsReviewsUsage)
-		clicmd.ExitCode(2)
-	case err != nil:
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(err)
 }
 
 func toolsReviews(stdout io.Writer, home string, args []string) error {
 	if len(args) > 1 || len(args) == 1 && !slices.Contains([]string{"--json", "--clear"}, args[0]) {
-		return errToolsSetUsage
+		return toolsUsageError(toolsReviewsUsage)
 	}
 	if slices.Contains(args, "--clear") {
 		if err := reviewrequests.Clear(home, time.Now()); err != nil {

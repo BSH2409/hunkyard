@@ -131,7 +131,7 @@ func TestToolsSetShowsAndChangesOptions(t *testing.T) {
 		{[]string{tools.UndoKeepDays}, "undo.keep-days 30 days"},
 		{[]string{tools.UndoKeepDays, "--clear"}, "undo.keep-days 7 days"},
 		{[]string{"undo.keep"}, "there is no option undo.keep. hunkyard tools set lists them"},
-		{[]string{"--all"}, errToolsSetUsage.Error()},
+		{[]string{"--all"}, toolsUsage},
 	} {
 		if got := set(step.args...); got != step.want {
 			t.Errorf("%q: %q, want %q", step.args, got, step.want)

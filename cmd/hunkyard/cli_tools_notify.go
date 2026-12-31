@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -21,21 +20,12 @@ how to get a webhook in Google Chat. --clear removes it.
 Any other webhook that accepts {"text": "…"} works too, without the layout and
 the threads.`
 
-var errToolsNotifyUsage = errors.New("unknown arguments")
-
 func runToolsNotify(args []string) {
 	home, err := os.UserHomeDir()
 	if err == nil {
 		err = toolsNotify(os.Stdout, home, args)
 	}
-	switch {
-	case errors.Is(err, errToolsNotifyUsage):
-		fmt.Fprintln(os.Stderr, toolsNotifyUsage)
-		clicmd.ExitCode(2)
-	case err != nil:
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(err)
 }
 
 func toolsNotify(stdout io.Writer, home string, args []string) error {
@@ -66,7 +56,7 @@ func toolsNotify(stdout io.Writer, home string, args []string) error {
 		fmt.Fprintln(stdout, "Sent a test message. Claude Code can now message you there.")
 		return nil
 	}
-	return errToolsNotifyUsage
+	return toolsUsageError(toolsNotifyUsage)
 }
 
 // connectWebhook keeps an address only once it has taken a message.

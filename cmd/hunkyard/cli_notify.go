@@ -57,20 +57,14 @@ func runNotify(args []string) {
 		clicmd.ExitCode(2)
 	}
 	home, err := os.UserHomeDir()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(err)
 	// notifyFrom reports a file that cannot be read.
 	switches, _ := tools.Read(tools.File(home))
 	if ago, isHere := userActiveAgo(time.Now(), time.Duration(switches.Number(tools.NotifyQuietMinutes))*time.Minute); isHere {
 		fmt.Printf("Not sent: the user was active in this session %s ago, so tell them there\n", ago.Round(time.Second))
 		return
 	}
-	if err := notifyFrom(home, os.Stdin, webhook.Kind(*kind)); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(notifyFrom(home, os.Stdin, webhook.Kind(*kind)))
 	fmt.Println("Sending in the background")
 }
 

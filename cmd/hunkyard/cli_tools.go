@@ -84,10 +84,7 @@ func runTools(args []string) {
 	host := parser.String("host", string(tools.Claude), "The agent whose tool to switch: claude or codex")
 	noMouse := parser.Bool("no-mouse", false, "Leave mouse reporting off, so the terminal selects text")
 	home, err := os.UserHomeDir()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(err)
 	setup := toolsSetup{home}
 	parseErr := parser.Parse(clicmd.ReorderFlagsFirst(args, map[string]bool{"json": true, "no-mouse": true}))
 	change, isKnown := toolsChange(setup, tools.Host(*host), parser.Args())
@@ -96,10 +93,7 @@ func runTools(args []string) {
 		clicmd.ExitCode(2)
 	}
 	if change == nil && !*asJSON && preferences.SupportedPlatform && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
-		if err := toolstui.Run(setup, os.Stdin, os.Stdout, !*noMouse, termui.ColorEnabled(os.LookupEnv)); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			clicmd.ExitCode(1)
-		}
+		clicmd.Exit(toolstui.Run(setup, os.Stdin, os.Stdout, !*noMouse, termui.ColorEnabled(os.LookupEnv)))
 		return
 	}
 	if change != nil {
@@ -119,10 +113,7 @@ func runToolsAllow(args []string) {
 	if err == nil {
 		err = denials.Allow(home, args[0])
 	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(err)
 	fmt.Printf("Allowed once. The agent can run it within %.0f minutes.\n", denials.AllowedFor.Minutes())
 }
 
@@ -131,23 +122,19 @@ func runToolsSet(args []string) {
 	if err == nil {
 		err = toolsSet(os.Stdout, toolsSetup{home}, args)
 	}
-	switch {
-	case errors.Is(err, errToolsSetUsage):
-		fmt.Fprintln(os.Stderr, toolsUsage)
-		clicmd.ExitCode(2)
-	case err != nil:
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(err)
 }
 
-var errToolsSetUsage = errors.New("unknown arguments")
+// toolsUsageError answers wrong arguments with the whole usage text.
+func toolsUsageError(usage string) error {
+	return clicmd.ExitError{Code: 2, Err: errors.New(usage)}
+}
 
 // toolsSet shows every option, or the one that args name after changing it.
 func toolsSet(stdout io.Writer, setup toolsSetup, args []string) error {
 	switch {
 	case len(args) > 2 || len(args) > 0 && strings.HasPrefix(args[0], "-"):
-		return errToolsSetUsage
+		return toolsUsageError(toolsUsage)
 	case len(args) > 0:
 		if _, isKnown := tools.FindOption(args[0]); !isKnown {
 			return fmt.Errorf("there is no option %s. hunkyard tools set lists them", args[0])
