@@ -385,7 +385,7 @@
       return ensureLoaded(path).then(function() {
         navigate({
           type: 'line', id: path, lineNumber: lineNumber,
-          side: side === 'old' ? 'deletions' : 'additions',
+          side: adapter.pierreSide(side),
           align: align || 'center',
         });
       });
@@ -422,7 +422,7 @@
         viewer.clearSelectedLines();
         return;
       }
-      var s = side === 'old' ? 'deletions' : 'additions';
+      var s = adapter.pierreSide(side);
       viewer.setSelectedLines({ id: path, range: { start: lineNumber, end: lineNumber, side: s, endSide: s } });
     }
 
