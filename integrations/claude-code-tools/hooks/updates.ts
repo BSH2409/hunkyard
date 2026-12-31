@@ -50,24 +50,24 @@ export function offersOf(reply: unknown): Offer[] {
 }
 
 /** hunkyard itself looks up new versions at most once a day; most calls only read what it found. */
-export async function checkForUpdates($: EngineInterface, bin: string) {
+export async function checkForUpdates($: EngineInterface) {
   if (running) return
   const now = await $.clock.now()
   if (checkedAt !== null && now - checkedAt < CHECK_EVERY_MS) return
   checkedAt = now
-  const { failure, reply } = await runHunkyard($, bin, ['_update-check', '--daily'], CHECK_TIMEOUT_MS)
+  const { failure, reply } = await runHunkyard($, ['_update-check', '--daily'], CHECK_TIMEOUT_MS)
   if (failure || running) return
   offers = offersOf(reply)
   $.ui.invalidate('ui.render')
 }
 
-export async function installUpdate($: EngineInterface, bin: string, key: string) {
+export async function installUpdate($: EngineInterface, key: string) {
   const offer = offers.find(other => other.key === key)
   if (!offer || running) return
   running = offer
   failures.delete(offer)
   $.ui.invalidate('ui.render')
-  const { failure } = await runHunkyard($, bin, offer.argv, INSTALL_TIMEOUT_MS)
+  const { failure } = await runHunkyard($, offer.argv, INSTALL_TIMEOUT_MS)
   running = null
   if (failure) {
     failures.set(offer, failure)

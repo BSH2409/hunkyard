@@ -27,16 +27,16 @@ function refusal(reply: unknown, failure: string) {
   return `${changed.slice(0, NAMED_FILES).join(', ')} and ${changed.length - NAMED_FILES} more changed since`
 }
 
-async function restore($: EngineInterface, bin: string, id: string) {
+async function restore($: EngineInterface, id: string) {
   if (progressByEntry.get(id)?.step !== 'asking') return
   setProgress($, id, { step: 'restoring' })
-  const { failure, reply } = await runHunkyard($, bin, ['undo', id, '--yes', '--json'], RESTORE_TIMEOUT_MS)
+  const { failure, reply } = await runHunkyard($, ['undo', id, '--yes', '--json'], RESTORE_TIMEOUT_MS)
   const restored = isRecord(reply) && typeof reply.restored === 'number' ? reply.restored : 0
   setProgress($, id, failure ? { step: 'refused', text: `Not restored: ${refusal(reply, failure)}` } : { step: 'restored', text: `${plural(restored, 'file')} restored` })
 }
 
 /** Drawn under a tool call: what a command changed. */
-export function UndoRow($: EngineInterface, e: RenderInput<'ToolUse'>, bin: string, entry: UndoEntry) {
+export function UndoRow($: EngineInterface, e: RenderInput<'ToolUse'>, entry: UndoEntry) {
   const { Box, Button, Text } = $.ui.resolve(e)
   const progress = progressByEntry.get(entry.id)
   switch (progress?.step) {
@@ -50,7 +50,7 @@ export function UndoRow($: EngineInterface, e: RenderInput<'ToolUse'>, bin: stri
       return (
         <Box flexDirection="row" gap={2}>
           <Text>{`Restore ${plural(entry.files, 'file')}?`}</Text>
-          <Button key="restore" variant="primary" label="restore" onPress={() => restore($, bin, entry.id)} />
+          <Button key="restore" variant="primary" label="restore" onPress={() => restore($, entry.id)} />
           <Button key="keep" label="keep" onPress={() => setProgress($, entry.id)} />
         </Box>
       )

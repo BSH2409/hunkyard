@@ -10,12 +10,12 @@ const ALLOW_TIMEOUT_MS = 10_000
 const answers = new Map<string, { isAllowed: boolean; text: string }>()
 
 /** Resolves to why it failed, or to an empty string. */
-export async function grantCall($: EngineInterface, bin: string, id: string) {
-  return (await runHunkyard($, bin, ['tools', 'allow', id], ALLOW_TIMEOUT_MS)).failure
+export async function grantCall($: EngineInterface, id: string) {
+  return (await runHunkyard($, ['tools', 'allow', id], ALLOW_TIMEOUT_MS)).failure
 }
 
-export async function allowAndAskToRepeat($: EngineInterface, bin: string, toolUseId: string, id: string) {
-  const failure = await grantCall($, bin, id)
+export async function allowAndAskToRepeat($: EngineInterface, toolUseId: string, id: string) {
+  const failure = await grantCall($, id)
   answers.set(toolUseId, failure ? { isAllowed: false, text: failure } : { isAllowed: true, text: 'allowed once' })
   $.ui.invalidate('ui.render')
   if (failure) return
@@ -24,14 +24,14 @@ export async function allowAndAskToRepeat($: EngineInterface, bin: string, toolU
 }
 
 /** Drawn under a tool call: the user's way to let it through. The call's own error says why it was blocked. */
-export function DeniedRow($: EngineInterface, e: RenderInput<'ToolUse'>, bin: string, { id }: Denial) {
+export function DeniedRow($: EngineInterface, e: RenderInput<'ToolUse'>, { id }: Denial) {
   const { Box, Button, Text } = $.ui.resolve(e)
   const toolUseId = e.props.tool_use_id
   const answer = answers.get(toolUseId)
   return (
     <Box flexDirection="column">
       {answer && <Text color={answer.isAllowed ? 'success' : 'error'}>{answer.text}</Text>}
-      {id && !answer?.isAllowed && <Button key="allow-once" variant="primary" label="allow once" onPress={() => allowAndAskToRepeat($, bin, toolUseId, id)} />}
+      {id && !answer?.isAllowed && <Button key="allow-once" variant="primary" label="allow once" onPress={() => allowAndAskToRepeat($, toolUseId, id)} />}
     </Box>
   )
 }

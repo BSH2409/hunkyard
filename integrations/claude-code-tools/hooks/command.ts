@@ -18,13 +18,13 @@ export async function registerHunkyardCommand($: EngineInterface) {
   }
 }
 
-export function addHunkyardCommand(on: On, bin: string) {
+export function addHunkyardCommand(on: On) {
   for (const command of SKILL_COMMANDS) {
     on('command.run', { command }, async ($, e, next) => {
       const word = e.args.trim()
       if (word === 'yard') return openYard($)
-      if (word === 'handoff') return openHandoff($, bin)
-      if (word === 'tools') return openDashboard($, bin)
+      if (word === 'handoff') return openHandoff($)
+      if (word === 'tools') return openDashboard($)
       return ownsHunkyardCommand ? { text: 'Use /hunkyard tools, /hunkyard yard or /hunkyard handoff.' } : next(e)
     })
   }

@@ -24,10 +24,10 @@ export type HookReply = { denied?: Denial; undo?: UndoEntry; continue?: string; 
 const denials = new Map<string, Denial>()
 const undoEntries = new Map<string, UndoEntry>()
 
-export async function runToolsHook($: EngineInterface, bin: string, event: keyof typeof TOOLS_BY_EVENT, input: Record<string, unknown>): Promise<HookReply> {
+export async function runToolsHook($: EngineInterface, event: keyof typeof TOOLS_BY_EVENT, input: Record<string, unknown>): Promise<HookReply> {
   if (!TOOLS_BY_EVENT[event].some(isOn)) return {}
   const timeoutMs = event === 'Stop' ? testsTimeoutMs() : HOOK_TIMEOUT_MS
-  const { reply } = await runHunkyard($, bin, ['_tools-hook', '--host', 'claude', '--event', event], timeoutMs, JSON.stringify(input))
+  const { reply } = await runHunkyard($, ['_tools-hook', '--host', 'claude', '--event', event], timeoutMs, JSON.stringify(input))
   return isRecord(reply) ? (reply as HookReply) : {}
 }
 
@@ -45,24 +45,24 @@ function hookInputOf(call: ToolCallInput, session: string, cwd: string) {
 }
 
 /** The plugin's one tool.call hook: Claude Code allows one without a matcher. */
-export function addToolHooks(on: On, bin: string) {
+export function addToolHooks(on: On) {
   on('tool.call', async ($, e, next) => {
     const id = e.tool_use_id ?? ''
     const input = hookInputOf(e, await $.session.id(), await $.session.cwd())
-    let before = await runToolsHook($, bin, 'PreToolUse', input)
+    let before = await runToolsHook($, 'PreToolUse', input)
     let answer: string | undefined
     const denialId = before.denied?.id
     if (before.denied && denialId) {
-      answer = await askToAllow($, before.denied.reason, () => void allowAndAskToRepeat($, bin, id, denialId))
+      answer = await askToAllow($, before.denied.reason, () => void allowAndAskToRepeat($, id, denialId))
       // Asked again, the guards use up the permission and undo records the call.
-      if (answer === ALLOW && !(await grantCall($, bin, denialId))) before = await runToolsHook($, bin, 'PreToolUse', input)
+      if (answer === ALLOW && !(await grantCall($, denialId))) before = await runToolsHook($, 'PreToolUse', input)
     }
     if (before.denied) {
       denials.set(id, before.denied)
       return { deny: denyText(before.denied, answer) }
     }
     const ran = await next(e)
-    const after = await runToolsHook($, bin, 'PostToolUse', input)
+    const after = await runToolsHook($, 'PostToolUse', input)
     if (after.undo) {
       undoEntries.set(id, after.undo)
       $.ui.invalidate('ui.render')
@@ -85,8 +85,8 @@ export function addToolHooks(on: On, bin: string) {
     return (
       <Box flexDirection="column">
         {drawn}
-        {denial && DeniedRow($, e, bin, denial)}
-        {entry && UndoRow($, e, bin, entry)}
+        {denial && DeniedRow($, e, denial)}
+        {entry && UndoRow($, e, entry)}
       </Box>
     )
   })
