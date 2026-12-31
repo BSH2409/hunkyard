@@ -594,6 +594,24 @@ func LockFile(lockPath string) (func(), error) {
 	}
 }
 
+// TryLockFile returns a nil release when another process holds the lock.
+func TryLockFile(lockPath string) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
+		return nil, fmt.Errorf("creating the lock folder: %w", err)
+	}
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("opening %s: %w", lockPath, err)
+	}
+	if flockExclusiveNB(f) != nil {
+		return nil, f.Close()
+	}
+	return func() {
+		_ = funlock(f)
+		_ = f.Close()
+	}, nil
+}
+
 func gitUserName() string {
 	out, err := exec.Command("git", "config", "user.name").Output()
 	if err != nil {

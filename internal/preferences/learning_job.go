@@ -160,7 +160,7 @@ func (s *Store) runLearningJob(ctx context.Context, global config.Config, force 
 		}
 		return map[string]any{"status": "already_complete"}
 	}
-	offline := on && !networkUp()
+	offline := on && !IsNetworkUp()
 	if offline && !s.promptDataExpired() {
 		return map[string]any{"status": "skipped", "reason": errorOffline}
 	}

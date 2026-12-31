@@ -11,16 +11,16 @@ import (
 
 func setNetwork(t *testing.T, up bool) {
 	t.Helper()
-	previous := networkUp
-	networkUp = func() bool { return up }
-	t.Cleanup(func() { networkUp = previous })
+	previous := IsNetworkUp
+	IsNetworkUp = func() bool { return up }
+	t.Cleanup(func() { IsNetworkUp = previous })
 }
 
 func setSlept(t *testing.T, slept bool) {
 	t.Helper()
-	previous := sleptSince
-	sleptSince = func(time.Time) bool { return slept }
-	t.Cleanup(func() { sleptSince = previous })
+	previous := HasSleptSince
+	HasSleptSince = func(time.Time) bool { return slept }
+	t.Cleanup(func() { HasSleptSince = previous })
 }
 
 func TestAutoPolishRetriesSoonAfterGoingOfflineSleepingOrALoginFailure(t *testing.T) {
