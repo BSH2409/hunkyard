@@ -304,9 +304,11 @@ func TestClaudeOnlyReadsInsideTheCopy(t *testing.T) {
 func TestAgentFailuresAreTold(t *testing.T) {
 	fake := startAgent(t, "codex")
 	for failure, want := range map[string]error{
-		"401 Unauthorized: please log in again":        errAgentSignedOut,
-		"error sending request for url: dns error":     errOffline,
-		"You've hit your usage limit. Try again later": errAgentLimit,
+		"401 Unauthorized: please log in again":                                                          errAgentSignedOut,
+		"error sending request for url: dns error":                                                       errOffline,
+		"API Error: Connection to the API was lost (ECONNRESET). This is usually temporary — try again.": errOffline,
+		"connect ETIMEDOUT 192.0.2.1:443":                                                                errOffline,
+		"You've hit your usage limit. Try again later":                                                   errAgentLimit,
 	} {
 		fake.answer("failure", failure)
 		if _, err := reviewWith(t, "codex"); !errors.Is(err, want) {

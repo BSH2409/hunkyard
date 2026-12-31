@@ -424,7 +424,7 @@ func labellerFailure(timedOut bool, err error, output []byte) string {
 		return "timeout"
 	case err != nil && (authFailure.MatchString(err.Error()) || authFailure.Match(output)):
 		return "auth_failed"
-	case err != nil && (offlineFailure.MatchString(err.Error()) || offlineFailure.Match(output)):
+	case err != nil && (OfflineFailure.MatchString(err.Error()) || OfflineFailure.Match(output)):
 		return errorOffline
 	case err != nil:
 		return "command_failed"

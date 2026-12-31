@@ -33,6 +33,7 @@ func TestAutoPolishRetriesSoonAfterGoingOfflineSleepingOrALoginFailure(t *testin
 		wantRetry bool
 	}{
 		{"the CLI cannot reach its service", errors.New("exit status 1: getaddrinfo ENOTFOUND api.anthropic.com"), false, "offline", "2026-08-20T10:30:00Z", true},
+		{"the connection is cut", errors.New("exit status 1: API Error: Connection dropped (ECONNRESET)"), false, "offline", "2026-08-20T10:30:00Z", true},
 		{"the machine slept during the call", errors.New("exit status 1: stream closed"), true, "suspended", "2026-08-20T10:30:00Z", true},
 		{"a login failure the machine slept through", errors.New("exit status 1: 401 Unauthorized"), true, "auth_failed", "2026-08-20T10:30:00Z", true},
 		{"an ordinary failure", errors.New("exit status 1: stream closed"), false, "command_failed", "2026-08-21T09:00:00Z", false},
