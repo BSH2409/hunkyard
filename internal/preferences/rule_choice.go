@@ -13,8 +13,8 @@ const (
 	choiceUnscorable = "unscorable" // the model could not score this prompt
 )
 
-// learnedChoice is the rules sent with a prompt besides the matching ones,
-// and why.
+// learnedChoice is the rules rule learning sends with a prompt, and why. Once
+// the model has scored them, rules that match the prompt are among them.
 type learnedChoice struct {
 	rules         []rule
 	reason        string

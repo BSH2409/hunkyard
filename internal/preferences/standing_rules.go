@@ -8,9 +8,13 @@ import (
 )
 
 const (
+	exposedCore       = "core"
 	exposedStanding   = "standing"
-	standingRuleLimit = 25
+	exposedWorkingSet = "working_set"
+	exposedPrompt     = "prompt"
 )
+
+const standingRuleLimit = 25
 
 // standingRules are the rules judged relevant to the most earlier prompts,
 // most often first, which every new context gets with the core rules. An
@@ -22,12 +26,12 @@ func (s *Store) standingRules(rules []rule, repo, cwd string) []rule {
 	if !ruleLearningOn() || s.deliveryMode() != deliveryRanked {
 		return nil
 	}
-	model := s.loadRelevanceRates()
-	if model == nil {
+	rates := s.loadRelevanceRates()
+	if rates == nil {
 		return nil
 	}
 	languages := repositoryLanguages(cwd)
-	timesRelevant := func(r rule) int { return model.Rules[textField(r["id"])][0] }
+	timesRelevant := func(r rule) int { return rates.Rules[textField(r["id"])][0] }
 	var standing []rule
 	for _, r := range rules {
 		if inScope(r, repo) && matchesLanguage(r, languages) && r["status"] == "active" && !isCoreRule(r) && timesRelevant(r) > 0 {
@@ -58,9 +62,9 @@ func (state *sessionState) noteContextStart(rules, core, standing []rule, repo s
 	}
 	standing = sent[:min(len(standing), len(sent))]
 	kept = sent[len(standing):]
-	state.noteExposures(core, "core")
+	state.noteExposures(core, exposedCore)
 	state.noteExposures(standing, exposedStanding)
-	state.noteExposures(kept, "working_set")
+	state.noteExposures(kept, exposedWorkingSet)
 	state.noteLoads(reasonsFor(idsOf(standing), "often relevant to your prompts (session start)"))
 	return sent
 }

@@ -205,9 +205,7 @@ func TestTheJudgeKeepsNoSessionOfThePrompts(t *testing.T) {
 
 func TestTheJudgeRunsOnTheChosenModel(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"agent_models": {"rule_learning": {"claude": "claude-opus-5-6"}}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	setGlobalConfig(t, `{"agent_models": {"rule_learning": {"claude": "claude-opus-5-6"}}}`)
 	for host, model := range map[string]string{"claude": "claude-opus-5-6", "codex": "gpt-6.2-sol"} {
 		if argv := learningArgv(host); !slices.Contains(argv, model) {
 			t.Errorf("%s does not run %s: %v", host, model, argv)
@@ -265,7 +263,7 @@ func TestNoPromptIsJudgedOnceLearningIsOff(t *testing.T) {
 	s := testStore(t)
 	s.hostKind = "claude"
 	keepPrompt(s, "/work/ops", "check the nightly backup", nil)
-	setLearning(t, `{"preferences_rule_learning": false}`)
+	setGlobalConfig(t, `{"preferences_rule_learning": false}`)
 	asked := func(context.Context, []string, []string, string, []byte) ([]byte, error) {
 		t.Error("a model was asked")
 		return nil, nil

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"maps"
 	"os"
 	"slices"
 	"time"
@@ -13,6 +12,13 @@ import (
 )
 
 const promptRetention = 30 * 24 * time.Hour
+
+const (
+	learningDir  = "rule-learning"
+	promptsFile  = "prompts.jsonl"
+	labelsFile   = "labels.jsonl"
+	verdictsFile = "verdicts.jsonl"
+)
 
 // Kept on this machine only. The text passes the captured-feedback privacy
 // filter: a prompt that looks like it carries a secret is not logged.
@@ -53,7 +59,7 @@ func learningProjectKey(repo string) string { return digest(repo)[:12] }
 
 func (s *Store) learningProjectKeys() []string {
 	var keys []string
-	entries, _ := os.ReadDir(s.dataPath("rule-learning", "projects"))
+	entries, _ := os.ReadDir(s.dataPath(learningDir, "projects"))
 	for _, entry := range entries {
 		if entry.IsDir() {
 			keys = append(keys, entry.Name())
@@ -63,7 +69,7 @@ func (s *Store) learningProjectKeys() []string {
 }
 
 func (s *Store) learningProjectPath(key string, parts ...string) string {
-	return s.dataPath(append([]string{"rule-learning", "projects", key}, parts...)...)
+	return s.dataPath(append([]string{learningDir, "projects", key}, parts...)...)
 }
 
 func (s *Store) withLearningProjectLock(key string, fn func() error) error {
@@ -90,10 +96,10 @@ func (s *Store) logPrompt(request promptRequest, session string, choice learnedC
 		return
 	}
 	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: excerpt, Kind: choice.requestType, Offered: choice.offered, Delivery: promptDelivery{Choice: choice.how}}
+	offered := offeredOrRestored(choice.offered)
 	for _, r := range request.rules {
 		id := textField(r["id"])
-		offered := slices.ContainsFunc(slices.Collect(maps.Values(choice.offered)), func(ids []string) bool { return slices.Contains(ids, id) })
-		if offered && (request.state.isPresent(r) || slices.Contains(selection.RuleIDs, id) || slices.Contains(choice.offered[restoredRules], id)) {
+		if slices.Contains(offered, id) && (request.state.isPresent(r) || slices.Contains(selection.RuleIDs, id) || slices.Contains(choice.offered[restoredRules], id)) {
 			entry.Delivery.InContext = append(entry.Delivery.InContext, id)
 		}
 	}
@@ -106,7 +112,7 @@ func (s *Store) logPrompt(request promptRequest, session string, choice learnedC
 	}
 	key := learningProjectKey(request.repo)
 	_ = s.withLearningProjectLock(key, func() error {
-		file, err := os.OpenFile(s.learningProjectPath(key, "prompts.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+		file, err := os.OpenFile(s.learningProjectPath(key, promptsFile), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 		if err != nil {
 			return err
 		}

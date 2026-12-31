@@ -9,8 +9,6 @@ import (
 	"strings"
 )
 
-// The judge sees one sorted list per prompt, never which source offered a
-// rule, so it cannot favour a source. Each prompt goes to its own host's model family.
 const (
 	// Two runs a day at this limit cover the busiest day seen so far.
 	ruleJudgeMaxPrompts = 500
@@ -38,7 +36,7 @@ type ruleJudgeItem struct {
 }
 
 func (pass *learningPass) judgeRules(ctx context.Context, key string, prompts []loggedPrompt) error {
-	path := pass.store.learningProjectPath(key, "verdicts.jsonl")
+	path := pass.store.learningProjectPath(key, verdictsFile)
 	verdicts := slices.DeleteFunc(readJSONLines[promptVerdict](path), func(j promptVerdict) bool {
 		return !slices.ContainsFunc(prompts, func(p loggedPrompt) bool { return p.ID == j.ID })
 	})
@@ -75,13 +73,8 @@ func (pass *learningPass) judgeRules(ctx context.Context, key string, prompts []
 // judgeableRules is every rule offered for a prompt, sorted by id so the
 // judge cannot tell which source offered it.
 func (pass *learningPass) judgeableRules(offered map[string][]string) []rule {
-	var ids []string
-	for _, picked := range offered {
-		ids = append(ids, picked...)
-	}
-	slices.Sort(ids)
 	var rules []rule
-	for _, id := range slices.Compact(ids) {
+	for _, id := range offeredOrRestored(offered) {
 		if r, ok := pass.rulesByID()[id]; ok && strings.TrimSpace(textField(r["directive"])) != "" {
 			rules = append(rules, r)
 		}

@@ -43,20 +43,14 @@ type learningCounts struct {
 }
 
 func (s *Store) lastLearningRun() learningRun {
-	var run learningRun
-	data, err := regularFile(s.dataPath("rule-learning", "run.json"))
-	if err != nil || json.Unmarshal(data, &run) != nil {
-		return learningRun{}
-	}
-	return run
+	return loadJSON[learningRun](s.dataPath(learningDir, "run.json"))
 }
 
 func halfDaySlot(t time.Time) string {
-	local := t.Local()
-	if local.Hour() < 12 {
-		return local.Format("2006-01-02") + " am"
+	if t.Local().Hour() < 12 {
+		return localDate(t) + " am"
 	}
-	return local.Format("2006-01-02") + " pm"
+	return localDate(t) + " pm"
 }
 
 func (s *Store) learningJobDue(global config.Config) bool {
@@ -67,16 +61,16 @@ func (s *Store) learningJobDue(global config.Config) bool {
 	return run.Slot != halfDaySlot(now) && !run.retryPending(now)
 }
 
-// promptDataExpired reports whether a log holds an entry past retention.
-// Entries are in the order they were logged, so the first is the oldest.
 func (s *Store) promptDataExpired() bool {
-	cutoff := s.config.Clock().Add(-promptRetention)
-	for _, key := range s.learningProjectKeys() {
-		if at, ok := firstEntryAt(s.learningProjectPath(key, "prompts.jsonl")); ok && at.Before(cutoff) {
-			return true
-		}
-	}
-	return false
+	return s.hasPromptBefore(s.config.Clock().Add(-promptRetention))
+}
+
+// Entries are in the order they were logged, so the first is the oldest.
+func (s *Store) hasPromptBefore(cutoff time.Time) bool {
+	return slices.ContainsFunc(s.learningProjectKeys(), func(key string) bool {
+		at, ok := firstEntryAt(s.learningProjectPath(key, promptsFile))
+		return ok && at.Before(cutoff)
+	})
 }
 
 func firstEntryAt(name string) (time.Time, bool) {
@@ -101,7 +95,7 @@ func (s *Store) learningTiming() jobTiming {
 	}
 	local := now.Local()
 	switch {
-	case s.jobRunning(JobRuleLearning):
+	case s.jobRunning(jobRuleLearning):
 		timing.State, timing.Next = timingRunning, "running"
 	case run.retryPending(now):
 		retry, _ := time.Parse(time.RFC3339, run.RetryAt)
@@ -118,7 +112,7 @@ func (s *Store) learningTiming() jobTiming {
 	return timing
 }
 
-// A failed labelling call ends labelling for the run, not retraining. With
+// A failed labelling call ends labelling for its host, not retraining. With
 // rule learning off or no network, a run only drops what is past retention and
 // retrains on the rest, without asking a model.
 func (s *Store) runLearningJob(ctx context.Context, global config.Config, force bool, runner maintenanceRunner) map[string]any {
@@ -137,7 +131,7 @@ func (s *Store) runLearningJob(ctx context.Context, global config.Config, force 
 		return map[string]any{"status": "skipped", "reason": errorOffline}
 	}
 	var report map[string]any
-	err := s.withAutoLock(JobRuleLearning, func() error {
+	err := s.withAutoLock(jobRuleLearning, func() error {
 		report = s.runLearningJobLocked(ctx, runner, on && !offline)
 		return nil
 	})
@@ -184,7 +178,7 @@ func (pass *learningPass) mayAsk() bool {
 }
 
 func (r learningRun) callsOn(day time.Time) int {
-	if r.LocalDate != day.Local().Format("2006-01-02") {
+	if r.LocalDate != localDate(day) {
 		return 0
 	}
 	return r.CallsToday
@@ -218,7 +212,7 @@ func (s *Store) runLearningJobLocked(ctx context.Context, runner maintenanceRunn
 	start := time.Now()
 	now := s.config.Clock()
 	pass := &learningPass{store: s, runner: runner, globalLayer: loadGlobalLayer(), now: now, labellers: map[string]bool{}, labelCallsLeft: labelMaxBatches, judges: map[string]bool{}, judgePromptsLeft: ruleJudgeMaxPrompts,
-		run: learningRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Slot: halfDaySlot(now), Outcome: "success"}}
+		run: learningRun{At: now.UTC().Format(time.RFC3339), LocalDate: localDate(now), Slot: halfDaySlot(now), Outcome: "success"}}
 	pass.earlierCalls = s.lastLearningRun().callsOn(now)
 	if asksModels {
 		pass.askInstalledHosts()
@@ -250,10 +244,10 @@ func (s *Store) runLearningJobLocked(ctx context.Context, runner maintenanceRunn
 	if retryableFailure(run.ErrorClass) {
 		run.Slot, run.RetryAt = "", s.config.Clock().Add(jobRetryDelay).UTC().Format(time.RFC3339)
 	}
-	if encoded, err := json.Marshal(run); err == nil && ensureDirectory(s.dataPath("rule-learning")) == nil {
-		_ = atomicReplace(s.dataPath("rule-learning", "run.json"), append(encoded, '\n'))
+	if encoded, err := json.Marshal(run); err == nil && ensureDirectory(s.dataPath(learningDir)) == nil {
+		_ = atomicReplace(s.dataPath(learningDir, "run.json"), append(encoded, '\n'))
 	}
-	s.recordMaintenance(JobRuleLearning, start, run.Outcome, run.ErrorClass, run.Counts)
+	s.recordMaintenance(jobRuleLearning, start, run.Outcome, run.ErrorClass, run.Counts)
 	report := map[string]any{"status": run.Outcome, "counts": run.Counts}
 	if run.ErrorClass != "" {
 		report["error_class"] = run.ErrorClass
@@ -277,7 +271,7 @@ func (pass *learningPass) learnProject(ctx context.Context, key string) error {
 		return err
 	}
 	labels = append(labels, pass.labelPrompts(ctx, prompts, labels)...)
-	if err := writeJSONLines(s.learningProjectPath(key, "labels.jsonl"), labels); err != nil {
+	if err := writeJSONLines(s.learningProjectPath(key, labelsFile), labels); err != nil {
 		return err
 	}
 	s.rebuildLabelledPromptVectors(key, prompts, labels)
@@ -290,7 +284,7 @@ func (pass *learningPass) learnProject(ctx context.Context, key string) error {
 
 func (s *Store) pruneLearningProject(key string, now time.Time) (prompts []loggedPrompt, labels []promptLabel, pruned int) {
 	cutoff := now.Add(-promptRetention)
-	all := readJSONLines[loggedPrompt](s.learningProjectPath(key, "prompts.jsonl"))
+	all := readJSONLines[loggedPrompt](s.learningProjectPath(key, promptsFile))
 	kept := map[string]bool{}
 	for _, prompt := range all {
 		at, err := time.Parse(time.RFC3339, prompt.At)
@@ -300,13 +294,13 @@ func (s *Store) pruneLearningProject(key string, now time.Time) (prompts []logge
 		prompts = append(prompts, prompt)
 		kept[prompt.ID] = true
 	}
-	for _, label := range readJSONLines[promptLabel](s.learningProjectPath(key, "labels.jsonl")) {
+	for _, label := range readJSONLines[promptLabel](s.learningProjectPath(key, labelsFile)) {
 		if kept[label.ID] && slices.Contains(requestTypes, label.Kind) {
 			labels = append(labels, label)
 		}
 	}
 	if pruned = len(all) - len(prompts); pruned > 0 {
-		_ = writeJSONLines(s.learningProjectPath(key, "prompts.jsonl"), prompts)
+		_ = writeJSONLines(s.learningProjectPath(key, promptsFile), prompts)
 	}
 	return prompts, labels, pruned
 }

@@ -303,15 +303,14 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		recovered = s.recoverCompaction(payload, session, repo)
 	}
 	state := s.loadSession(session)
-	interrupted := !isTrivialPrompt(authored) && (state.InterruptedAt != "" || s.hostKind == "claude" && transcriptShowsInterrupt(s.transcriptTail(payload), session, authored))
+	turned := !isTrivialPrompt(authored)
+	interrupted := turned && (state.InterruptedAt != "" || s.hostKind == "claude" && transcriptShowsInterrupt(s.transcriptTail(payload), session, authored))
 	context := NeighboringContext{}
 	_, _, capture := analyzeSignals(authored)
 	if capture || interrupted {
 		context = s.transcriptContext(payload)
 	}
 	commitRequested := requestsCommit(authored)
-	turned := false
-	var shown []rule
 	var selection Selection
 	var selectionErr error
 	overflow := ""
@@ -329,11 +328,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			health["shadow_rule_count"] = len(shadow.RuleIDs)
 			health["shadow_tokens"] = shadow.EstimatedTokens
 		}
-		shown = selection.rules
 		health["emitted_tokens"] = selection.EstimatedTokens
 	}
 	learning := authored != "" && ruleLearningOn()
-	if turned = !isTrivialPrompt(authored); turned || learning {
+	if turned || learning {
 		request.rules, request.options.placed, selectionErr = s.promptCandidates(cwd, repo)
 	}
 	if turned {
@@ -356,7 +354,6 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		apart := slices.DeleteFunc(choice.rules, func(r rule) bool { return slices.Contains(selection.RuleIDs, textField(r["id"])) })
 		if len(apart) > 0 {
 			selection = prependedSelection(apart, choice.reason, selection)
-			shown = selection.rules
 			health["emitted_tokens"] = selection.EstimatedTokens
 		}
 		choice.record(request.rules)
@@ -436,10 +433,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			if turned {
 				stored.Turn++
 			}
-			for _, r := range shown {
-				via := "prompt"
+			for _, r := range selection.rules {
+				via := exposedPrompt
 				if isCoreRule(r) {
-					via = "core"
+					via = exposedCore
 				}
 				stored.noteExposures([]rule{r}, via)
 			}

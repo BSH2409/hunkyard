@@ -115,7 +115,7 @@ func (s *Store) pending(repair bool) ([]map[string]any, error) {
 }
 
 func (s *Store) buildMaintenanceBatch(repair bool) (maintenanceBatch, *generation, error) {
-	batch := maintenanceBatch{localDate: s.config.Clock().Local().Format("2006-01-02"), observations: []map[string]any{}}
+	batch := maintenanceBatch{localDate: localDate(s.config.Clock()), observations: []map[string]any{}}
 	current, err := s.loadCurrent()
 	if err != nil {
 		return batch, nil, err
@@ -170,7 +170,7 @@ func (s *Store) maintain(mode string, proposal []byte) (map[string]any, error) {
 	}
 	execute := func() error {
 		state := readJSONFile(s.dataPath("state.json"))
-		today := s.config.Clock().Local().Format("2006-01-02")
+		today := localDate(s.config.Clock())
 		current, err := s.loadCurrent()
 		if err != nil {
 			return err

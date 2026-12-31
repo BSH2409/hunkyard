@@ -70,11 +70,7 @@ func (s *Store) learningStatus(global config.Config) learningStatus {
 // loggedForMostOfRetention reports whether prompts have been kept for so
 // long that the oldest are about to be deleted.
 func (s *Store) loggedForMostOfRetention() bool {
-	cutoff := s.config.Clock().Add(-promptRetention + 48*time.Hour)
-	return slices.ContainsFunc(s.learningProjectKeys(), func(key string) bool {
-		at, ok := firstEntryAt(s.learningProjectPath(key, "prompts.jsonl"))
-		return ok && at.Before(cutoff)
-	})
+	return s.hasPromptBefore(s.config.Clock().Add(-promptRetention + 48*time.Hour))
 }
 
 func (status learningStatus) line() string {
@@ -161,7 +157,7 @@ func (s *Store) switchLearning(command string, forget bool, stderr io.Writer) er
 	if err := config.SaveSetting(ruleLearningSetting, command); err != nil || !forget {
 		return err
 	}
-	if s.jobRunning(JobRuleLearning) {
+	if s.jobRunning(jobRuleLearning) {
 		fmt.Fprintln(stderr, "Prompts are being judged; deleting once the current model call ends, 10 minutes at most.")
 	}
 	return s.forgetLearned()
@@ -231,9 +227,9 @@ func confirmLearning(alreadyAgreed bool, stdin io.Reader, stderr io.Writer) bool
 // forgetLearned deletes the kept prompts, their verdicts and every model
 // trained on them, after the run that is using them ends.
 func (s *Store) forgetLearned() error {
-	forget := func() error { return os.RemoveAll(s.dataPath("rule-learning")) }
+	forget := func() error { return os.RemoveAll(s.dataPath(learningDir)) }
 	for {
-		if err := s.withAutoLock(JobRuleLearning, forget); !lockBusy(err) {
+		if err := s.withAutoLock(jobRuleLearning, forget); !lockBusy(err) {
 			return err
 		}
 		time.Sleep(200 * time.Millisecond)

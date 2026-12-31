@@ -1,11 +1,9 @@
 package preferences
 
 import (
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
@@ -24,9 +22,7 @@ func TestRestateCue(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			testutil.SetHome(t, t.TempDir())
-			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"restate_prompt_words":`+tc.setting+`}`), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			setGlobalConfig(t, `{"restate_prompt_words":`+tc.setting+`}`)
 			s := testStore(t)
 			s.hostKind = "claude"
 			t.Setenv("CLAUDE_CODE_ENTRYPOINT", map[bool]string{true: "sdk-cli", false: "cli"}[tc.scripted])

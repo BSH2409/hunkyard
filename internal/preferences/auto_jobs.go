@@ -9,7 +9,9 @@ import (
 )
 
 // Every trigger runs the jobs through runAutoJobs in autoJobs order, and
-// each job decides for itself whether it has work.
+// each job decides for itself whether it has work. The one exception is
+// maintain --auto without a maintenance host: cli.go then runs maintenance and
+// rule learning itself.
 type autoJob struct {
 	name string
 	// Empty for maintenance, whose report is the top level.
@@ -32,8 +34,7 @@ var autoJobs = []autoJob{
 	{
 		name: JobMaintenance,
 		isDue: func(s *Store, global config.Config, current *generation) bool {
-			return global.PreferencesMaintenance.Host != "" && s.unprocessedCount(current) > 0 &&
-				readJSONFile(s.dataPath("state.json"))["last_success_local_date"] != s.config.Clock().Local().Format("2006-01-02")
+			return global.PreferencesMaintenance.Host != "" && s.unprocessedCount(current) > 0 && !s.maintainedToday(s.config.Clock())
 		},
 		run: func(ctx context.Context, s *Store, request autoJobRequest) (map[string]any, error) {
 			return s.runAutomaticMaintenance(ctx, request.global.PreferencesMaintenance, request.force || request.only == JobMaintenance, request.runner)
@@ -61,18 +62,16 @@ var autoJobs = []autoJob{
 		},
 	},
 	{
-		name:      JobRuleLearning,
+		name:      jobRuleLearning,
 		reportKey: "rule_learning",
 		isDue: func(s *Store, global config.Config, _ *generation) bool {
 			return s.learningJobDue(global)
 		},
 		run: func(ctx context.Context, s *Store, request autoJobRequest) (map[string]any, error) {
-			return s.runLearningJob(ctx, request.global, request.only == JobRuleLearning, request.runner), nil
+			return s.runLearningJob(ctx, request.global, request.only == jobRuleLearning, request.runner), nil
 		},
 	},
 }
-
-const jobGrading = "grading"
 
 // A run of one job alone returns that job's report as the top level.
 func (s *Store) runAutoJobs(ctx context.Context, request autoJobRequest) (map[string]any, error) {

@@ -128,7 +128,7 @@ func (s *Store) status() (map[string]any, error) {
 	state := readJSONFile(s.dataPath("state.json"))
 	last := state["last_success_local_date"]
 	due := "due"
-	if last == s.config.Clock().Local().Format("2006-01-02") {
+	if last == localDate(s.config.Clock()) {
 		due = "complete_today"
 	}
 	cron, cronErr := readCrontab()

@@ -105,12 +105,7 @@ func maintenancePrompt(dry map[string]any, rejection string) ([]byte, error) {
 }
 
 func (s *Store) lastMaintenanceRun() maintenanceRun {
-	var run maintenanceRun
-	data, err := regularFile(s.dataPath("maintenance-run.json"))
-	if err != nil || json.Unmarshal(data, &run) != nil {
-		return maintenanceRun{}
-	}
-	return run
+	return loadJSON[maintenanceRun](s.dataPath("maintenance-run.json"))
 }
 
 func (s *Store) recordMaintenanceRun(p config.PreferencesMaintenance, start time.Time, outcome, errorClass string, counts map[string]int) {
@@ -137,7 +132,7 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 		s.recordMaintenanceRun(p, start, "failed", "invalid_config", nil)
 		return map[string]any{"status": "failed", "error_class": "invalid_config"}, nil
 	}
-	if !force && readJSONFile(s.dataPath("state.json"))["last_success_local_date"] == s.config.Clock().Local().Format("2006-01-02") {
+	if !force && s.maintainedToday(s.config.Clock()) {
 		return map[string]any{"status": "already_complete"}, nil
 	}
 	var result map[string]any

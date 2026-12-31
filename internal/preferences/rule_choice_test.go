@@ -27,10 +27,10 @@ const (
 func turnLearningOn(t *testing.T) {
 	t.Helper()
 	testutil.SetHome(t, t.TempDir())
-	setLearning(t, `{"preferences_rule_learning": true}`)
+	setGlobalConfig(t, `{"preferences_rule_learning": true}`)
 }
 
-func setLearning(t *testing.T, settings string) {
+func setGlobalConfig(t *testing.T, settings string) {
 	t.Helper()
 	if err := os.WriteFile(config.GlobalConfigPath(), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
@@ -132,7 +132,7 @@ func TestPromptsGetTheRulesLearningChooses(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, rates := learningStore(t)
-			setLearning(t, tc.settings)
+			setGlobalConfig(t, tc.settings)
 			read := telemetryOn(t)
 			if tc.isTrained {
 				saveLearned(t, s, rates)

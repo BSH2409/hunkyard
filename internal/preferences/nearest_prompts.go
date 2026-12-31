@@ -46,8 +46,8 @@ func (s *Store) labelledPromptVectors(key string) []vectorEntry {
 			return entries
 		}
 	}
-	prompts := readJSONLines[loggedPrompt](s.learningProjectPath(key, "prompts.jsonl"))
-	labels := readJSONLines[promptLabel](s.learningProjectPath(key, "labels.jsonl"))
+	prompts := readJSONLines[loggedPrompt](s.learningProjectPath(key, promptsFile))
+	labels := readJSONLines[promptLabel](s.learningProjectPath(key, labelsFile))
 	if len(labels) == 0 {
 		return nil
 	}

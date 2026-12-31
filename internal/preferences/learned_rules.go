@@ -2,7 +2,6 @@ package preferences
 
 import (
 	"encoding/json"
-	"errors"
 	"hash/crc32"
 	"maps"
 	"math"
@@ -198,12 +197,10 @@ func (pass *learningPass) trainRuleModels() {
 // saveModel writes a trained model, or removes the last one when there was
 // nothing to train on. A model it cannot save fails the run.
 func (pass *learningPass) saveModel(name string, model any, trained bool) {
-	path := pass.store.dataPath("rule-learning", name)
+	path := pass.store.dataPath(learningDir, name)
 	var err error
 	if !trained {
-		if err = os.Remove(path); errors.Is(err, os.ErrNotExist) {
-			err = nil
-		}
+		err = removeIfPresent(path)
 	} else {
 		var encoded []byte
 		if encoded, err = json.Marshal(model); err == nil {
@@ -216,7 +213,7 @@ func (pass *learningPass) saveModel(name string, model any, trained bool) {
 }
 
 func (pass *learningPass) saveLearnedModel(model *learnedModel) {
-	path := pass.store.dataPath("rule-learning", "learned.bin")
+	path := pass.store.dataPath(learningDir, "learned.bin")
 	if model != nil {
 		var entries []vectorEntry
 		for _, id := range slices.Sorted(maps.Keys(model.vectors)) {
@@ -235,15 +232,11 @@ func (pass *learningPass) saveLearnedModel(model *learnedModel) {
 }
 
 func (s *Store) loadLearnedModel() *learnedModel {
-	data, err := regularFile(s.dataPath("rule-learning", "learned.json"))
-	if err != nil {
+	model := loadJSON[learnedModel](s.dataPath(learningDir, "learned.json"))
+	if len(model.Weights) != learnedFeatureCount() {
 		return nil
 	}
-	var model learnedModel
-	if json.Unmarshal(data, &model) != nil || len(model.Weights) != learnedFeatureCount() {
-		return nil
-	}
-	data, err = regularFile(s.dataPath("rule-learning", "learned.bin"))
+	data, err := regularFile(s.dataPath(learningDir, "learned.bin"))
 	if err != nil || crc32.ChecksumIEEE(data) != model.VectorsChecksum {
 		return nil
 	}

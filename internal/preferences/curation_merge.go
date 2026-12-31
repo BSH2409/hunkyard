@@ -174,12 +174,12 @@ func (s *Store) guardedRuleIDs() []string {
 
 // Retiring a rule switches its guard off on purpose; every other way a rule
 // stops being active does not.
-func (s *Store) guardsOffByAccident() []guard {
+func (s *Store) guardsOffByAccident(guards []guard) []guard {
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
 		return nil
 	}
-	return slices.DeleteFunc(s.loadGuards(), func(g guard) bool {
+	return slices.DeleteFunc(slices.Clone(guards), func(g guard) bool {
 		return current.findActiveRule(g.RuleID) != nil || slices.ContainsFunc(current.Rules.rules, func(r rule) bool {
 			return r["id"] == g.RuleID && r["retired_at"] != nil
 		})

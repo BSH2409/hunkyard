@@ -12,8 +12,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-// Each prompt is labelled by its own host's model family; prompts from other
-// hosts wait. Two runs a day let the rule judge keep up with a busy day.
+// Each prompt is labelled and judged by its own host's model family; prompts
+// from other hosts wait.
 var learningHosts = []string{"claude", "codex"}
 
 const learningCallTimeout = 10 * time.Minute

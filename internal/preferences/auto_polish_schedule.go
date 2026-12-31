@@ -36,12 +36,7 @@ type autoPolishRun struct {
 }
 
 func (s *Store) lastAutoPolish() autoPolishRun {
-	var run autoPolishRun
-	data, err := regularFile(s.dataPath(autoPolishStateFile))
-	if err != nil || json.Unmarshal(data, &run) != nil {
-		return autoPolishRun{}
-	}
-	return run
+	return loadJSON[autoPolishRun](s.dataPath(autoPolishStateFile))
 }
 
 func (s *Store) saveAutoPolish(run autoPolishRun) error {

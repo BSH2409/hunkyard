@@ -250,9 +250,7 @@ func TestSessionStartStartsTheLearningJobWithoutAMaintenanceHost(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			turnLearningOn(t)
 			s := testStore(t)
-			if err := os.WriteFile(config.GlobalConfigPath(), []byte(tc.config), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			setGlobalConfig(t, tc.config)
 			var started []string
 			previous := startDetached
 			startDetached = func(argv []string, _ string) error { started = argv; return nil }

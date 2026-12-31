@@ -1,9 +1,7 @@
 package preferences
 
 import (
-	"errors"
 	"math"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -32,14 +30,8 @@ func (pass *learningPass) retrainProjectLayer(key string, prompts []loggedPrompt
 		}
 	}
 	path := pass.store.learningProjectPath(key, "layer.bin")
-	drop := func() error {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
 	if len(examples) < projectLayerMinExamples {
-		return drop()
+		return removeIfPresent(path)
 	}
 	pass.run.Counts.Trained++
 	held := max(10, len(examples)/5)
@@ -53,7 +45,7 @@ func (pass *learningPass) retrainProjectLayer(key string, prompts []loggedPrompt
 		return err
 	}
 	if requestTypeRuleF1(pass.globalLayer, candidate, test) < requestTypeRuleF1(pass.globalLayer, nil, test) {
-		return drop()
+		return removeIfPresent(path)
 	}
 	pass.run.Counts.Adopted++
 	if encoded, err = pass.trainProjectLayer(examples); err != nil {

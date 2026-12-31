@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/BSH2409/hunkyard/internal/atomicfile"
@@ -111,6 +112,23 @@ func regularFile(name string) ([]byte, error) {
 		return nil, fmt.Errorf("canonical artifact must be a regular file")
 	}
 	return os.ReadFile(name)
+}
+
+// loadJSON gives the zero value for a file it cannot read or parse.
+func loadJSON[T any](name string) T {
+	var value, zero T
+	data, err := regularFile(name)
+	if err != nil || json.Unmarshal(data, &value) != nil {
+		return zero
+	}
+	return value
+}
+
+func removeIfPresent(name string) error {
+	if err := os.Remove(name); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func writeNewFile(name string, data []byte) error {
