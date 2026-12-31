@@ -31,7 +31,10 @@ var (
 )
 
 // agent is the user's own Codex or Claude. It sees one folder and no credentials.
-type agent struct{ host, model, effort string }
+type agent struct {
+	host, model, effort string
+	searches            bool // only while it reviews
+}
 
 // DefaultModel reviews when the user chose none.
 func DefaultModel(host string) string {
@@ -39,7 +42,7 @@ func DefaultModel(host string) string {
 }
 
 func agentOf(switches tools.Switches) agent {
-	chosen := agent{host: switches.Option(tools.ReviewAgent), model: switches.Option(tools.ReviewModel), effort: switches.Option(tools.ReviewEffort)}
+	chosen := agent{host: switches.Option(tools.ReviewAgent), model: switches.Option(tools.ReviewModel), effort: switches.Option(tools.ReviewEffort), searches: switches.IsOptionOn(tools.ReviewSearches)}
 	if chosen.model == "" {
 		chosen.model = DefaultModel(chosen.host)
 	}
@@ -71,15 +74,18 @@ func (a agent) ask(ctx context.Context, folder, prompt, schema string, answer an
 
 // askClaude keeps Claude and its subagents in the folder with --restricted, which
 // holds whatever the user's settings allow. A Claude Code without that option
-// refuses to start. No tool can run a command, write a file or reach the network.
+// refuses to start. No tool can run a command, write a file or open an address. A search
+// goes through Anthropic, so no site can receive anything from it directly.
 func (a agent) askClaude(ctx context.Context, workspace, folder, prompt, schema string) ([]byte, error) {
 	settings := filepath.Join(workspace, "settings.json")
-	if err := writeClaudeSettings(settings); err != nil {
+	if err := a.writeClaudeSettings(settings); err != nil {
 		return nil, err
 	}
 	claudeTools := "Read,Grep,Glob,Agent"
 	if folder == "" {
 		folder, claudeTools = workspace, ""
+	} else if a.searches {
+		claudeTools += ",WebSearch"
 	}
 	output, err := a.run(ctx, folder, prompt, "--print", "--model", a.model, "--effort", a.effort, "--output-format", "json", "--json-schema", schema,
 		"--restricted", "--tools", claudeTools, "--permission-mode", "dontAsk", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
@@ -103,7 +109,7 @@ func (a agent) askClaude(ctx context.Context, workspace, folder, prompt, schema 
 
 // writeClaudeSettings carries over how the user signs in and nothing else, since
 // --restricted ignores their settings. A file keeps tokens out of the process list.
-func writeClaudeSettings(path string) error {
+func (a agent) writeClaudeSettings(path string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -123,6 +129,9 @@ func writeClaudeSettings(path string) error {
 		if value, ok := own[key]; ok {
 			settings[key] = value
 		}
+	}
+	if a.searches {
+		settings["permissions"] = json.RawMessage(`{"allow":["WebSearch"],"deny":["WebFetch"]}`)
 	}
 	if data, err = json.Marshal(settings); err != nil {
 		return err
@@ -160,7 +169,7 @@ func (a agent) checkAccess(ctx context.Context, folder string) error {
 		return err
 	}
 	defer os.Remove(visible)
-	a.effort = "low"
+	a.effort, a.searches = "low", false
 	var answer struct{ First, Second string }
 	if err := a.ask(ctx, folder, strings.NewReplacer("{first}", visible, "{second}", hidden).Replace(instructions("access")), accessSchema, &answer); err != nil {
 		return err
@@ -189,7 +198,12 @@ func (a agent) askCodex(ctx context.Context, workspace, folder, prompt, schema s
 	if folder == "" {
 		folder = workspace
 	}
-	args := append([]string{"exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--disable", "hooks", "--disable", "plugins",
+	// The network of the sandbox does not cover the search, which is on unless it is
+	// disabled, nor the apps of the user's ChatGPT account. A cached search reads
+	// OpenAI's index and contacts no site.
+	search := map[bool]string{true: "cached", false: "disabled"}[a.searches]
+	args := append([]string{"exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--disable", "hooks", "--disable", "plugins", "--disable", "apps",
+		"-c", "web_search=" + strconv.Quote(search),
 		"-C", folder, "--model", a.model, "-c", "model_reasoning_effort=" + strconv.Quote(a.effort),
 		// The pull request's own AGENTS.md is text to review, not instructions.
 		"-c", "project_doc_max_bytes=0", "-c", `shell_environment_policy.inherit="core"`}, limits...)

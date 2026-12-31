@@ -108,7 +108,7 @@ func (a agent) review(ctx context.Context, pull pullRequest, copied checkout, wa
 	if err != nil {
 		return nil, nil, err
 	}
-	task, diff := instructions("review"), copied.diff
+	task, diff := a.instructions("review"), copied.diff
 	var written patches
 	if len(diff) > inlineLimit {
 		if written, err = copied.writePatches(); err != nil {
@@ -177,6 +177,15 @@ func (a agent) standards(ctx context.Context, pull pullRequest, copied checkout,
 	return text.String(), rules, nil
 }
 
+// instructions for a task that judges the pull request come with what to keep off.
+func (a agent) instructions(name string) string {
+	text := instructions(name) + "\n" + instructions("guard")
+	if a.searches {
+		text += "\n" + instructions("web")
+	}
+	return text
+}
+
 func instructions(name string) string {
 	text, err := prompts.ReadFile("prompts/" + name + ".md")
 	if err != nil {
@@ -211,6 +220,7 @@ func (a agent) scope(ctx context.Context, pull pullRequest, copied checkout, wan
 	}
 	subject := describe(pull, copied, shortened(copied.diff, firstLook))
 	var picked struct{ Packs, Guides []string }
+	a.searches = false
 	if err := a.ask(ctx, copied.folder, instructions("scope")+"\n"+offer.String()+"\n"+subject, scopeSchema, &picked); err != nil {
 		return nil, nil, err
 	}
@@ -301,7 +311,7 @@ func (a agent) confirm(ctx context.Context, findings []Finding, copied checkout,
 			BreaksProduction bool `json:"breaks_production"`
 		}
 	}
-	prompt := instructions("check") + "\n" + standards + "\n# The findings\n\n" + string(encoded) + "\n\n" + subject
+	prompt := a.instructions("check") + "\n" + standards + "\n# The findings\n\n" + string(encoded) + "\n\n" + subject
 	if err := a.ask(ctx, copied.folder, prompt, verdictsSchema, &answer); err != nil {
 		return err
 	}
@@ -326,7 +336,7 @@ func (a agent) intentsOf(ctx context.Context, mentions []Request) ([]intent, err
 		fmt.Fprintf(&texts, "%d. For @%s: %q\n", i+1, mention.Account, mention.Text)
 	}
 	fmt.Fprintf(&texts, "</%s>\n", mark)
-	a.effort = "low"
+	a.effort, a.searches = "low", false
 	ctx, cancel := context.WithTimeout(ctx, reviewTimeout)
 	defer cancel()
 	var answer struct{ Intents []intent }

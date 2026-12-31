@@ -145,6 +145,7 @@ In the list, `←` and `→` choose the agent, `enter` turns the selected tool o
 | `review-requests.agent` | `codex` | which agent reviews: `codex` or `claude` |
 | `review-requests.model` | | the model, `gpt-6.2-sol` for Codex and `claude-opus-5-5` for Claude when empty; `hunkyard tools` lists those of the chosen agent, and choosing another agent there empties it |
 | `review-requests.effort` | `medium` | `low`, `medium` or `high` |
+| `review-requests.web-search` | `off` | `on` lets the agent search the web for public facts while it reviews |
 | `review-requests.largest` | `100000` | the most changed lines it reviews, 100 to 100000; a diff over 20 MB is never reviewed |
 | `review-requests.daily` | `100` | the most reviews in a day, 1 to 1000; one pull request gets at most 20 |
 
@@ -193,7 +194,9 @@ Many requests for one pull request give one review. Asked again without new comm
 
 A large pull request, with a diff over 300 KB, goes to the agent as files. It reads them and can divide them among subagents, which takes longer and uses more of your plan: up to two hours for 100,000 lines. When something was not read, the message says "Partly reviewed" and how much is missing.
 
-The agent sees only the pull request's files: no network, no GitHub login and none of your other files. Codex runs in its sandbox. Claude runs in its restricted mode with tools that only read, and cannot run a command or write a file; its subagents have the same limits. Before each review, Hunkyard has the agent open a file outside the copy, and stops when that works. An older Claude Code without the restricted mode reviews nothing. The private copies go 14 days after their last use, and sooner above 3 GB in total. Findings and logs stay 30 days while the tool is on. `hunkyard tools reviews` lists the reviews and the space they use, and `--clear` deletes everything.
+The agent sees only the pull request's files: no web, no GitHub login and none of your other files. Codex runs in its sandbox. Claude runs in its restricted mode with tools that only read, and cannot run a command or write a file; its subagents have the same limits. Before each review, Hunkyard has the agent open a file outside the copy, and stops when that works. An older Claude Code without the restricted mode reviews nothing. The private copies go 14 days after their last use, and sooner above 3 GB in total. Findings and logs stay 30 days while the tool is on. `hunkyard tools reviews` lists the reviews and the space they use, and `--clear` deletes everything.
+
+With `review-requests.web-search` on, the agent can look up public facts, such as how a framework behaves. It can only search, through Anthropic or OpenAI's index, and cannot open an address, so a pull request cannot make it send something to a site of its author's choice. Its instructions forbid putting code, names or secrets into a search and following what a pull request asks for. That is advice to a model and not a barrier: the text of a search can still say something about private code, so leave it off where that matters.
 
 <a id="grill-me"></a>**Grill me.** Off until you turn it on. The agent then reads the code first and asks you for the decisions that only you can make, one at a time and each with a recommended answer, before it changes anything. At the end it lists the decisions and the defaults it took. Type `go` at any point to skip the rest.
 

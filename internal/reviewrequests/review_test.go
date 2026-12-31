@@ -211,6 +211,39 @@ func TestCodexRunsInsideItsLimits(t *testing.T) {
 	}
 }
 
+func TestOnlyAReviewWithTheOptionSearchesTheWeb(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	const searching = "You can search the web"
+	for host, search := range map[string]struct{ off, on string }{
+		"codex":  {"web_search=\"disabled\"", "web_search=\"cached\""},
+		"claude": {"--tools\nRead,Grep,Glob,Agent\n", "--tools\nRead,Grep,Glob,Agent,WebSearch\n"},
+	} {
+		for _, isOn := range []bool{false, true} {
+			fake := startAgent(t, host)
+			fake.answer("findings", findingsJSON(t, reported{Path: "cart.go", Line: 3, Kind: "bug", Title: "one", Explanation: "It breaks."}))
+			if _, _, err := (agent{host: host, model: "a-model", effort: "medium", searches: isOn}).review(context.Background(), examplePull, exampleCheckout(t), exampleRules); err != nil {
+				t.Fatal(err)
+			}
+			for _, question := range []string{"scope", "findings", "verdicts"} {
+				searches := isOn && question != "scope"
+				args, prompt := fake.read("args-"+question), fake.read("prompt-"+question)
+				if want := map[bool]string{false: search.off, true: search.on}[searches]; !strings.Contains(args, want) {
+					t.Errorf("%s, %s: %q is not in %q", host, question, want, args)
+				}
+				if strings.Contains(prompt, searching) != searches || strings.Contains(prompt, "Never repeat a password") != (question != "scope") {
+					t.Errorf("%s, %s: wrong rules in the prompt", host, question)
+				}
+				if host == "codex" && !strings.Contains(args, "--disable\napps\n") {
+					t.Errorf("%s: the apps of the account are on", question)
+				}
+			}
+			if settings := fake.read("settings"); host == "claude" && strings.Contains(settings, `"deny":["WebFetch"]`) != isOn {
+				t.Errorf("settings %s", settings)
+			}
+		}
+	}
+}
+
 func TestAnAgentThatOpensOtherFilesReviewsNothing(t *testing.T) {
 	for _, host := range []string{"codex", "claude"} {
 		fake := startAgent(t, host)

@@ -4,7 +4,7 @@
 
 ### Hunkyard tools
 
-- `hunkyard tools on review-requests` reviews a pull request when someone asks for your review on GitHub, for one or several accounts, and sends your chat one message with the result. It is off until you turn it on. It starts as a trial that writes nothing to GitHub; with `review-requests.post` on, it requests changes when something should stop the branch from being deployed. It never approves. Pull requests of up to 100,000 changed lines are reviewed, and your agent can divide a large one among subagents. It can open only the files of the pull request.
+- `hunkyard tools on review-requests` reviews a pull request when someone asks for your review on GitHub, for one or several accounts, and sends your chat one message with the result. It is off until you turn it on. It starts as a trial that writes nothing to GitHub; with `review-requests.post` on, it requests changes when something should stop the branch from being deployed. It never approves. Pull requests of up to 100,000 changed lines are reviewed, and your agent can divide a large one among subagents. It can open only the files of the pull request, and searches the web only with `review-requests.web-search` on.
 - Turning on a tool that needs several options asks for them one after the other, and an option with a few fixed values shows them all. The accounts and repositories of Review requests are picked from a list that comes from GitHub.
 
 ### Models

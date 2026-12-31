@@ -4,7 +4,7 @@ Work in this order:
 
 1. Read the review method, the repository's guidance, the preferences and the rule packs below.
 2. Look at the pull request as a whole and find what it is for.
-3. Review it by the method. Open the changed files and the unchanged code around them, such as callers and tests. You can only read; you cannot run anything and you have no network.
+3. Review it by the method. Open the changed files and the unchanged code around them, such as callers and tests. You can only read and cannot run anything.
 4. Go through every function and rule that the change adds or changes. For each, name what it relies on: how often it is called and by whom, what state lives between two calls, which input gets refused although it is valid, and which is let through although it is not. Check each claim that a comment, an error text or a test name makes about this, such as "runs once" or "always set", against the code that decides it.
 5. Try to disprove each finding before you report it.
 

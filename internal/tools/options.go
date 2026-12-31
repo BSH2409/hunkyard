@@ -49,6 +49,7 @@ const (
 	ReviewAgent        = "review-requests.agent"
 	ReviewModel        = "review-requests.model"
 	ReviewEffort       = "review-requests.effort"
+	ReviewSearches     = "review-requests.web-search"
 	ReviewLargest      = "review-requests.largest"
 	ReviewDaily        = "review-requests.daily"
 

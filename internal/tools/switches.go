@@ -127,6 +127,7 @@ var Catalog = []Tool{
 			{Key: ReviewAgent, Label: "Agent", Kind: ChoiceOption, Default: "codex", Choices: []string{"codex", "claude"}, Help: "Which of your agents reviews: codex or claude."},
 			{Key: ReviewModel, Label: "Model", Kind: TextOption, IsPicked: true, WhenEmpty: "the default for the agent", Help: "The model that reviews. Another agent starts with its own default."},
 			{Key: ReviewEffort, Label: "Effort", Kind: ChoiceOption, Default: "medium", Choices: []string{"low", "medium", "high"}, Help: "How long the model thinks: low, medium or high."},
+			{Key: ReviewSearches, Label: "Web search", Kind: SwitchOption, Default: optionOff, Help: "Let the agent search the web for public facts, such as how a library behaves. It opens no address itself and is told to keep your code out of a search, which nothing enforces."},
 			{Key: ReviewLargest, Label: "Largest size", Kind: NumberOption, Default: "100000", Unit: "lines", Low: 100, High: 100_000, Help: "A pull request with more changed lines is not reviewed, and your chat says so. From 100 to 100000. A large one takes many model calls."},
 			{Key: ReviewDaily, Label: "Reviews a day", Kind: NumberOption, Default: "100", Low: 1, High: 1000, Help: "The most reviews in a day, from 1 to 1000. The rest wait until tomorrow."},
 		}},
