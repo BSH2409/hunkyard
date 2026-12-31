@@ -36,12 +36,11 @@ func claudeModMarketplaceDir(home string) string {
 const claudeToolsAdded = "Added Hunkyard tools to Claude Code. New sessions have the Yard and the animated status line; hunkyard tools lists the rest.\n"
 
 func switchClaudeTool(home, id string, on bool) error {
-	for _, tool := range tools.Catalog {
-		if tool.ID == id && !tool.IsOptional {
-			return fmt.Errorf("%s is always on", tool.Name)
-		}
+	tool := tools.Find(id)
+	if !tool.IsOptional {
+		return fmt.Errorf("%s is always on", tool.Name)
 	}
-	if on {
+	if on && !tool.IsInPreferenceHooks {
 		if err := installClaudeTools(home); err != nil {
 			return err
 		}

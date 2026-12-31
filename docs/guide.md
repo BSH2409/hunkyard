@@ -103,6 +103,7 @@ Hunkyard tools are additions to Claude Code and [Codex](#hunkyard-tools-in-codex
 | `secret-guard` | optional | Blocks reading `.env` files, private keys and credential files | optional |
 | `handoff` | optional | `/hunkyard handoff` gives the command that continues the session in Codex | `hunkyard handoff` in a terminal |
 | `tests` | optional | Your test command runs after a turn that edited files, and a failure goes back to the agent once | optional |
+| `grill-me` | optional | The agent [interviews you](#grill-me) before it builds: when you type "grill me", and once in a session when a long message asks for a change | optional |
 | `notify` | optional | Claude messages your chat when you are away and it needs you, or long work has finished or failed | |
 
 ```sh
@@ -131,6 +132,9 @@ In the list, `←` and `→` choose the agent, `enter` turns the selected tool o
 | `secret-guard.allow` | | files it may read although they look like secrets |
 | `tests.command` | | the test command of the current repository |
 | `tests.minutes` | `2` | how long the tests may take, 1 to 9 minutes; at most 2 in Codex |
+| `grill-me.long-requests` | `on` | also start by itself when a long message asks for a change |
+| `grill-me.words` | `80` | how many words make a message long, 20 to 600 |
+| `grill-me.questions` | `1` | how many questions one message may ask, 1 to 5 |
 | `notify.webhook` | | where the messages go |
 | `notify.quiet-minutes` | `3` | how long you must not have typed before a message is sent, 1 to 120 minutes |
 
@@ -165,6 +169,12 @@ While the tool is on, Claude's instructions tell it to message you when you seem
 
 Claude decides when to send, and a permission prompt sends nothing. If you only watch the session for longer than that, you can get a message. You answer in Claude Code, because a webhook cannot receive replies. The URL lets anyone post to that space, so it stays in `~/.hunkyard/tools.json`, readable only by you: Hunkyard shows only its host, leaves it out of Claude's instructions, and refuses an agent that tries to change it. `hunkyard tools notify --clear` removes it. A folder named `notify` is reviewed with `hunkyard ./notify`.
 
+<a id="grill-me"></a>**Grill me.** Off until you turn it on. The agent then reads the code first and asks you for the decisions that only you can make, one at a time and each with a recommended answer, before it changes anything. At the end it lists the decisions and the defaults it took. Type `go` at any point to skip the rest.
+
+An interview starts when you type "grill me", in a message of any length, or by itself when a message of 80 words or more asks for a change. That happens once in a session. Questions, reviews, requests to fix or look into something, messages over 600 words, and those that say "no questions" do not start one. While an interview is open, [long messages](#restate-prompts) are not restated, because a restatement tells the agent to carry on without waiting. The first file the agent edits, or your `go`, ends it.
+
+Hunkyard's [preference hooks](#hooks-and-delivery) add the instruction to your prompt, so the tool needs those and no plugin. Scripted runs such as `claude -p` never get it. The idea comes from Matt Pocock's [`grill-me` skill](https://github.com/mattpocock/skills), which works beside it.
+
 **Updates.** `/hunkyard tools` has a button for each update. It installs without questions: `hunkyard update --yes` for a release, and `hunkyard preferences pack update --yes` for the packs, whose new rules then reach your agent. To read the rules first, run `hunkyard preferences pack update --json`, which only shows them. With the plugin on, Hunkyard looks for a release and fetches the sources of your installed packs at most once a day; `no_update_check` turns both off. Releases are offered on release installs only.
 
 **The Yard.** The separate `hunkyard-yard` plugin adds the same `/yard`, and a row above the prompt when maintenance or polish is due, so this tool stays off while that plugin is enabled.
@@ -173,7 +183,7 @@ The plugin needs Claude Code 2.1.287 or later. It is installed in the Claude Cod
 
 ### Hunkyard tools in Codex
 
-`undo`, `command-guard`, `secret-guard` and `tests` work in Codex too, each with its own switch: `hunkyard tools on undo --host codex`, or the Codex column of `hunkyard tools` and `/hunkyard tools`. The first one you switch on installs a Codex plugin, also named `hunkyard-tools`, which holds only hooks.
+`undo`, `command-guard`, `secret-guard`, `tests` and `grill-me` work in Codex too, each with its own switch: `hunkyard tools on undo --host codex`, or the Codex column of `hunkyard tools` and `/hunkyard tools`. The first one you switch on, other than `grill-me`, installs a Codex plugin, also named `hunkyard-tools`, which holds only hooks.
 
 **Trust.** Codex runs a plugin's hooks once you trust them. It asks when it next starts, and `/hooks` shows them later. Until then the tools show `needs setup` in a terminal and `needs approval` in Claude Code. Switching tools never asks again; an update asks again only when it changes the plugin itself.
 
@@ -435,7 +445,7 @@ hunkyard preferences guard preview GUARD_ID --cwd REPO --json         # try a sa
 
 ### Restating long prompts
 
-A long message typed quickly can hold several requests in everyday words. Set `"restate_prompt_words": 40` in `~/.hunkyard.config.json` to have the agent open its answer to any prompt of 40 words or more with a numbered list of the requests it understood, using the established engineering terms, and a line naming the practice it will work by, such as test-driven development. It then carries on, and asks first only when a wrong reading would be hard to undo.
+<a id="restate-prompts"></a>A long message typed quickly can hold several requests in everyday words. Set `"restate_prompt_words": 40` in `~/.hunkyard.config.json` to have the agent open its answer to any prompt of 40 words or more with a numbered list of the requests it understood, using the established engineering terms, and a line naming the practice it will work by, such as test-driven development. It then carries on, and asks first only when a wrong reading would be hard to undo.
 
 Your message reaches the agent as you typed it, and wins where the list differs. Text pasted as an attachment does not count towards the length, and a prompt over 600 words, or one sent by a script, is left alone. The setting is global only and off by default.
 

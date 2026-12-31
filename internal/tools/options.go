@@ -38,6 +38,10 @@ const (
 	CommandGuardPushes   = "command-guard.force-pushes"
 	CommandGuardFolders  = "command-guard.folders"
 
+	GrillMeLongRequests = "grill-me.long-requests"
+	GrillMeWords        = "grill-me.words"
+	GrillMeQuestions    = "grill-me.questions"
+
 	SecretGuardProtect = "secret-guard.protect"
 	SecretGuardAllow   = "secret-guard.allow"
 

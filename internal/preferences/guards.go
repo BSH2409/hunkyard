@@ -254,6 +254,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 	}
 	s.traceIdentity(textField(payload["session_id"]), "")
 	if editTools[textField(payload["tool_name"])] {
+		s.endInterview(textField(payload["session_id"]))
 		if output := s.injectEditRules(response, payload); output != nil {
 			response["hookSpecificOutput"] = output
 		}

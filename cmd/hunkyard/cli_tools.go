@@ -33,7 +33,7 @@ var toolsUsage = `Usage: hunkyard tools [--json] [--no-mouse]
 List Hunkyard's tools for Claude Code and Codex, switch the optional ones and
 change their options. Without a terminal, or with --json, print them instead.
 --host is claude unless you name codex, which has undo, command-guard,
-secret-guard and tests.
+secret-guard, tests and grill-me.
 
 Optional:
 ` + toolSummaries(true) + `
@@ -68,6 +68,11 @@ func toolSummaries(isOptional bool) string {
 type hostTools struct{ home string }
 
 func (h hostTools) Switch(host tools.Host, id string, on bool) error {
+	if on && tools.Find(id).IsInPreferenceHooks {
+		if state := preferenceHookState(host); state.State != toolstui.On {
+			return errors.New(state.Detail)
+		}
+	}
 	if host == tools.Codex {
 		return switchCodexTool(h.home, id, on)
 	}
@@ -121,21 +126,14 @@ func (h hostTools) Tools() ([]toolstui.Row, error) {
 	switches, err := tools.Read(tools.File(h.home))
 	codexStates := codexToolStates(h.home, switches)
 	_, claudeErr := exec.LookPath("claude")
-	isInstalled := pluginIsEnabled(claudeProfileInUse(), claudeToolsPlugin)
+	isPluginEnabled := pluginIsEnabled(claudeProfileInUse(), claudeToolsPlugin)
 	var rows []toolstui.Row
 	for _, tool := range tools.Catalog {
 		row := toolstui.Row{ID: tool.ID, Name: tool.Name, IsOptional: tool.IsOptional, IsOptionalInCodex: tool.IsOptionalInCodex,
-			Claude: toolstui.HostState{State: toolstui.Off}, Codex: codexStates[tool.ID],
+			Claude: claudeToolState(tool, switches, isPluginEnabled), Codex: codexStates[tool.ID],
 			Summary: tool.Summary, Options: h.options(tool, switches)}
-		switch isOn := !tool.IsOptional || switches.IsOn(tools.Claude, tool.ID); {
-		case claudeErr != nil:
+		if claudeErr != nil {
 			row.Claude = toolstui.HostState{State: toolstui.NotAvailable, Detail: "The claude command is not on PATH"}
-		case isOn && !isInstalled:
-			row.Claude.Detail = "The plugin is not enabled in this Claude Code profile. Run: hunkyard install claude-tools"
-		case !tool.IsOptional:
-			row.Claude.State = toolstui.AlwaysOn
-		case isOn:
-			row.Claude.State = toolstui.On
 		}
 		for _, option := range row.Options {
 			for _, host := range []*toolstui.HostState{&row.Claude, &row.Codex} {
@@ -149,7 +147,33 @@ func (h hostTools) Tools() ([]toolstui.Row, error) {
 	return rows, err
 }
 
-// codexToolStates starts Codex only when a tool is on there.
+func claudeToolState(tool tools.Tool, switches tools.Switches, isPluginEnabled bool) toolstui.HostState {
+	switch {
+	case tool.IsOptional && !switches.IsOn(tools.Claude, tool.ID):
+		return toolstui.HostState{State: toolstui.Off}
+	case tool.IsInPreferenceHooks:
+		return preferenceHookState(tools.Claude)
+	case !isPluginEnabled:
+		return toolstui.HostState{State: toolstui.Off, Detail: "The plugin is not enabled in this Claude Code profile. Run: hunkyard install claude-tools"}
+	case !tool.IsOptional:
+		return toolstui.HostState{State: toolstui.AlwaysOn}
+	}
+	return toolstui.HostState{State: toolstui.On}
+}
+
+// preferenceHookState is the state of a tool that is switched on and runs in
+// the preference hooks.
+func preferenceHookState(host tools.Host) toolstui.HostState {
+	if file, err := preferences.HookFile(string(host)); err == nil {
+		hooks, _ := os.ReadFile(file)
+		if strings.Contains(string(hooks), " preferences hook --event UserPromptSubmit ") {
+			return toolstui.HostState{State: toolstui.On}
+		}
+	}
+	return toolstui.HostState{State: toolstui.Off, Detail: fmt.Sprintf("Hunkyard's hooks are missing in %s. Run: hunkyard preferences install-hook --host %s", host.Name(), host)}
+}
+
+// codexToolStates starts Codex only when a tool of the plugin is on there.
 func codexToolStates(home string, switches tools.Switches) map[string]toolstui.HostState {
 	on, off := toolstui.HostState{State: toolstui.On}, toolstui.HostState{State: toolstui.Off}
 	if _, err := exec.LookPath("codex"); err != nil {
@@ -167,8 +191,10 @@ func codexToolStates(home string, switches tools.Switches) map[string]toolstui.H
 	}
 	states := map[string]toolstui.HostState{}
 	for _, tool := range tools.Catalog {
-		switch {
-		case tool.IsOptionalInCodex && switches.IsOn(tools.Codex, tool.ID):
+		switch isOn := switches.IsOn(tools.Codex, tool.ID); {
+		case tool.IsInPreferenceHooks && isOn && off.State == toolstui.Off:
+			states[tool.ID] = preferenceHookState(tools.Codex)
+		case tool.IsOptionalInCodex && isOn:
 			states[tool.ID] = on
 		case tool.IsOptionalInCodex:
 			states[tool.ID] = off

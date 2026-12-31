@@ -402,7 +402,12 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": context + hints.text}
 		health["context_emitted"] = true
 	}
-	for _, cue := range []string{s.restateCue(authored, payload), s.correctionCue(authored, payload)} {
+	openingCue := s.interviewCue(authored, payload, &state)
+	if openingCue == "" && !state.IsInterviewing {
+		// It tells the agent not to wait, which an interview does.
+		openingCue = s.restateCue(authored, payload)
+	}
+	for _, cue := range []string{openingCue, s.correctionCue(authored, payload)} {
 		if cue == "" {
 			continue
 		}
@@ -442,6 +447,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			stored.TurnDiffDigest = turnDigest
 			stored.TurnAddedLines = baseline
 			stored.TurnStart = start
+			stored.IsInterviewing, stored.HasInterviewed = state.IsInterviewing, state.HasInterviewed
 			if interrupted {
 				stored.InterruptedAt = ""
 			}
