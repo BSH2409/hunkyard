@@ -11,6 +11,7 @@ import (
 var (
 	partlyReviewed   = webhook.Status{Label: "Partly reviewed", Color: "#b06000", Icon: "rate_review"}
 	readyToApprove   = webhook.Status{Label: "Ready to approve", Color: "#188038", Icon: "check_circle"}
+	lookFirst        = webhook.Status{Label: "Look before you approve", Color: "#b06000", Icon: "rate_review"}
 	changesRequested = webhook.Status{Label: "Changes requested", Color: "#b06000", Icon: "rate_review"}
 	trial            = webhook.Status{Label: "Trial, nothing posted", Color: "#1a73e8", Icon: "science"}
 	outdated         = webhook.Status{Label: "New commits since my review", Color: "#5f6368", Icon: "history"}
@@ -55,9 +56,12 @@ func (r *Record) resultMessage(status webhook.Status, asked Request, head string
 	if status == partlyReviewed {
 		review.Text = "Nothing in what I read stops a deployment."
 	}
+	if status == lookFirst {
+		review.Text = "I found something that could go wrong, but could not confirm it. Look at it before you approve."
+	}
 	if pull.Head != head {
 		notes = append([]string{fmt.Sprintf("This is about commit %.7s. There are newer commits, which I have not reviewed.", head)}, notes...)
-		if status == readyToApprove {
+		if status == readyToApprove || status == lookFirst {
 			status, review.Text = outdated, "Nothing in the commit I reviewed stops a deployment. Look at the newer ones before you approve."
 		}
 	}

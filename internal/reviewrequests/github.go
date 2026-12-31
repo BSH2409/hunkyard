@@ -47,6 +47,9 @@ type Request struct {
 	At         time.Time `json:"at"`
 }
 
+// isOwn is true when the account asked itself, which is on purpose.
+func (r Request) isOwn() bool { return strings.EqualFold(r.By, r.Account) }
+
 type pullRequest struct {
 	Title, Description, URL, Author, Head, MergeBase string
 	IsOpen                                           bool

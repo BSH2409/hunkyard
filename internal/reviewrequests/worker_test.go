@@ -203,6 +203,50 @@ func TestAskingAgain(t *testing.T) {
 	d.expect("Ready to approve", "Asked again, nothing changed", "Ready to approve")
 }
 
+func TestAskingYourselfAgainReviewsTheSameCommitAgain(t *testing.T) {
+	d := startDesk(t, posting, fakeEvent{"E1", "octocat", "octocat", time.Now()})
+	d.findsABug()
+	for i := range 3 {
+		if i > 0 {
+			d.github.change(func(state *fakeGitHub) {
+				state.Pulls[0].Events = append(state.Pulls[0].Events, fakeEvent{fmt.Sprintf("E%d", i+1), "octocat", "octocat", time.Now()})
+			})
+		}
+		d.run()
+		d.run()
+	}
+	d.expect("Changes requested", "Changes requested", "Changes requested")
+	if d.reviews() != 3 || len(d.github.reviews()) != 3 {
+		t.Errorf("%d reviews, %d posts", d.reviews(), len(d.github.reviews()))
+	}
+}
+
+func TestAnEarlierReviewOfTheCommitDoesNotHideALostOne(t *testing.T) {
+	d := startDesk(t, posting)
+	d.findsABug()
+	d.run()
+	d.change(func(record *Record) {
+		record.add(Request{ID: "E2", Kind: Requested, Repository: record.Repository, Number: record.Number, Title: record.Title, URL: record.URL, Head: record.Head, Account: "octocat", By: "octocat", At: time.Now()}, time.Now())
+		record.Posting = &Posting{Account: "octocat", Head: record.Head, Mark: "another"}
+	})
+	d.run()
+	d.expect("Changes requested", "Changes requested")
+	if posts := len(d.github.reviews()); posts != 2 {
+		t.Errorf("%d posts", posts)
+	}
+}
+
+func TestAnUnconfirmedProblemIsLookedAtBeforeApproving(t *testing.T) {
+	d := startDesk(t, posting)
+	d.findsABug()
+	d.agent.answer("verdicts", `{"verdicts":[{"number":1,"is_confirmed":false,"breaks_production":true}]}`)
+	d.run()
+	d.expect("Look before you approve")
+	if len(d.github.reviews()) != 0 || !strings.Contains(d.messages[0], "The total is wrong") {
+		t.Errorf("%d posts, %q", len(d.github.reviews()), d.messages[0])
+	}
+}
+
 func TestRequestsDuringAReviewAreAnsweredByIt(t *testing.T) {
 	d := startDesk(t, posting)
 	d.during("ask")
@@ -220,7 +264,7 @@ func TestAPushDuringAReviewStartsItOnceMore(t *testing.T) {
 	d.during("push")
 	d.run()
 	d.expect("Changes requested")
-	if d.reviews() != 2 || len(d.github.reviews()) != 1 || !strings.Contains(d.github.reviews()[0].Text, os.Getenv("FAKE_NEW_HEAD")) {
+	if d.reviews() != 2 || len(d.github.reviews()) != 1 || !strings.Contains(d.github.reviews()[0].Payload, os.Getenv("FAKE_NEW_HEAD")) {
 		t.Errorf("%d reviews, posted %+v", d.reviews(), d.github.reviews())
 	}
 }
@@ -234,7 +278,7 @@ func TestAnAuthorWhoKeepsPushingStillGetsAReview(t *testing.T) {
 	d.during("push")
 	d.run()
 	d.expect("Changes requested")
-	if posted := d.github.reviews(); len(posted) != 1 || !strings.Contains(posted[0].Text, reviewed) || !strings.Contains(d.messages[0], "newer commits") {
+	if posted := d.github.reviews(); len(posted) != 1 || !strings.Contains(posted[0].Payload, reviewed) || !strings.Contains(d.messages[0], "newer commits") {
 		t.Errorf("posted %+v, message %q", posted, d.messages)
 	}
 }

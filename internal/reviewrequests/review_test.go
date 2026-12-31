@@ -157,6 +157,27 @@ func TestAnUnconfirmedFindingDoesNotBlock(t *testing.T) {
 	}
 }
 
+func TestASuggestionThatBreaksProductionIsABug(t *testing.T) {
+	fake := startAgent(t, "codex")
+	suggested := func(title string) reported {
+		return reported{Path: "cart.go", Line: 3, Kind: suggestion, Title: title, Explanation: "It counts twice."}
+	}
+	fake.answer("findings", findingsJSON(t, suggested("confirmed"), suggested("unconfirmed"), suggested("cleaner")))
+	fake.answer("verdicts", `{"verdicts":[{"number":1,"is_confirmed":true,"breaks_production":true},{"number":2,"is_confirmed":false,"breaks_production":true},{"number":3,"is_confirmed":true,"breaks_production":false}]}`)
+	findings, err := reviewWith(t, "codex")
+	if err != nil || len(findings) != 3 {
+		t.Fatalf("%+v, %v", findings, err)
+	}
+	for i, want := range []struct {
+		kind       string
+		isBlocking bool
+	}{{bug, true}, {bug, false}, {suggestion, false}} {
+		if findings[i].Kind != want.kind || findings[i].isBlocking() != want.isBlocking {
+			t.Errorf("%s: %s, blocks %v", findings[i].Title, findings[i].Kind, findings[i].isBlocking())
+		}
+	}
+}
+
 func TestThePullRequestIsMarkedAsData(t *testing.T) {
 	fake := startAgent(t, "codex")
 	pull := examplePull

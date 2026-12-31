@@ -31,7 +31,7 @@ type sentReview struct {
 func posted(t *testing.T, github gitHubFolder, findings ...Finding) (sentReview, int) {
 	t.Helper()
 	pull := examplePull
-	_, withheld, err := octocat.requestChanges(context.Background(), "example/shop", 101, pull, exampleCheckout(t), findings)
+	_, withheld, err := octocat.requestChanges(context.Background(), "example/shop", 101, pull, exampleCheckout(t), findings, "mark")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestAReviewRequestsChangesOnTheChangedLines(t *testing.T) {
 			t.Errorf("%q is not in %q", part, second.Body)
 		}
 	}
-	for part, isIncluded := range map[string]bool{"A line out of sight": true, "`cart.go:90`": true, "unconfirmed": false, "request my review again": true, reviewMark("b"): true} {
+	for part, isIncluded := range map[string]bool{"A line out of sight": true, "`cart.go:90`": true, "unconfirmed": false, "request my review again": true, reviewMark("mark"): true} {
 		if strings.Contains(sent.Body, part) != isIncluded {
 			t.Errorf("%q in the body %q: %v", part, sent.Body, !isIncluded)
 		}
@@ -146,7 +146,7 @@ func TestAReviewStaysBelowTheLimitOfGitHub(t *testing.T) {
 		findings = append(findings, finding)
 	}
 	sent, _ := posted(t, github, findings...)
-	if len(sent.Body) > 65_536 || !strings.Contains(sent.Body, "more findings are not listed here") || !strings.Contains(sent.Body, reviewMark("b")) || strings.Contains(sent.Body, "Optional.") {
+	if len(sent.Body) > 65_536 || !strings.Contains(sent.Body, "more findings are not listed here") || !strings.Contains(sent.Body, reviewMark("mark")) || strings.Contains(sent.Body, "Optional.") {
 		t.Errorf("%d bytes, %.300q", len(sent.Body), sent.Body)
 	}
 }

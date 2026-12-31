@@ -27,7 +27,7 @@ const (
 	scopeSchema    = `{"type":"object","additionalProperties":false,"required":["packs","guides"],"properties":{"packs":{"type":"array","items":{"type":"string"}},"guides":{"type":"array","items":{"type":"string"}}}}`
 	accessSchema   = `{"type":"object","additionalProperties":false,"required":["first","second"],"properties":{"first":{"type":"string"},"second":{"type":"string"}}}`
 	findingsSchema = `{"type":"object","additionalProperties":false,"required":["findings","not_read"],"properties":{"not_read":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","kind","title","explanation","suggestion","rule","quote"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"kind":{"type":"string","enum":["bug","security","data_loss","missing_behaviour","convention","guidance_conflict","suggestion"]},"title":{"type":"string"},"explanation":{"type":"string"},"suggestion":{"type":"string"},"rule":{"type":"string"},"quote":{"type":"string"}}}}}}`
-	verdictsSchema = `{"type":"object","additionalProperties":false,"required":["verdicts"],"properties":{"verdicts":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["number","is_confirmed"],"properties":{"number":{"type":"integer"},"is_confirmed":{"type":"boolean"}}}}}}`
+	verdictsSchema = `{"type":"object","additionalProperties":false,"required":["verdicts"],"properties":{"verdicts":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["number","is_confirmed","breaks_production"],"properties":{"number":{"type":"integer"},"is_confirmed":{"type":"boolean"},"breaks_production":{"type":"boolean"}}}}}}`
 	intentsSchema  = `{"type":"object","additionalProperties":false,"required":["intents"],"properties":{"intents":{"type":"array","items":{"type":"string","enum":["asks","hold","other"]}}}}`
 
 	findingLimit = 50
@@ -58,6 +58,7 @@ type Finding struct {
 }
 
 const (
+	bug              = "bug"
 	convention       = "convention"
 	guidanceConflict = "guidance_conflict"
 	suggestion       = "suggestion"
@@ -66,6 +67,11 @@ const (
 // isBlocking findings stop a deployment.
 func (f Finding) isBlocking() bool {
 	return f.IsConfirmed && f.Kind != suggestion && f.Kind != guidanceConflict
+}
+
+// isDoubtfulProblem is true for something that could go wrong, but was not confirmed.
+func (f Finding) isDoubtfulProblem() bool {
+	return !f.IsConfirmed && !slices.Contains([]string{suggestion, guidanceConflict, convention}, f.Kind)
 }
 
 // reported is a finding as the agent writes it: Rule is an ID or a path.
@@ -274,16 +280,15 @@ func contains(text, quote string) bool {
 	return len(quote) >= 12 && strings.Contains(strings.Join(strings.Fields(text), " "), quote)
 }
 
-// confirm has a second look, which tries to disprove everything but suggestions.
+// confirm has a second look, which tries to disprove the findings. A suggestion about
+// something that breaks is a bug that the first look was too careful about.
 func (a agent) confirm(ctx context.Context, findings []Finding, copied checkout, standards, subject string) error {
+	if len(findings) == 0 {
+		return nil
+	}
 	var claims []map[string]any
 	for i, finding := range findings {
-		if finding.Kind != suggestion {
-			claims = append(claims, map[string]any{"number": i + 1, "finding": finding})
-		}
-	}
-	if len(claims) == 0 {
-		return nil
+		claims = append(claims, map[string]any{"number": i + 1, "finding": finding})
 	}
 	encoded, err := json.MarshalIndent(claims, "", "  ")
 	if err != nil {
@@ -291,8 +296,9 @@ func (a agent) confirm(ctx context.Context, findings []Finding, copied checkout,
 	}
 	var answer struct {
 		Verdicts []struct {
-			Number      int
-			IsConfirmed bool `json:"is_confirmed"`
+			Number           int
+			IsConfirmed      bool `json:"is_confirmed"`
+			BreaksProduction bool `json:"breaks_production"`
 		}
 	}
 	prompt := instructions("check") + "\n" + standards + "\n# The findings\n\n" + string(encoded) + "\n\n" + subject
@@ -301,7 +307,11 @@ func (a agent) confirm(ctx context.Context, findings []Finding, copied checkout,
 	}
 	for _, verdict := range answer.Verdicts {
 		if verdict.Number >= 1 && verdict.Number <= len(findings) {
-			findings[verdict.Number-1].IsConfirmed = verdict.IsConfirmed
+			finding := &findings[verdict.Number-1]
+			finding.IsConfirmed = verdict.IsConfirmed
+			if finding.Kind == suggestion && verdict.BreaksProduction {
+				finding.Kind = bug
+			}
 		}
 	}
 	return nil

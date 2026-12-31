@@ -37,7 +37,7 @@ type reviewComment struct {
 // requestChanges is the only thing that is ever written to GitHub. It returns the
 // text it posted, or nothing when no finding stops the deployment, and how many
 // findings it kept back because they seem to have a credential in them.
-func (a account) requestChanges(ctx context.Context, repository string, number int, pull pullRequest, copied checkout, findings []Finding) (string, int, error) {
+func (a account) requestChanges(ctx context.Context, repository string, number int, pull pullRequest, copied checkout, findings []Finding, mark string) (string, int, error) {
 	withheld := 0
 	findings = slices.DeleteFunc(slices.Clone(findings), func(finding Finding) bool {
 		if !finding.isBlocking() && (finding.Kind != guidanceConflict || !finding.IsConfirmed) {
@@ -62,19 +62,19 @@ func (a account) requestChanges(ctx context.Context, repository string, number i
 		return "", withheld, err
 	}
 	address = fmt.Sprintf("%s/pulls/%d/reviews", address, number)
-	text, err := a.post(ctx, address, pull.Head, findings, copied.shown)
+	text, err := a.post(ctx, address, pull.Head, mark, findings, copied.shown)
 	if err != nil && strings.Contains(err.Error(), "HTTP 422") {
 		// GitHub refuses the whole review for one line that its own diff leaves out.
-		text, err = a.post(ctx, address, pull.Head, findings, nil)
+		text, err = a.post(ctx, address, pull.Head, mark, findings, nil)
 	}
 	return text, withheld, err
 }
 
-func reviewMark(head string) string { return "<!-- review of " + head + " -->" }
+func reviewMark(mark string) string { return "<!-- review " + mark + " -->" }
 
 // post puts a finding on its line when the diff shows it, and otherwise in the text
 // of the review.
-func (a account) post(ctx context.Context, address, head string, findings []Finding, shown map[string]map[int]bool) (string, error) {
+func (a account) post(ctx context.Context, address, head, mark string, findings []Finding, shown map[string]map[int]bool) (string, error) {
 	var body, posted strings.Builder
 	body.WriteString("This should not be deployed yet.\n")
 	comments := []reviewComment{}
@@ -98,7 +98,7 @@ func (a account) post(ctx context.Context, address, head string, findings []Find
 	if leftOut > 0 {
 		fmt.Fprintf(&body, "\n%d more findings are not listed here.\n", leftOut)
 	}
-	fmt.Fprintf(&body, "\nPush a fix and request my review again for another look.\n%s", reviewMark(head))
+	fmt.Fprintf(&body, "\nPush a fix and request my review again for another look.\n%s", reviewMark(mark))
 	posted.WriteString(body.String())
 	for _, comment := range comments {
 		fmt.Fprintf(&posted, "\n\n%s:%d\n%s", comment.Path, comment.Line, comment.Body)
@@ -114,7 +114,7 @@ func (a account) post(ctx context.Context, address, head string, findings []Find
 }
 
 // arrived finds the text of a review for which GitHub gave no answer.
-func (a account) arrived(ctx context.Context, repository string, number int, head string) (string, bool, error) {
+func (a account) arrived(ctx context.Context, repository string, number int, mark string) (string, bool, error) {
 	address, err := repositoryAddress(repository)
 	if err != nil {
 		return "", false, err
@@ -124,7 +124,7 @@ func (a account) arrived(ctx context.Context, repository string, number int, hea
 		return "", false, err
 	}
 	at := slices.IndexFunc(reviews, func(review remark) bool {
-		return strings.EqualFold(review.User.Login, a.login) && strings.Contains(review.Body, reviewMark(head))
+		return strings.EqualFold(review.User.Login, a.login) && strings.Contains(review.Body, reviewMark(mark))
 	})
 	if at < 0 {
 		return "", false, nil

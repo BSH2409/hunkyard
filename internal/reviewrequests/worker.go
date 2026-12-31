@@ -2,11 +2,13 @@ package reviewrequests
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
@@ -257,7 +259,7 @@ func (w *worker) review(ctx context.Context, record Record) error {
 	switch {
 	case !pull.IsOpen:
 		return end(func(record *Record) { record.dismiss(time.Now()) })
-	case pull.Head == record.HandledHead:
+	case pull.Head == record.HandledHead && !slices.ContainsFunc(record.Waiting, Request.isOwn):
 		return end(func(record *Record) {
 			if record.RepeatedHead != pull.Head {
 				record.Unsent = append(record.Unsent, record.message(nothingChanged,
@@ -437,17 +439,21 @@ func (w *worker) conclude(ctx context.Context, signedIn account, record Record, 
 		notes = append(notes, fmt.Sprintf("I did not get through all of it: %d of the pieces of its diff are not reviewed. Look at the rest yourself.", len(unread)))
 	}
 	if !slices.ContainsFunc(findings, Finding.isBlocking) {
+		if status == readyToApprove && slices.ContainsFunc(findings, Finding.isDoubtfulProblem) {
+			status = lookFirst
+		}
 		return w.finish(record, status, reviewed.Head, pull, findings, "", notes)
 	}
 	if !posts {
 		return w.finish(record, trial, reviewed.Head, pull, findings, "", notes)
 	}
+	mark := strings.ToLower(rand.Text())
 	if err := stored(w.change(record, func(record *Record) {
-		record.Findings, record.Posting = findings, &Posting{Account: signedIn.login, Head: reviewed.Head}
+		record.Findings, record.Posting = findings, &Posting{Account: signedIn.login, Head: reviewed.Head, Mark: mark}
 	})); err != nil {
 		return err
 	}
-	posted, withheld, err := signedIn.requestChanges(ctx, record.Repository, record.Number, reviewed, copied, findings)
+	posted, withheld, err := signedIn.requestChanges(ctx, record.Repository, record.Number, reviewed, copied, findings, mark)
 	if err != nil {
 		return err
 	}
@@ -468,7 +474,7 @@ func (w *worker) resume(ctx context.Context, record Record, pull pullRequest) (h
 	if err != nil {
 		return false, err
 	}
-	posted, hasArrived, err := signedIn.arrived(ctx, record.Repository, record.Number, record.Posting.Head)
+	posted, hasArrived, err := signedIn.arrived(ctx, record.Repository, record.Number, record.Posting.Mark)
 	if err != nil {
 		return false, err
 	}

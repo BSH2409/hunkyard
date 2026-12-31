@@ -61,6 +61,7 @@ type Record struct {
 type Posting struct {
 	Account string `json:"account"`
 	Head    string `json:"head"`
+	Mark    string `json:"mark"` // tells it from other reviews of the same commit
 }
 
 func (r *Record) add(request Request, now time.Time) {
@@ -73,7 +74,7 @@ func (r *Record) add(request Request, now time.Time) {
 	switch {
 	case r.State == Running:
 		r.Next = append(r.Next, request)
-	case r.Head != r.HandledHead || r.Head != r.RepeatedHead:
+	case r.Head != r.HandledHead || r.Head != r.RepeatedHead || request.isOwn():
 		r.Waiting = append(r.Waiting, request)
 		r.State = Queued
 	}
