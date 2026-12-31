@@ -34,7 +34,7 @@ func IsUserOnly(commands []shellscript.Command) bool {
 		namesGuard := slices.Contains(operands, tools.CommandGuard) || slices.Contains(operands, tools.SecretGuard)
 		if at > 0 && len(words) > at+2 && slices.Contains([]string{"set", tools.TurnTests, tools.Notify}, words[at+1]) {
 			// Only here the name counts: "tools set", "tools tests" and the like are folders in many commands.
-			return strings.HasPrefix(path.Base(words[at-1]), "hunkyard") || strings.Contains(words[at-1], shellscript.Unresolved)
+			return strings.HasPrefix(path.Base(words[at-1]), "hunkyard") || shellscript.IsUnresolved(words[at-1])
 		}
 		return slices.Contains(operands, "allow") || namesGuard && slices.Contains(operands, "off")
 	})

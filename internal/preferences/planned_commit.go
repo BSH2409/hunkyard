@@ -93,7 +93,7 @@ func readAddCommand(words []string) (add addCommand) {
 			return arg == long || !strings.HasPrefix(arg, "--") && strings.Contains(arg, short)
 		}
 		switch {
-		case strings.Contains(arg, shellscript.Unresolved):
+		case shellscript.IsUnresolved(arg):
 		case !strings.HasPrefix(arg, "-"):
 			add.specs = append(add.specs, arg)
 		default:
@@ -150,7 +150,7 @@ func unstagedSpecs(words []string) []string {
 	var specs []string
 	for i, arg := range words[1:] {
 		switch {
-		case strings.Contains(arg, shellscript.Unresolved):
+		case shellscript.IsUnresolved(arg):
 			return nil
 		case words[0] == "reset" && arg == "HEAD" && !slices.Contains(words[1:i+1], "--"):
 		case !strings.HasPrefix(arg, "-"):
@@ -261,7 +261,7 @@ func filesWrittenBy(run shellscript.Command, dir string) []string {
 	}
 	resolved := []string{}
 	for _, file := range files {
-		if !strings.Contains(file, shellscript.Unresolved) {
+		if !shellscript.IsUnresolved(file) {
 			resolved = append(resolved, shellscript.Resolve(dir, file))
 		}
 	}
@@ -283,7 +283,7 @@ func existingFiles(names []string, dir string) []string {
 
 func copyDestinations(args []string, dir string) []string {
 	names := operands(shellscript.ExpandAlternatives(args))
-	if len(names) < 2 || slices.ContainsFunc(names, func(name string) bool { return strings.Contains(name, shellscript.Unresolved) }) {
+	if len(names) < 2 || slices.ContainsFunc(names, shellscript.IsUnresolved) {
 		return nil
 	}
 	sources, target := names[:len(names)-1], shellscript.Resolve(dir, names[len(names)-1])

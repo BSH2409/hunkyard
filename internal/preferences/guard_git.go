@@ -130,11 +130,11 @@ func parseCommitArgs(action *gitAction, run shellscript.Command) {
 			include = include || strings.Contains(flags, "i")
 		}
 	}
-	if !include && !slices.ContainsFunc(paths, func(name string) bool { return strings.Contains(name, shellscript.Unresolved) }) {
+	if !include && !slices.ContainsFunc(paths, shellscript.IsUnresolved) {
 		action.Paths = paths
 	}
 	// Format checks are skipped for a message only the shell can tell.
-	if message := strings.Join(messages, "\n\n"); message != "" && !strings.Contains(message, shellscript.Unresolved) {
+	if message := strings.Join(messages, "\n\n"); message != "" && !shellscript.IsUnresolved(message) {
 		action.Message = message
 	}
 }
@@ -145,13 +145,13 @@ func (a *gitAction) readMessageFile(name string, run shellscript.Command) {
 		text = run.Files[shellscript.Resolve(a.Dir, name)]
 		a.MessageFile = name
 	}
-	if !strings.Contains(text, shellscript.Unresolved) {
+	if !shellscript.IsUnresolved(text) {
 		a.Message = strings.TrimSpace(text)
 	}
 }
 
 func (a gitAction) messageIn(dir string) string {
-	if a.Message != "" || a.MessageFile == "" || strings.Contains(a.MessageFile, shellscript.Unresolved) {
+	if a.Message != "" || a.MessageFile == "" || shellscript.IsUnresolved(a.MessageFile) {
 		return a.Message
 	}
 	text, _ := os.ReadFile(shellscript.Resolve(dir, a.MessageFile))

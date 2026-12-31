@@ -13,10 +13,9 @@ type earlierStash struct{ isSaved, isApplied bool }
 
 // gitArguments leaves out names that only the shell can tell.
 func gitArguments(words []string, valued ...string) shellscript.Arguments {
-	isUnknown := func(name string) bool { return strings.Contains(name, shellscript.Unresolved) }
 	read := shellscript.ReadArguments(words, valued...)
-	read.Operands = slices.DeleteFunc(read.Operands, isUnknown)
-	read.Paths = slices.DeleteFunc(read.Paths, isUnknown)
+	read.Operands = slices.DeleteFunc(read.Operands, shellscript.IsUnresolved)
+	read.Paths = slices.DeleteFunc(read.Paths, shellscript.IsUnresolved)
 	return read
 }
 
@@ -135,7 +134,7 @@ func cleanLoss(repo repository, words []string) (string, error) {
 func cleanPreview(words []string) []string {
 	preview := []string{"clean", "--dry-run"}
 	for _, word := range words {
-		if strings.Contains(word, shellscript.Unresolved) {
+		if shellscript.IsUnresolved(word) {
 			continue
 		}
 		// Quiet, the preview would list nothing.

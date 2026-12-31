@@ -18,10 +18,8 @@ func CommandText(value any) string {
 			}
 		}
 		if len(parts) > 0 && interpreters[filepath.Base(parts[0])] {
-			for i := 1; i+1 < len(parts); i++ {
-				if strings.HasPrefix(parts[i], "-") && strings.HasSuffix(parts[i], "c") {
-					return parts[i+1]
-				}
+			if script, found := inlineScript(parts[1:]); found {
+				return script
 			}
 		}
 		return strings.Join(parts, " ")

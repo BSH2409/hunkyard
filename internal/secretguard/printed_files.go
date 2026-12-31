@@ -221,7 +221,7 @@ func expanded(folder string, names []string) []namedFile {
 	var files []namedFile
 	for _, name := range names {
 		switch {
-		case name == "" || strings.Contains(name, shellscript.Unresolved):
+		case name == "" || shellscript.IsUnresolved(name):
 		case strings.ContainsAny(name, "*?["):
 			matches, _ := filepath.Glob(shellscript.Resolve(folder, name))
 			for _, match := range matches {

@@ -22,15 +22,17 @@ type Command struct {
 	Files     map[string]string // the script's, by the end of it
 }
 
-// Unresolved starts text that only the running shell can tell.
-const Unresolved = "\x00"
+// unresolved starts text that only the running shell can tell.
+const unresolved = "\x00"
+
+func IsUnresolved(text string) bool { return strings.Contains(text, unresolved) }
 
 // One word that stands for several, from braces or a loop variable. It counts
 // as unresolved wherever ExpandAlternatives is not called.
 const (
-	alternativesStart = Unresolved + "{"
-	alternativesNext  = Unresolved + ","
-	alternativesEnd   = Unresolved + "}"
+	alternativesStart = unresolved + "{"
+	alternativesNext  = unresolved + ","
+	alternativesEnd   = unresolved + "}"
 	alternativesLimit = 64
 )
 
@@ -221,7 +223,10 @@ func (r *reader) cutHereDocument(indented bool) string {
 		after, found := strings.CutPrefix(candidate, terminator)
 		if found && (after == "" || after[0] == ')') {
 			r.source, r.at = rest[len(name[0]):line+1]+strings.TrimPrefix(document[start+len(text)-len(after):], "\n"), 0
-			return r.expandDocument(document[:start], name[4] != "" && name[3] == "")
+			if document = document[:start]; name[4] == "" || name[3] != "" {
+				return document
+			}
+			return r.expandDocument(document)
 		}
 		if !more {
 			break
@@ -232,10 +237,7 @@ func (r *reader) cutHereDocument(indented bool) string {
 	return ""
 }
 
-func (r *reader) expandDocument(document string, expands bool) string {
-	if !expands {
-		return document
-	}
+func (r *reader) expandDocument(document string) string {
 	inner := r.nested(document)
 	return inner.readExpanded(0)
 }
@@ -344,23 +346,23 @@ func (r *reader) readExpansion() string {
 		inner := r.nested(strings.ReplaceAll(quoted, "\\\x01", "`"))
 		inner.readList(0)
 		r.at = min(r.at+len(quoted)+2, len(r.source))
-		return Unresolved + rest[:min(len(quoted)+2, len(rest))]
+		return unresolved + rest[:min(len(quoted)+2, len(rest))]
 	case length > 0:
 		r.at += length + 1
-		return Unresolved + rest[:length+1]
+		return unresolved + rest[:length+1]
 	case strings.HasPrefix(rest, "$("):
 		r.at += 2
 		inner := r.readSubshell()
-		if len(inner.printed) == 1 && inner.printed[0] != Unresolved {
+		if len(inner.printed) == 1 && inner.printed[0] != unresolved {
 			return strings.TrimRight(inner.printed[0], "\n")
 		}
-		return Unresolved + strings.TrimSuffix(rest, r.source[r.at:])
+		return unresolved + strings.TrimSuffix(rest, r.source[r.at:])
 	case parameter != nil:
 		r.at += len(parameter[0])
 		if value, known := r.variables[parameter[1]+parameter[2]]; known {
 			return value
 		}
-		return Unresolved + parameter[0]
+		return unresolved + parameter[0]
 	}
 	r.at++
 	return "$"
@@ -406,7 +408,7 @@ func (r *reader) finishCommand(command pendingCommand) {
 	}
 	text, known := command.prints()
 	if !known {
-		text = Unresolved
+		text = unresolved
 	}
 	r.printed = append(r.printed, text)
 	r.write(command)
@@ -416,7 +418,7 @@ func (r *reader) finishCommand(command pendingCommand) {
 		r.assign(args)
 	case name == "for" && len(args) > 0:
 		delete(r.variables, args[0])
-		if values := ExpandAlternatives(args[1:]); len(values) > 1 && values[0] == "in" && !slices.ContainsFunc(values, func(value string) bool { return strings.Contains(value, Unresolved) }) {
+		if values := ExpandAlternatives(args[1:]); len(values) > 1 && values[0] == "in" && !slices.ContainsFunc(values, IsUnresolved) {
 			r.variables[args[0]] = alternatives(values[1:])
 		}
 	case name == "cd":
@@ -504,7 +506,7 @@ func (r *reader) changeDir(args []string) {
 			break
 		}
 	}
-	if target != "-" && !strings.Contains(target, Unresolved) {
+	if target != "-" && !IsUnresolved(target) {
 		r.dir = Resolve(r.dir, target)
 	}
 }
@@ -531,12 +533,20 @@ func (r *reader) write(command pendingCommand) {
 	}
 }
 
+// inlineScript is the value of an interpreter's -c.
+func inlineScript(args []string) (script string, found bool) {
+	for i := 0; i+1 < len(args); i++ {
+		if strings.HasPrefix(args[i], "-") && strings.HasSuffix(args[i], "c") {
+			return args[i+1], true
+		}
+	}
+	return "", false
+}
+
 func (r *reader) interpreted(command pendingCommand) string {
 	args := command.words[1:]
-	for i, arg := range args {
-		if strings.HasPrefix(arg, "-") && strings.HasSuffix(arg, "c") && i+1 < len(args) {
-			return args[i+1]
-		}
+	if script, found := inlineScript(args); found {
+		return script
 	}
 	for _, arg := range args {
 		if !strings.HasPrefix(arg, "-") {
