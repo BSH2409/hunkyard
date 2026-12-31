@@ -25,20 +25,28 @@ List the pull requests that the review-requests tool knows, with the space its
 files use. --json also prints the findings and the text it posted. --clear
 deletes everything about past reviews; requests count from then on.`
 
-// runReviewRequestsPoll is the cron job. The worker outlives it, so that a review
-// never holds up the next poll.
+// runReviewRequestsPoll is the cron job of one minute.
 func runReviewRequestsPoll([]string) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		failReviewRequests(err)
 	}
+	second := time.Now().Add(reviewrequests.PollInterval)
+	err = pollReviewRequests(home)
+	time.Sleep(time.Until(second))
+	if err = errors.Join(err, pollReviewRequests(home)); err != nil {
+		failReviewRequests(err)
+	}
+}
+
+// pollReviewRequests starts a worker that outlives it, so that a review never holds
+// up the next poll.
+func pollReviewRequests(home string) error {
 	hasWork, err := reviewrequests.Poll(context.Background(), home, time.Now())
 	if hasWork {
 		err = errors.Join(err, startReviewWorker(home))
 	}
-	if err != nil {
-		failReviewRequests(err)
-	}
+	return err
 }
 
 func startReviewWorker(home string) error {
@@ -116,7 +124,7 @@ func reviewRequestsReady(switches tools.Switches) (executable string, err error)
 	for _, needed := range []struct{ program, help string }{
 		{"gh", "install the GitHub CLI from https://cli.github.com"},
 		{host, "install " + host + ", or choose the other agent: hunkyard tools set review-requests.agent codex|claude"},
-		{"crontab", "install cron: it runs the check every 5 minutes"},
+		{"crontab", "install cron: it runs the check every 30 seconds"},
 	} {
 		if _, err := exec.LookPath(needed.program); err != nil {
 			return "", fmt.Errorf("%s is not on PATH: %s", needed.program, needed.help)

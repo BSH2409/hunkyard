@@ -228,7 +228,7 @@ func (a account) requests(ctx context.Context, since time.Time, repositories, lo
 	}
 	var found []Request
 	add := func(pull pullNode, kind Kind, id, by, text string, at time.Time) {
-		if at.Before(since) || strings.EqualFold(by, a.login) {
+		if at.Before(since) {
 			return
 		}
 		found = append(found, Request{ID: id, Kind: kind, Repository: pull.Repository.NameWithOwner, Number: pull.Number, Title: pull.Title, URL: pull.URL,
@@ -250,7 +250,8 @@ func (a account) requests(ctx context.Context, since time.Time, repositories, lo
 			return nil, err
 		}
 		for _, text := range texts {
-			if mentions(text.Body, a.login) {
+			// Unlike a request, a comment can name its own author without asking.
+			if mentions(text.Body, a.login) && !strings.EqualFold(text.User.Login, a.login) {
 				add(pull, Mentioned, text.ID, text.User.Login, text.Body, text.writtenAt())
 			}
 		}

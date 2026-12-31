@@ -163,7 +163,9 @@ esac`
 		t.Fatal(err)
 	}
 
-	runReviewRequestsPoll(nil)
+	if err := pollReviewRequests(home); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case message := <-messages:
 		if !strings.Contains(message, "Add a cart") || !strings.Contains(message, "100001 lines") {
@@ -174,7 +176,9 @@ esac`
 		t.Fatalf("no message; the worker's log:\n%s", log)
 	}
 	// A poll that finds the same request again has nothing to do.
-	runReviewRequestsPoll(nil)
+	if err := pollReviewRequests(home); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case message := <-messages:
 		t.Errorf("a second message %s", message)

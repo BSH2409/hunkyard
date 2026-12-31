@@ -200,3 +200,17 @@ func TestAPullRequestIsReadWithItsChecks(t *testing.T) {
 		t.Error("read a repository that cannot exist")
 	}
 }
+
+func TestAskingYourselfCountsOnlyAsAReviewer(t *testing.T) {
+	of := func(number int, author string) *fakePull {
+		pull := requestedPull(number, fakeEvent{fmt.Sprintf("E%d", number), "octocat", "octocat", noon.Add(time.Minute)})
+		pull.Author = author
+		pull.Comments = []fakeComment{{fmt.Sprintf("C%d", number), "octocat", "@octocat please review", noon.Add(time.Minute)}}
+		return pull
+	}
+	startGitHub(t, fakeGitHub{Pulls: []*fakePull{of(101, "hubot"), of(102, "octocat"), of(103, "octocat-work")}})
+	requests := requestsOf(t, "octocat", noon)
+	if len(requests) != 1 || requests[0].ID != "E101" || requests[0].Kind != Requested || requests[0].By != "octocat" {
+		t.Errorf("found %+v", requests)
+	}
+}

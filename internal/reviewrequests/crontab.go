@@ -16,9 +16,11 @@ import (
 )
 
 const (
-	cronBegin    = "# BEGIN HUNKYARD REVIEW REQUESTS"
-	cronEnd      = "# END HUNKYARD REVIEW REQUESTS"
-	cronSchedule = "*/5 * * * *"
+	cronBegin = "# BEGIN HUNKYARD REVIEW REQUESTS"
+	cronEnd   = "# END HUNKYARD REVIEW REQUESTS"
+	// Cron starts nothing more often than each minute, so every job polls twice.
+	cronSchedule = "* * * * *"
+	PollInterval = 30 * time.Second
 )
 
 // InstallCron adds the poller to the user's crontab, or updates it there.

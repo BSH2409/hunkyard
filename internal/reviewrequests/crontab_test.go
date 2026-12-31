@@ -27,7 +27,7 @@ func TestTheCronJobLeavesOthersAlone(t *testing.T) {
 	if rest, isKept := strings.CutPrefix(string(text), othersJobs+"\n"); !isKept || strings.Count(rest, cronBegin) != 1 || !HasCron() {
 		t.Errorf("table:\n%s", text)
 	}
-	for _, part := range []string{"\n*/5 * * * * PATH='" + gh, `'/opt/it'\''s 100\%/hunkyard' _review-requests >> '` + home} {
+	for _, part := range []string{"\n* * * * * PATH='" + gh, `'/opt/it'\''s 100\%/hunkyard' _review-requests >> '` + home} {
 		if !strings.Contains(string(text), part) {
 			t.Errorf("%q is not in\n%s", part, text)
 		}
