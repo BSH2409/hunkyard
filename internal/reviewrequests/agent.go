@@ -128,13 +128,13 @@ func codexLimits(folder string) ([]string, error) {
 	if folder != "" {
 		readable = append(readable, folder)
 	}
-	files := `":minimal"="read"`
+	files := []string{`":minimal"="read"`}
 	for _, path := range readable {
-		files += "," + strconv.Quote(path) + `="read"`
+		files = append(files, strconv.Quote(path)+`="read"`)
 	}
 	return []string{
 		"-c", `default_permissions="pull_request"`,
-		"-c", "permissions.pull_request.filesystem={" + files + "}",
+		"-c", "permissions.pull_request.filesystem={" + strings.Join(files, ",") + "}",
 		"-c", "permissions.pull_request.network={enabled=false}",
 	}, nil
 }
@@ -183,6 +183,8 @@ func (a agent) run(ctx context.Context, workspace, prompt string, args ...string
 	command.Stderr = &stderr
 	output, err := command.Output()
 	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return nil, fmt.Errorf("the review took more than %.0f minutes, so I stopped it", reviewTimeout.Minutes())
 	case ctx.Err() != nil:
 		return nil, fmt.Errorf("%s did not finish: %w", a.host, ctx.Err())
 	case err != nil:

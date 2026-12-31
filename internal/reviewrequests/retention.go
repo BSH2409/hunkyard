@@ -104,8 +104,10 @@ func repack(ctx context.Context, copied privateCopy, now time.Time) error {
 	if info, err := os.Stat(mark); err == nil && now.Sub(info.ModTime()) < repackDays*24*time.Hour {
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(copied.path, "HEAD")); err != nil {
+	if _, err := os.Stat(filepath.Join(copied.path, "HEAD")); errors.Is(err, os.ErrNotExist) {
 		return nil // The first fetch never finished.
+	} else if err != nil {
+		return err
 	}
 	if _, err := (gitCopy{clone: copied.path}).run(ctx, "gc", "--quiet", "--prune=now"); err != nil {
 		return err

@@ -7,7 +7,7 @@ Single-binary Go CLI for engineers who work with coding agents (Claude Code, Cod
 ```
 hunkyard/
 ├── cmd/hunkyard/            # package main — thin CLI (main.go, cli_*.go, wire.go)
-├── internal/            # Core logic packages (daemon, server, session, github, vcs, preferences, yardtui = terminal Yard, doctortui = `hunkyard doctor`'s screen, termui = the terminal layer the full-screen menus share, toolstui = `hunkyard tools`'s screen, handoff = `hunkyard handoff`: reads Claude Code and Codex session files, undo = snapshots around agents' shell commands, telemetry = opt-in local usage log, …)
+├── internal/            # Core logic packages (daemon, server, session, github, vcs, preferences, yardtui = terminal Yard, doctortui = `hunkyard doctor`'s screen, termui = the terminal layer the full-screen menus share, toolstui = `hunkyard tools`'s screen, handoff = `hunkyard handoff`: reads Claude Code and Codex session files, undo = snapshots around agents' shell commands, reviewrequests = reviews that people request on GitHub, telemetry = opt-in local usage log, …)
 ├── web/                 # Embedded frontend assets (Go package webassets; embed.go)
 │   ├── index.html       # HTML shell — code-review OR live-mode script fork
 │   ├── app.js           # Code-review mode JS
@@ -113,6 +113,8 @@ hunkyard tools notify [URL | --clear]  # User only: the chat webhook Notify post
 hunkyard notify [--kind waiting|done|failed]  # Post the message on stdin (title line, then Markdown with "## " sections) to that webhook (internal/webhook; internal/notify is the desktop notification); the plugin's hooks/notify.ts tells Claude when to
 hunkyard handoff [SESSION] [--to claude|codex] [--json]  # Write a session's requests, latest answers and changed files to ~/.hunkyard/handoffs (7 days) and print the command that continues in the other agent; never starts it (internal/handoff)
 hunkyard undo [--json] | ID [--yes] [--json] | --clear  # What agents' shell commands changed in this repository, and putting it back; the undo tool records it (internal/undo) in a Git repository of its own under ~/.hunkyard/undo, never in the user's
+hunkyard tools on review-requests  # User only: reviews pull requests when someone asks for the user's review on GitHub (internal/reviewrequests; Tool.IsScheduledJob: cron instead of a plugin). `_review-requests` polls through `gh` and updates one record per pull request; `_review-requests-worker` reviews one at a time in a private copy and sends the message. The only write to GitHub is a REQUEST_CHANGES review (post.go), and a test fails when another one appears. The agent runs in a Codex permission profile that shows only the copy, or as Claude without tools; never give it a token or a wider sandbox
+hunkyard tools reviews [--json | --clear]  # Its records and the space they use; --clear is user only
 hunkyard tools allow ID           # User only: let a call that a guard blocked through once (internal/denials); the guards are internal/commandguard and internal/secretguard, which read commands with internal/shellscript, as the preference guards do
 hunkyard plan [...]               # Plan-file workflow
 hunkyard plan-hook [--mode claude|codex]  # Internal hook used by agent plan flows

@@ -8,9 +8,16 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if len(os.Args) == 2 && os.Args[1] == "_notify-send" {
-		runNotifySend(nil)
-		return
+	// The test binary stands in for hunkyard when a command starts itself again.
+	if len(os.Args) == 2 {
+		switch os.Args[1] {
+		case "_notify-send":
+			runNotifySend(nil)
+			return
+		case "_review-requests-worker":
+			runReviewRequestsWorker(nil)
+			return
+		}
 	}
 	cleanup := testutil.PrependFailingForgeCLIs()
 	code := testutil.RunWithTempHome(m)

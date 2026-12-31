@@ -4,10 +4,15 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BSH2409/hunkyard/internal/reviewrequests"
 	"github.com/BSH2409/hunkyard/internal/tools"
@@ -116,5 +121,63 @@ func TestReviewsAreListed(t *testing.T) {
 	}
 	if err := toolsReviews(&out, home, []string{"--clear"}); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestAPollStartsTheWorkerWhichSendsOneMessage(t *testing.T) {
+	home := claudeHome(t)
+	messages := make(chan string, 10)
+	chat := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		messages <- string(body)
+	}))
+	t.Cleanup(chat.Close)
+	setup := hostTools{home}
+	folder := commandsOnly(t, map[string]string{"gh": signedInAsOctocat, "codex": "", "crontab": keptCrontab})
+	for key, value := range map[string]string{tools.ReviewAccounts: "octocat", tools.ReviewRepositories: "example/*"} {
+		if err := setup.SetOption(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tools.SetWebhook(tools.File(home), chat.URL); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.Switch(tools.Claude, tools.ReviewRequests, true); err != nil {
+		t.Fatal(err)
+	}
+	// More lines than the limit, so that the answer needs neither Git nor an agent.
+	pull := fmt.Sprintf(`{"id": "PR_7", "number": 7, "title": "Add a cart", "url": "https://github.com/example/shop/pull/7", "headRefOid": "b", "baseRefOid": "a", "state": "OPEN", "additions": 6000,
+"author": {"login": "hubot"}, "repository": {"nameWithOwner": "example/shop"},
+"timelineItems": {"nodes": [{"id": "E1", "createdAt": %q, "actor": {"login": "hubot"}, "requestedReviewer": {"login": "octocat"}}]}}`, time.Now().Add(time.Second).UTC().Format(time.RFC3339))
+	script := `#!/bin/sh
+case "$*" in
+"auth token"*) echo token ;;
+*user-review-requested:octocat*) echo '{"data": {"search": {"nodes": [` + pull + `]}}}' ;;
+*mentions:octocat*) echo '{"data": {"search": {"nodes": []}}}' ;;
+*graphql*) echo '{"data": {"repository": {"pullRequest": ` + pull + `}}}' ;;
+*/permission*) echo '{"permission": "write"}' ;;
+*/compare/*) echo '{"merge_base_commit": {"sha": "a"}}' ;;
+*) echo "[]" ;;
+esac`
+	if err := os.WriteFile(filepath.Join(folder, "gh"), []byte(script), 0o755); err != nil { //nolint:gosec // A command has to be executable.
+		t.Fatal(err)
+	}
+
+	runReviewRequestsPoll(nil)
+	select {
+	case message := <-messages:
+		if !strings.Contains(message, "Add a cart") || !strings.Contains(message, "6000 lines") {
+			t.Errorf("message %s", message)
+		}
+	case <-time.After(20 * time.Second):
+		log, _ := os.ReadFile(reviewrequests.LogFile(home))
+		t.Fatalf("no message; the worker's log:\n%s", log)
+	}
+	// A poll that finds the same request again has nothing to do.
+	runReviewRequestsPoll(nil)
+	select {
+	case message := <-messages:
+		t.Errorf("a second message %s", message)
+	case <-time.After(time.Second):
 	}
 }

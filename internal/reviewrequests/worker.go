@@ -409,15 +409,20 @@ func (w *worker) deliver(ctx context.Context, signedIn account, record Record, r
 			record.retry(time.Time{})
 		}))
 	}
+	return w.conclude(ctx, signedIn, record, reviewed, pull, copied, findings, switches.IsOptionOn(tools.ReviewPosts))
+}
 
+// conclude posts the review when posts is on, and leaves the message to send.
+func (w *worker) conclude(ctx context.Context, signedIn account, record Record, reviewed, pull pullRequest, copied checkout, findings []Finding, posts bool) error {
 	var notes []string
-	if hasNewCommits {
+	if pull.Head != reviewed.Head {
 		notes = append(notes, fmt.Sprintf("This is about commit %.7s. There are newer commits, which I have not reviewed.", reviewed.Head))
 	}
 	status, posted := readyToApprove, ""
 	if slices.ContainsFunc(findings, Finding.isBlocking) {
 		status = trial
-		if switches.IsOptionOn(tools.ReviewPosts) {
+		if posts {
+			var err error
 			withheld := 0
 			if posted, withheld, err = signedIn.requestChanges(ctx, record.Repository, record.Number, reviewed, copied, findings); err != nil {
 				return err

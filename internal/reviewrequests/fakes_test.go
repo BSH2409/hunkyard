@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -171,11 +172,12 @@ func answerAsGitHub(folder string, args []string) int {
 			problem = state.Failure
 		case args[0] == "auth" && args[1] == "token":
 			login := args[slices.Index(args, "--user")+1]
-			if token != "" {
+			switch {
+			case token != "":
 				problem = "GH_TOKEN was set"
-			} else if state.Tokens[login] == "" {
+			case state.Tokens[login] == "":
 				problem = "no oauth token found for github.com account " + login
-			} else {
+			default:
 				fmt.Println(state.Tokens[login])
 				return
 			}
@@ -235,14 +237,14 @@ func (state *fakeGitHub) query(args []string) (any, string) {
 		// One result to a page, so that every search needs several.
 		page := 0
 		_, _ = fmt.Sscan(fieldOf(args, "after"), &page)
-		info := map[string]any{"hasNextPage": page+1 < len(nodes), "endCursor": fmt.Sprint(page + 1)}
+		info := map[string]any{"hasNextPage": page+1 < len(nodes), "endCursor": strconv.Itoa(page + 1)}
 		if page < len(nodes) {
 			nodes = nodes[page : page+1]
 		}
 		return map[string]any{"data": map[string]any{"search": map[string]any{"nodes": nodes, "pageInfo": info}}}, ""
 	}
 	for _, pull := range state.Pulls {
-		if pull.Repository == fieldOf(args, "owner")+"/"+fieldOf(args, "name") && fmt.Sprint(pull.Number) == fieldOf(args, "number") {
+		if pull.Repository == fieldOf(args, "owner")+"/"+fieldOf(args, "name") && strconv.Itoa(pull.Number) == fieldOf(args, "number") {
 			return map[string]any{"data": map[string]any{"repository": map[string]any{"pullRequest": pull.node()}}}, ""
 		}
 	}

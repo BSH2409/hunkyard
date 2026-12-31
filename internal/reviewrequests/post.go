@@ -56,18 +56,20 @@ func (a account) requestChanges(ctx context.Context, repository string, number i
 	}
 	address = fmt.Sprintf("%s/pulls/%d/reviews", address, number)
 	mark := "<!-- hunkyard-review " + pull.Head + " -->"
-	body, comments := "This should not be deployed yet.\n", []reviewComment{}
+	var body, posted strings.Builder
+	body.WriteString("This should not be deployed yet.\n")
+	comments := []reviewComment{}
 	for _, finding := range findings {
 		if copied.shown[finding.Path][finding.Line] {
 			comments = append(comments, reviewComment{finding.Path, finding.Line, "RIGHT", finding.comment()})
 		} else {
-			body += fmt.Sprintf("\n`%s`: %s\n", strings.ReplaceAll(finding.Path, "`", ""), finding.comment())
+			fmt.Fprintf(&body, "\n`%s`: %s\n", strings.ReplaceAll(finding.Path, "`", ""), finding.comment())
 		}
 	}
-	body += fmt.Sprintf("\nHunkyard reviewed this automatically for @%s. Push a fix and request the review again for another look.\n%s", a.login, mark)
-	text := body
+	fmt.Fprintf(&body, "\nHunkyard reviewed this automatically for @%s. Push a fix and request the review again for another look.\n%s", a.login, mark)
+	posted.WriteString(body.String())
 	for _, comment := range comments {
-		text += fmt.Sprintf("\n\n%s:%d\n%s", comment.Path, comment.Line, comment.Body)
+		fmt.Fprintf(&posted, "\n\n%s:%d\n%s", comment.Path, comment.Line, comment.Body)
 	}
 
 	// An earlier try can have arrived although GitHub did not answer.
@@ -78,16 +80,16 @@ func (a account) requestChanges(ctx context.Context, repository string, number i
 	if slices.ContainsFunc(reviews, func(review remark) bool {
 		return strings.EqualFold(review.User.Login, a.login) && strings.Contains(review.Body, mark)
 	}) {
-		return text, withheld, nil
+		return posted.String(), withheld, nil
 	}
-	payload, err := json.Marshal(map[string]any{"commit_id": pull.Head, "event": "REQUEST_CHANGES", "body": body, "comments": comments})
+	payload, err := json.Marshal(map[string]any{"commit_id": pull.Head, "event": "REQUEST_CHANGES", "body": body.String(), "comments": comments})
 	if err != nil {
 		return "", withheld, err
 	}
 	if _, err := runGH(ctx, a.token, payload, "api", "--method", "POST", address, "--input", "-"); err != nil {
 		return "", withheld, err
 	}
-	return text, withheld, nil
+	return posted.String(), withheld, nil
 }
 
 func (f Finding) comment() string {

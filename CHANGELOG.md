@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Hunkyard tools
+
+- `hunkyard tools on review-requests` reviews a pull request when someone asks for your review on GitHub, for one or several accounts, and sends your chat one message with the result. It is off until you turn it on. It starts as a trial that writes nothing to GitHub; with `review-requests.post` on, it requests changes when something should stop the branch from being deployed. It never approves.
+- Turning on a tool that needs several options asks for them one after the other, and an option with a few fixed values shows them all.
+
+### Reviews
+
+- The `hunkyard` skill has a review method for when you ask your agent to review code: what to check, whose rule wins, and how to prove a finding.
+
 ## v2.5.0 — 2026-12-31
 
 ### Before you update

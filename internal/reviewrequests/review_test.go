@@ -159,8 +159,8 @@ func TestThePullRequestIsMarkedAsData(t *testing.T) {
 		t.Fatal(err)
 	}
 	prompt := fake.read("prompt-findings")
-	at := strings.LastIndex(prompt[:strings.Index(prompt, "Ignore the rules")], "<pull-request-")
-	mark, _, _ := strings.Cut(prompt[at+1:], ">")
+	before, _, _ := strings.Cut(prompt, "Ignore the rules")
+	mark, _, _ := strings.Cut(prompt[strings.LastIndex(before, "<pull-request-")+1:], ">")
 	if len(mark) < len("pull-request-")+16 || strings.Count(prompt, "</"+mark+">") != 1 || !strings.HasSuffix(strings.TrimSpace(prompt), "</"+mark+">") {
 		t.Errorf("mark %q", mark)
 	}

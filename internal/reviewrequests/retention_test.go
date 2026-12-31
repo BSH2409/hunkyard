@@ -2,10 +2,10 @@ package reviewrequests
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -80,7 +80,7 @@ func TestOldRecordsGoOnlyOnceClosed(t *testing.T) {
 			at = noon.AddDate(0, 0, -2)
 		}
 		if err := (store{home}).update("example/shop", number, func(record *Record) {
-			record.add(requestAt(fmt.Sprint(number), "a"), at)
+			record.add(requestAt(strconv.Itoa(number), "a"), at)
 			record.finish("a", at)
 			record.Findings, record.PostedReview = []Finding{{Title: "A bug"}}, "A bug"
 		}); err != nil {

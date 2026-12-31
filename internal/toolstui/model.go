@@ -61,7 +61,7 @@ type Row struct {
 	Summary string `json:"-"`
 	// RunsAlone tools belong to no agent, so both columns show the same switch.
 	RunsAlone bool          `json:"-"`
-	Options []OptionValue `json:"-"`
+	Options   []OptionValue `json:"-"`
 }
 
 func (r Row) on(host tools.Host) (state HostState, hasSwitch bool) {
