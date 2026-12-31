@@ -1,8 +1,9 @@
 import type { Register } from 'claude-code'
 
 import { addYardHooks, startYard } from '../yard/hooks/register'
+import { addHunkyardCommand, registerHunkyardCommand } from './command'
 import { addCopyButton } from './copy-button'
-import { addDashboard, registerHunkyardCommand } from './dashboard'
+import { addDashboard } from './dashboard'
 import { addHandoffPane } from './handoff'
 import { addNotifyInstructions, addPresence } from './notify'
 import { addStatuslineAnimation, announceAnimation, playSignal } from './status-line'
@@ -49,6 +50,7 @@ export const register: Register = (on, options) => {
   addToolHooks(on, bin)
   addCopyButton(on)
   addUpdateNotice(on)
+  addHunkyardCommand(on, bin)
   addDashboard(on, bin, switchesFile)
   addHandoffPane(on)
   addNotifyInstructions(on)

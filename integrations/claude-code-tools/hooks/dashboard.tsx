@@ -1,7 +1,5 @@
 import type { EngineInterface, On, RenderInput } from 'claude-code'
 
-import { openYard } from '../yard/hooks/register'
-import { openHandoff } from './handoff'
 import { isRecord, runHunkyard } from './hunkyard'
 import { readSwitches } from './switches'
 import { forgetInstalled, installUpdate, updatesShown } from './updates'
@@ -51,20 +49,6 @@ const hasSwitch = (row: Row, host: Host) => (host === 'codex' ? row.optional_in_
 
 const switchKey = (row: Row, host: Host) => (host === 'codex' ? `${row.id}-codex` : row.id)
 
-/** The review skill's command: its own name, or the one the hunkyard plugin gives it. */
-const SKILL_COMMANDS = ['hunkyard', 'hunkyard:hunkyard']
-
-let ownsHunkyardCommand = false
-
-/** `/hunkyard` belongs to the skill; where nobody installed that, this plugin adds the command. */
-export async function registerHunkyardCommand($: EngineInterface) {
-  const others = (await $.command.list()).filter(({ plugin }) => plugin !== 'hunkyard-tools')
-  ownsHunkyardCommand = !others.some(({ name }) => SKILL_COMMANDS.includes(name))
-  if (ownsHunkyardCommand) {
-    await $.command.register({ name: 'hunkyard', description: "hunkyard: open Hunkyard's tools or the Yard, or hand off to Codex", argumentHint: 'tools | yard | handoff', immediate: true })
-  }
-}
-
 async function toggle($: EngineInterface, bin: string, switchesFile: string, row: Row, host: Host, surface: string) {
   if (switching) return
   const isTurningOn = !isSwitchedOn(row[host])
@@ -95,22 +79,16 @@ function HostCell($: EngineInterface, e: RenderInput<'Pane'>, bin: string, switc
   )
 }
 
-export function addDashboard(on: On, bin: string, switchesFile: string) {
-  for (const command of SKILL_COMMANDS) {
-    on('command.run', { command }, async ($, e, next) => {
-      const word = e.args.trim()
-      if (word === 'yard') return openYard($)
-      if (word === 'handoff') return openHandoff($, bin)
-      if (word !== 'tools') return ownsHunkyardCommand ? { text: 'Use /hunkyard tools, /hunkyard yard or /hunkyard handoff.' } : next(e)
-      clipboard = 'untested'
-      forgetInstalled()
-      await runTools($, bin, [])
-      await $.ui.open({ id: PANE, title: 'Hunkyard tools', focus: true, rows: 16 })
-      $.ui.invalidate('ui.render')
-      return { text: 'Hunkyard tools open.' }
-    })
-  }
+export async function openDashboard($: EngineInterface, bin: string) {
+  clipboard = 'untested'
+  forgetInstalled()
+  await runTools($, bin, [])
+  await $.ui.open({ id: PANE, title: 'Hunkyard tools', focus: true, rows: 16 })
+  $.ui.invalidate('ui.render')
+  return { text: 'Hunkyard tools open.' }
+}
 
+export function addDashboard(on: On, bin: string, switchesFile: string) {
   on('ui.render', { component: 'Pane', requestId: PANE }, ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const answer = (next: typeof clipboard) => () => {
