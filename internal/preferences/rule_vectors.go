@@ -82,7 +82,7 @@ func rankByVector(rules []rule, ruleVecs map[string][]float32, query []float32) 
 func nearestRuleCandidates(rules []rule, placed map[string]packPlacement, repo string, languages []string) []rule {
 	var pool []rule
 	for _, r := range rules {
-		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) || !matchesLanguage(r, languages) {
+		if !inScope(r, repo) || !isActiveRule(r) || isCoreRule(r) || !matchesLanguage(r, languages) {
 			continue
 		}
 		if placed[textField(r["id"])].file.Tier == packTierEdit {
@@ -136,10 +136,7 @@ func (s *Store) labelledPromptVectors(key string) []vectorEntry {
 }
 
 func (s *Store) rebuildLabelledPromptVectors(key string, prompts []loggedPrompt, labels []promptLabel) []vectorEntry {
-	kinds := map[string]string{}
-	for _, label := range labels {
-		kinds[label.ID] = label.Kind
-	}
+	kinds := kindsByPrompt(labels)
 	var entries []vectorEntry
 	for _, prompt := range prompts {
 		if kind, ok := kinds[prompt.ID]; ok {

@@ -154,7 +154,7 @@ func (current *generation) findActiveRule(id string) rule {
 		return nil
 	}
 	for _, r := range current.Rules.rules {
-		if r["id"] == id && (r["status"] == "active" || r["status"] == "core") {
+		if r["id"] == id && isActiveRule(r) {
 			return r
 		}
 	}

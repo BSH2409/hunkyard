@@ -67,6 +67,9 @@ func parsePackFile(name, text string) (packFile, string, error) {
 	return file, text[len(header[0]):], nil
 }
 
+// topic is the name pack show takes for the file.
+func (f packFile) topic() string { return strings.TrimSuffix(path.Base(f.Name), ".md") }
+
 func (f packFile) validate() error {
 	if !slices.Contains(surfaces, f.Surface) {
 		return fmt.Errorf("%s: header needs a known surface", f.Name)

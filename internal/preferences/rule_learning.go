@@ -171,10 +171,14 @@ func (s *Store) switchLearning(command string, forget bool, stderr io.Writer) er
 // on. It asks again only when there was no answer.
 func OfferLearning(stdin io.Reader, stderr io.Writer) error {
 	global, _, err := config.LoadConfigFile(config.GlobalConfigPath())
-	if err != nil || global.PreferencesRuleLearning != nil || len(installedLearningHosts()) == 0 {
+	if err != nil || global.PreferencesRuleLearning != nil {
 		return err
 	}
-	fmt.Fprintln(stderr, learningTerms(installedLearningHosts()))
+	hosts := installedLearningHosts()
+	if len(hosts) == 0 {
+		return nil
+	}
+	fmt.Fprintln(stderr, learningTerms(hosts))
 	fmt.Fprint(stderr, "Turn rule learning on? [y/N] ")
 	answer, err := bufio.NewReader(stdin).ReadString('\n')
 	if err != nil {

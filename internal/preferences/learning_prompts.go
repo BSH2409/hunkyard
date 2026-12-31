@@ -34,6 +34,14 @@ type promptLabel struct {
 	Kind string `json:"kind"`
 }
 
+func kindsByPrompt(labels []promptLabel) map[string]string {
+	kinds := make(map[string]string, len(labels))
+	for _, label := range labels {
+		kinds[label.ID] = label.Kind
+	}
+	return kinds
+}
+
 func learningProjectKey(repo string) string { return digest(repo)[:12] }
 
 func (s *Store) learningProjectKeys() []string {
@@ -82,11 +90,7 @@ func (s *Store) logPrompt(request promptRequest, session string, choice learnedC
 			entry.Delivery.InContext = append(entry.Delivery.InContext, id)
 		}
 	}
-	reply := request.reply
-	if len(reply) > replyOfferWindow {
-		reply = reply[len(reply)-replyOfferWindow:]
-	}
-	if filteredReply := sanitize(reply); filteredReply.Accepted {
+	if filteredReply := sanitize(replyTail(request.reply)); filteredReply.Accepted {
 		entry.Reply = filteredReply.Excerpt
 	}
 	line, err := json.Marshal(entry)

@@ -291,7 +291,7 @@ func validateRuleGraph(rules []rule) error {
 					if !slices.Contains(reverse, id) {
 						return invalidRecord("conflicts must be reciprocal")
 					}
-					if r["status"] == "active" || r["status"] == "core" {
+					if isActiveRule(r) {
 						return invalidRecord("active rule has unresolved conflicts")
 					}
 				}

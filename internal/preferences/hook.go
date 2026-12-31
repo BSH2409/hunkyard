@@ -759,7 +759,7 @@ func stickySelection(rules []rule, picked Selection, injected []string, query st
 		if isCoreRule(r) && sticky[id] {
 			continue
 		}
-		if chosen[id] || sticky[id] && (r["status"] == "active" || r["status"] == "core") {
+		if chosen[id] || sticky[id] && isActiveRule(r) {
 			selected = append(selected, r)
 		}
 	}

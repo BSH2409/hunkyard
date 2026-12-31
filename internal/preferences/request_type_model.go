@@ -175,17 +175,6 @@ func requestWords(text string) []string {
 	return out
 }
 
-func replyOffer(reply string) string {
-	if len(reply) > replyOfferWindow {
-		reply = reply[len(reply)-replyOfferWindow:]
-	}
-	offers := agentOffer.FindAllStringSubmatch(reply, -1)
-	if len(offers) == 0 {
-		return ""
-	}
-	return offers[len(offers)-1][1]
-}
-
 // Character grams come only from allowed words while training, so weights
 // exist only for grams of shared words, and from every word when
 // predicting, so a misspelling still reaches them.
@@ -283,7 +272,7 @@ func requestTypeLogits(global, project *requestTypeLayer, example requestTypeExa
 // A keyword pattern match wins over the model.
 func predictRequestType(global, project *requestTypeLayer, prompt, reply string) (kind, source string) {
 	kind, _ = classifyRequest(prompt, reply)
-	if matchesRequestTypePattern(prompt) || global == nil {
+	if _, matched := matchedRequestType(prompt); matched || global == nil {
 		return kind, "keyword"
 	}
 	logits := requestTypeLogits(global, project, requestTypeExample{prompt: prompt, reply: reply, patternType: kind})
@@ -297,7 +286,7 @@ func predictRequestType(global, project *requestTypeLayer, prompt, reply string)
 // requestTypeOf reads the model's layers only for a prompt no keyword pattern
 // matches.
 func (s *Store) requestTypeOf(repo, prompt, reply string) string {
-	if matchesRequestTypePattern(prompt) {
+	if _, matched := matchedRequestType(prompt); matched {
 		kind, _ := classifyRequest(prompt, reply)
 		return kind
 	}
@@ -314,16 +303,6 @@ func argmax(values []float64) int {
 		}
 	}
 	return best
-}
-
-func matchesRequestTypePattern(prompt string) bool {
-	text := strings.TrimSpace(prompt)
-	return slices.ContainsFunc(requestTypePatterns, func(candidate struct {
-		kind    string
-		pattern *regexp.Regexp
-	}) bool {
-		return candidate.pattern.MatchString(text)
-	})
 }
 
 // Weights under a thousandth are dropped to keep stored layers small.

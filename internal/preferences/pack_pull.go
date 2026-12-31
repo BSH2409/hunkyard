@@ -33,10 +33,8 @@ func (s *Store) packIndex(repo, cwd string) string {
 		}
 		topics := []string{}
 		for _, file := range entry.Files {
-			if file.Tier == packTierPrompt && slices.ContainsFunc(file.Rules, func(id string) bool {
-				return !slices.Contains(entry.Muted, id)
-			}) {
-				topics = append(topics, strings.TrimSuffix(strings.TrimPrefix(file.Name, "reference/"), ".md"))
+			if file.Tier == packTierPrompt && entry.hasUnmutedRule(file) {
+				topics = append(topics, file.topic())
 			}
 		}
 		if len(topics) == 0 {
@@ -172,13 +170,17 @@ func (entry packEntry) packScopeBlock(repo string, place func() workingPlace) st
 	return ""
 }
 
+func (entry packEntry) hasUnmutedRule(file packFile) bool {
+	return slices.ContainsFunc(file.Rules, func(id string) bool { return !slices.Contains(entry.Muted, id) })
+}
+
 func (entry packEntry) promptTopicBlock(topic, repo string, place func() workingPlace) string {
 	if reason := entry.packScopeBlock(repo, place); reason != "" {
 		return reason
 	}
 	for _, file := range entry.Files {
-		if file.Tier == packTierPrompt && file.Name == "reference/"+topic+".md" {
-			if slices.ContainsFunc(file.Rules, func(id string) bool { return !slices.Contains(entry.Muted, id) }) {
+		if file.Tier == packTierPrompt && file.topic() == topic {
+			if entry.hasUnmutedRule(file) {
 				return ""
 			}
 			return "topic_muted"
@@ -208,11 +210,10 @@ func (s *Store) showPack(name, topic string) (string, error) {
 	var text strings.Builder
 	var shown []rule
 	for _, file := range entry.Files {
-		short := strings.TrimSuffix(strings.TrimPrefix(file.Name, "reference/"), ".md")
-		if file.Tier != packTierPrompt || topic != "" && short != topic {
+		if file.Tier != packTierPrompt || topic != "" && file.topic() != topic {
 			continue
 		}
-		fmt.Fprintf(&text, "%s · %s:\n", strings.TrimSpace(entry.Emoji+" "+entry.Title), short)
+		fmt.Fprintf(&text, "%s · %s:\n", strings.TrimSpace(entry.Emoji+" "+entry.Title), file.topic())
 		for _, id := range file.Rules {
 			if r, ok := byID[id]; ok && r["status"] == "active" {
 				text.WriteString(personaBullet(r))

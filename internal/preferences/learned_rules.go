@@ -132,7 +132,7 @@ func (m *learnedModel) pick(offered map[string][]string, kind, prompt string, ru
 	}
 	personal := map[string]bool{}
 	for _, r := range rules {
-		personal[textField(r["id"])] = textField(r["pack"]) == ""
+		personal[textField(r["id"])] = !importedDefault(r)
 	}
 	var scored []scoredPick
 	for _, id := range offeredRules(offered) {

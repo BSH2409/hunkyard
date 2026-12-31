@@ -107,10 +107,8 @@ func (pass *learningPass) rulesByID() map[string]rule {
 func (pass *learningPass) judgeBatch(ctx context.Context, host string, batch []ruleJudgeItem) ([]promptVerdict, string) {
 	pass.judgePromptsLeft -= len(batch)
 	pass.run.Counts.JudgeCalls++
-	runCtx, cancel := context.WithTimeout(ctx, learningCallTimeout)
-	defer cancel()
-	output, err := pass.runner(runCtx, learningArgv(host), isolatedModelEnv(os.Environ()), pass.emptyDir, ruleJudgePrompt(batch))
-	if class := modelCallFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
+	output, class := pass.ask(ctx, host, ruleJudgePrompt(batch))
+	if class != "" {
 		return nil, class
 	}
 	got := parseRuleJudgements(output, batch)
@@ -143,12 +141,12 @@ func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []promptVerdict {
 		if json.Unmarshal(match, &item) != nil || item.Relevant == nil {
 			continue
 		}
-		index, ok := judgeItemNumber(item.ID, len(batch))
+		index, ok := answerItemIndex(item.ID, len(batch))
 		if !ok || answered[index] {
 			continue
 		}
-		rules := batch[index-1].rules
-		judgement := promptVerdict{ID: batch[index-1].id, Relevant: []string{}}
+		rules := batch[index].rules
+		judgement := promptVerdict{ID: batch[index].id, Relevant: []string{}}
 		for _, r := range rules {
 			judgement.Judged = append(judgement.Judged, textField(r["id"]))
 		}
@@ -171,12 +169,21 @@ func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []promptVerdict {
 	return judgements
 }
 
-// judgeItemNumber reads an answer's P001-style item number.
-func judgeItemNumber(id string, items int) (int, bool) {
-	for n := 1; n <= items; n++ {
-		if id == fmt.Sprintf("P%03d", n) {
-			return n, true
+// answerItemIndex finds the item an answer names: P001 is the first.
+func answerItemIndex(id string, items int) (int, bool) {
+	for i := range items {
+		if id == fmt.Sprintf("P%03d", i+1) {
+			return i, true
 		}
 	}
 	return 0, false
+}
+
+// ask sends one input to the host's model, away from the user's session and
+// files.
+func (pass *learningPass) ask(ctx context.Context, host string, input []byte) (output []byte, errorClass string) {
+	ctx, cancel := context.WithTimeout(ctx, learningCallTimeout)
+	defer cancel()
+	output, err := pass.runner(ctx, learningArgv(host), isolatedModelEnv(os.Environ()), pass.emptyDir, input)
+	return output, modelCallFailure(errors.Is(ctx.Err(), context.DeadlineExceeded), err, output)
 }

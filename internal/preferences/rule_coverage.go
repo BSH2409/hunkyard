@@ -27,7 +27,7 @@ func (choice learnedChoice) record(rules []rule) {
 	}
 	own := 0
 	for _, r := range rules {
-		if textField(r["pack"]) == "" {
+		if !importedDefault(r) {
 			own++
 		}
 	}
@@ -56,12 +56,13 @@ func (pass *learningPass) recordRuleCoverage(prompts []loggedPrompt, judgements 
 		}
 		prompt := prompts[index]
 		byLayer := map[string]count{}
+		judged := judgedOffers(prompt, judgement)
 		for _, id := range judgement.Relevant {
-			if !slices.Contains(judgedOffers(prompt, judgement), id) {
+			if !slices.Contains(judged, id) {
 				continue
 			}
 			layer := "own"
-			if textField(pass.rulesByID()[id]["pack"]) != "" {
+			if importedDefault(pass.rulesByID()[id]) {
 				layer = "pack"
 			}
 			c := byLayer[layer]

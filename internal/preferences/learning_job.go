@@ -391,10 +391,8 @@ func (pass *learningPass) labelPrompts(ctx context.Context, prompts []loggedProm
 func (pass *learningPass) labelBatch(ctx context.Context, host string, batch []loggedPrompt, done map[string]bool) ([]promptLabel, string) {
 	pass.labelCallsLeft--
 	pass.run.Counts.LabelCalls++
-	runCtx, cancel := context.WithTimeout(ctx, learningCallTimeout)
-	defer cancel()
-	output, err := pass.runner(runCtx, learningArgv(host), isolatedModelEnv(os.Environ()), pass.emptyDir, labellingPrompt(batch))
-	if class := modelCallFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
+	output, class := pass.ask(ctx, host, labellingPrompt(batch))
+	if class != "" {
 		return nil, class
 	}
 	got := parseLabels(output, batch, done)
@@ -442,12 +440,12 @@ func parseLabels(output []byte, batch []loggedPrompt, done map[string]bool) []pr
 		if json.Unmarshal(match, &item) != nil || !slices.Contains(requestTypes, item.Intent) {
 			continue
 		}
-		index, ok := judgeItemNumber(item.ID, len(batch))
-		if !ok || done[batch[index-1].ID] {
+		index, ok := answerItemIndex(item.ID, len(batch))
+		if !ok || done[batch[index].ID] {
 			continue
 		}
-		done[batch[index-1].ID] = true
-		labels = append(labels, promptLabel{ID: batch[index-1].ID, Kind: item.Intent})
+		done[batch[index].ID] = true
+		labels = append(labels, promptLabel{ID: batch[index].ID, Kind: item.Intent})
 	}
 	return labels
 }
@@ -459,10 +457,7 @@ func (pass *learningPass) retrainProjectLayer(key string, prompts []loggedPrompt
 	if pass.globalLayer == nil {
 		return nil
 	}
-	kinds := map[string]string{}
-	for _, label := range labels {
-		kinds[label.ID] = label.Kind
-	}
+	kinds := kindsByPrompt(labels)
 	var examples []requestTypeExample
 	slices.SortStableFunc(prompts, func(a, b loggedPrompt) int { return strings.Compare(a.At, b.At) })
 	for _, prompt := range prompts {
@@ -547,7 +542,7 @@ func (pass *learningPass) trainRuleModels() {
 	pass.saveModel("relevance.json", rates, rates.Pairs > 0)
 	personal := map[string]bool{}
 	for id, r := range pass.rulesByID() {
-		personal[id] = textField(r["pack"]) == ""
+		personal[id] = !importedDefault(r)
 	}
 	pass.saveLearnedModel(trainLearnedModel(prompts, judgements, personal, pass.now))
 }

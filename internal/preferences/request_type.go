@@ -19,12 +19,14 @@ const (
 
 const requestTypeLead = `(?:^|[.;!?\n]\s*|\b(?:lets|let's|let us|please|pls|go ahead and|can you|could you|now|then|and|also|just|yes|yeah|yep|ok|okay|sure),?\s+)`
 
-// Order matters: the first match wins. The review verb accepts common
-// misspellings.
-var requestTypePatterns = []struct {
+type requestTypePattern struct {
 	kind    string
 	pattern *regexp.Regexp
-}{
+}
+
+// Order matters: the first match wins. The review verb accepts common
+// misspellings.
+var requestTypePatterns = []requestTypePattern{
 	{requestSteering, regexp.MustCompile(`(?i)^\s*(?:y|yes|yep|yeah|ok|okay|sure|go|go ahead|continue|proceed|do it|done|thanks|thank you|no|nope|carry on|both|all|\d+|[a-d])\W*$`)},
 	{requestReview, regexp.MustCompile(`(?i)\b(?:code[- ]review|re(?:v[a-z]{1,3}|iv[a-z]{1,2}|wi[a-z]{1,2})w(?:ing)?\s+(?:of\s+)?(?:the\s+|this\s+|my\s+|our\s+|that\s+)?(?:pr|prs|pull requests?|branch|diff|changes?|code|commits?|implementation|patch|https?://\S+/pull/\d+)|(?:pr|pull request)\s+review|security review|audit)\b`)},
 	{requestOperate, regexp.MustCompile(`(?i)` + requestTypeLead + `(?:deploy|push|merge|delete|remove|drop|stop|start|restart|kill|launch|run|install|uninstall|close|export|import|ssh|create (?:a |the )?(?:branch|issue|pr|pull request)|file an issue|open (?:a |the )?(?:pr|issue)|rebase|cherry[- ]pick|tag|release|rollback|roll back|revert|publish|upload|update the (?:issue|pr)|commit)\b|\b(?:on|in|to|against)\s+(?:prod|production|staging|the server)\b|-e production`)},
@@ -43,33 +45,46 @@ const replyOfferWindow = 600
 // A bare go-ahead takes the type of the action the agent's reply offered.
 func classifyRequest(prompt, reply string) (kind, source string) {
 	kind = classifyPrompt(prompt)
-	if kind != requestSteering || reply == "" {
+	if kind != requestSteering {
 		return kind, "prompt"
 	}
-	if len(reply) > replyOfferWindow {
-		reply = reply[len(reply)-replyOfferWindow:]
-	}
-	offers := agentOffer.FindAllStringSubmatch(reply, -1)
-	if len(offers) == 0 {
-		return kind, "prompt"
-	}
-	if offered := classifyPrompt("please " + offers[len(offers)-1][1]); offered != requestSteering && offered != requestQuestion {
-		return offered, "reply"
+	if offer := replyOffer(reply); offer != "" {
+		if offered := classifyPrompt("please " + offer); offered != requestSteering && offered != requestQuestion {
+			return offered, "reply"
+		}
 	}
 	return kind, "prompt"
 }
 
 func classifyPrompt(prompt string) string {
-	text := strings.TrimSpace(prompt)
-	for _, candidate := range requestTypePatterns {
-		if candidate.pattern.MatchString(text) {
-			return candidate.kind
-		}
+	if kind, matched := matchedRequestType(prompt); matched {
+		return kind
 	}
-	if len(strings.Fields(text)) <= 5 {
+	if len(strings.Fields(prompt)) <= 5 {
 		return requestSteering
 	}
 	return requestImplement
+}
+
+func matchedRequestType(prompt string) (kind string, matched bool) {
+	text := strings.TrimSpace(prompt)
+	for _, candidate := range requestTypePatterns {
+		if candidate.pattern.MatchString(text) {
+			return candidate.kind, true
+		}
+	}
+	return "", false
+}
+
+// replyTail is the end of a reply, where an agent makes its offer.
+func replyTail(reply string) string { return reply[max(0, len(reply)-replyOfferWindow):] }
+
+func replyOffer(reply string) string {
+	offers := agentOffer.FindAllStringSubmatch(replyTail(reply), -1)
+	if len(offers) == 0 {
+		return ""
+	}
+	return offers[len(offers)-1][1]
 }
 
 type packRuleKey struct{ pack, key string }
@@ -96,7 +111,7 @@ func rulesForRequestType(rules []rule, kind, repo string) []rule {
 			continue
 		}
 		r := rules[index]
-		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) {
+		if !inScope(r, repo) || !isActiveRule(r) || isCoreRule(r) {
 			continue
 		}
 		picked = append(picked, r)

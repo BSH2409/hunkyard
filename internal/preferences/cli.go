@@ -523,7 +523,7 @@ func runStatusline(args []string, stdin io.Reader, stdout io.Writer) int {
 	rules := 0
 	if current != nil {
 		for _, r := range current.Rules.rules {
-			if r["status"] == "active" || r["status"] == "core" {
+			if isActiveRule(r) {
 				rules++
 			}
 		}
