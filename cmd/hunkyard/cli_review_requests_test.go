@@ -181,3 +181,24 @@ esac`
 	case <-time.After(time.Second):
 	}
 }
+
+func TestAnotherAgentStartsWithItsOwnModel(t *testing.T) {
+	home := claudeHome(t)
+	commandsOnly(t, nil)
+	setup := hostTools{home}
+	for _, step := range []struct{ key, value, model string }{
+		{tools.ReviewModel, "gpt-new", "gpt-new"},
+		{tools.ReviewAgent, "codex", "gpt-new"},
+		{tools.ReviewAgent, "claude", ""},
+		{tools.ReviewModel, "claude-sonnet-5-5", "claude-sonnet-5-5"},
+		{tools.ReviewModel, "claude-opus-5-5", ""},
+	} {
+		if err := setup.SetOption(step.key, step.value); err != nil {
+			t.Fatal(err)
+		}
+		switches, err := tools.Read(tools.File(home))
+		if model := switches.Option(tools.ReviewModel); err != nil || model != step.model {
+			t.Errorf("after %s %s: model %q, %v", step.key, step.value, model, err)
+		}
+	}
+}

@@ -75,7 +75,8 @@ type Option struct {
 	Low, High int
 	// Choices are the values a choice can have.
 	Choices []string
-	// IsPicked lists are filled from what the user has, such as their repositories.
+	// IsPicked values come from what the user has, such as their repositories. A list
+	// takes several of them, a text one.
 	IsPicked bool
 	// WhenEmpty is shown in place of an empty value.
 	WhenEmpty string

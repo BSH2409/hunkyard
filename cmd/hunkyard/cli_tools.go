@@ -101,8 +101,31 @@ func (h hostTools) SetOption(key, text string) error {
 		return setWebhook(h.home, text)
 	case key == tools.NotifyWebhook:
 		return tools.SetWebhook(tools.File(h.home), "")
+	case key == tools.ReviewAgent || key == tools.ReviewModel:
+		return h.setReviewer(key, text)
 	}
 	return tools.SetOption(tools.File(h.home), key, text)
+}
+
+// setReviewer keeps the model fitting the agent: each has its own, and its default
+// is not stored, so that a later Hunkyard can choose a better one.
+func (h hostTools) setReviewer(key, text string) error {
+	path := tools.File(h.home)
+	switches, err := tools.Read(path)
+	if err != nil {
+		return err
+	}
+	host := switches.Option(tools.ReviewAgent)
+	if key == tools.ReviewModel && strings.TrimSpace(text) == reviewrequests.DefaultModel(host) {
+		text = ""
+	}
+	if err := tools.SetOption(path, key, text); err != nil || key == tools.ReviewModel {
+		return err
+	}
+	if switches, err = tools.Read(path); err != nil || switches.Option(tools.ReviewAgent) == host {
+		return err
+	}
+	return tools.SetOption(path, tools.ReviewModel, "")
 }
 
 func (h hostTools) Choices(key string) ([]tools.Choice, error) {
@@ -114,6 +137,9 @@ func (h hostTools) Choices(key string) ([]tools.Choice, error) {
 	switches, err := tools.Read(tools.File(h.home))
 	if err != nil {
 		return nil, err
+	}
+	if key == tools.ReviewModel {
+		return reviewrequests.ModelChoices(ctx, switches.Option(tools.ReviewAgent)), nil
 	}
 	return reviewrequests.RepositoryChoices(ctx, switches.List(tools.ReviewAccounts))
 }

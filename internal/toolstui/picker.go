@@ -11,10 +11,12 @@ import (
 
 // picker is a list whose values the user ticks instead of typing them.
 type picker struct {
-	choices []tools.Choice
-	picked  map[string]bool
-	search  string
-	cursor  int
+	// takesOne lists save the value at the cursor. Their first one is the default.
+	takesOne bool
+	choices  []tools.Choice
+	picked   map[string]bool
+	search   string
+	cursor   int
 }
 
 func (p picker) isShown(choice tools.Choice) bool {
@@ -30,8 +32,9 @@ func (p picker) shown() []tools.Choice {
 func (p picker) unlisted() string {
 	name := strings.TrimSpace(p.search)
 	owner, repository, _ := strings.Cut(name, "/")
+	isWhole := owner != "" && repository != "" || p.takesOne && name != ""
 	isListed := slices.ContainsFunc(p.choices, func(choice tools.Choice) bool { return strings.EqualFold(choice.Value, name) })
-	if owner == "" || repository == "" || strings.ContainsAny(name, ", ") || isListed {
+	if !isWhole || strings.ContainsAny(name, ", ") || isListed {
 		return ""
 	}
 	return name
@@ -53,7 +56,9 @@ func (p picker) hints() []termui.KeyHint {
 		leave = "clear the search"
 	}
 	hints := []termui.KeyHint{{Key: "enter", Label: "save"}, {Key: "esc", Label: leave}}
-	if p.hasRows() {
+	if p.takesOne {
+		hints[0].Label = "use it"
+	} else if p.hasRows() {
 		hints = append([]termui.KeyHint{{Key: " ", Label: "pick"}}, hints...)
 	}
 	return hints
@@ -100,7 +105,10 @@ func (m Model) listed(choices []tools.Choice, err error) Model {
 }
 
 func newPicker(option OptionValue, choices []tools.Choice) picker {
-	opened := picker{picked: map[string]bool{}}
+	opened := picker{picked: map[string]bool{}, takesOne: option.Kind != tools.ListOption}
+	if opened.takesOne && option.Value == "" {
+		opened.picked[choices[0].Value] = true
+	}
 	for value := range strings.SplitSeq(option.Value, ",") {
 		if value = strings.TrimSpace(value); value == "" {
 			continue
@@ -119,11 +127,18 @@ func newPicker(option OptionValue, choices []tools.Choice) picker {
 			opened.picked[choice.Value] = choice.Detail == ""
 		}
 	}
+	if opened.takesOne {
+		opened.cursor = max(0, slices.IndexFunc(opened.choices, func(choice tools.Choice) bool { return opened.picked[choice.Value] }))
+	}
 	return opened
 }
 
 func (m Model) pick(key termui.Key) (Model, *effect) {
-	switch name := termui.KeyName(key); name {
+	name := termui.KeyName(key)
+	if m.picker.takesOne && (name == "enter" || name == " ") {
+		return m.usePicked()
+	}
+	switch name {
 	case "esc":
 		if m.picker.search == "" {
 			return m.leftEditor(), nil
@@ -146,6 +161,18 @@ func (m Model) pick(key termui.Key) (Model, *effect) {
 		}
 	}
 	return m, nil
+}
+
+// usePicked saves the value at the cursor of a list that takes one.
+func (m Model) usePicked() (Model, *effect) {
+	p := m.picker
+	if !p.hasRows() {
+		return m, nil
+	}
+	if shown := p.shown(); p.cursor < len(shown) {
+		return m.saved(shown[p.cursor].Value)
+	}
+	return m.saved(p.unlisted())
 }
 
 func (m Model) toggled() Model {
@@ -182,7 +209,10 @@ func (m Model) toggled() Model {
 
 func (m Model) pickerLines(head []termui.Line, width, rows int) []termui.Line {
 	option, p := m.selectedOption(), m.picker
-	count := fmt.Sprintf("%d picked", len(p.values()))
+	count := ""
+	if !p.takesOne {
+		count = fmt.Sprintf("%d picked", len(p.values()))
+	}
 	search := termui.EditorLines("Search", p.search, max(1, width-len(count)-2))[:1]
 	top := []termui.Line{append(termui.Pad(search[0], width-len(count)), termui.Dim(count)...), nil}
 	bottom := colored(m.failure, termui.AttrRed, width)
@@ -228,6 +258,9 @@ func (m Model) choiceRows(width, rows int) []termui.Line {
 		var line termui.Line
 		if i == len(shown) {
 			line = termui.Plain(marker + "[ ] Add " + p.unlisted())
+			if p.takesOne {
+				line = termui.Plain(marker + "○ " + p.unlisted() + ", which is not in this list")
+			}
 		} else {
 			line = p.row(shown[i], marker, valueWidth)
 		}
@@ -243,10 +276,14 @@ func (p picker) row(choice tools.Choice, marker string, valueWidth int) termui.L
 	if p.includedBy(choice.Value) != "" {
 		return termui.Line{{Text: marker}, {Text: "[x] " + choice.Value, Attr: termui.AttrDim}}
 	}
-	line := termui.Plain(marker + "[ ] ")
+	boxes := map[bool]string{false: "[ ] ", true: "[x] "}
+	if p.takesOne {
+		boxes = map[bool]string{false: "○ ", true: "● "}
+	}
+	line := termui.Plain(marker + boxes[p.picked[choice.Value]])
 	name := termui.Span{Text: choice.Value}
 	if p.picked[choice.Value] {
-		line, name.Attr = termui.Plain(marker+"[x] "), termui.AttrBold
+		name.Attr = termui.AttrBold
 	}
 	if choice.Detail == "" {
 		return append(line, name)

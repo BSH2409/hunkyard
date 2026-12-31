@@ -164,3 +164,54 @@ func TestThePickerFitsEveryScreen(t *testing.T) {
 		}
 	}
 }
+
+func modelPicker(t *testing.T, saved string) Model {
+	t.Helper()
+	row := pickedRow(On, "octocat", "example/*")
+	row.Options = append(row.Options, OptionValue{tools.Option{Key: tools.ReviewModel, Label: "Model", Help: "The model that reviews.", Kind: tools.TextOption, IsPicked: true, WhenEmpty: "gpt-a (default)"}, saved, saved != ""})
+	m, asked := press(Model{host: tools.Claude}.loaded([]Row{row}, nil), "e", "end", "enter")
+	if asked == nil || asked.lists != tools.ReviewModel {
+		t.Fatalf("asked %+v", asked)
+	}
+	return m.listed([]tools.Choice{{Value: "gpt-a", Detail: "default"}, {Value: "gpt-b", Detail: "Faster."}, {Value: "gpt-c"}}, nil)
+}
+
+func TestOneModelIsChosenFromTheList(t *testing.T) {
+	m := modelPicker(t, "")
+	text := screenText(m, 80, 24)
+	if !strings.Contains(text, "▸ ● gpt-a  default") || !strings.Contains(text, "○ gpt-b  Faster.") || strings.Contains(text, "picked") {
+		t.Errorf("screen:\n%s", text)
+	}
+	if _, asked := press(m, "down", "enter"); asked == nil || *asked != (effect{option: tools.ReviewModel, text: "gpt-b"}) {
+		t.Errorf("asked %+v", asked)
+	}
+	// The list opens on the model in use, also when it is not listed.
+	if m = modelPicker(t, "gpt-c"); !strings.Contains(screenText(m, 80, 24), "▸ ● gpt-c") {
+		t.Errorf("screen:\n%s", screenText(m, 80, 24))
+	}
+	if m = modelPicker(t, "gpt-old"); !strings.Contains(screenText(m, 80, 24), "▸ ● gpt-old") {
+		t.Errorf("screen:\n%s", screenText(m, 80, 24))
+	}
+	if _, asked := press(search(m, "gpt-x"), "enter"); asked == nil || asked.text != "gpt-x" {
+		t.Errorf("asked %+v", asked)
+	}
+}
+
+func TestTheSecondClickUsesTheModel(t *testing.T) {
+	m := modelPicker(t, "")
+	var asked *effect
+	for range 2 {
+		if asked != nil {
+			t.Fatal("the first click already saved")
+		}
+		for y, line := range strings.Split(screenText(m, 80, 24), "\n") {
+			if at := strings.Index(line, "○ gpt-b"); at >= 0 {
+				m, asked = m.handled(termui.Key{Mouse: &termui.Mouse{X: at, Y: y}}, 80, 24)
+				break
+			}
+		}
+	}
+	if asked == nil || asked.text != "gpt-b" {
+		t.Errorf("asked %+v", asked)
+	}
+}

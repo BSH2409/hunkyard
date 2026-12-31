@@ -435,6 +435,14 @@ func (f fakeAgent) read(name string) string {
 func (f fakeAgent) questions() []string { return strings.Fields(f.read("asked")) }
 
 func answerAsAgent(folder string, args []string) int {
+	if args[0] == "debug" {
+		models, err := os.ReadFile(filepath.Join(folder, "models"))
+		if err != nil {
+			return 1
+		}
+		fmt.Print(string(models))
+		return 0
+	}
 	if args[0] == "sandbox" {
 		// The last argument is a file that the profile must hide.
 		if _, err := os.Stat(filepath.Join(folder, "leaky")); err != nil && args[len(args)-2] == "cat" {

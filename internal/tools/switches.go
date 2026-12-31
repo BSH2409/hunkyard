@@ -125,7 +125,7 @@ var Catalog = []Tool{
 			{Key: ReviewRepositories, Label: "Repositories", Kind: ListOption, IsPicked: true, IsRequired: true, WhenEmpty: "not set", Help: "Where a request counts. my-company/* is every repository there, new ones too."},
 			{Key: ReviewPosts, Label: "Request changes", Kind: SwitchOption, Default: optionOff, Help: "Post the review on GitHub when something should stop the branch from being deployed. While off, your chat shows what it would have posted."},
 			{Key: ReviewAgent, Label: "Agent", Kind: ChoiceOption, Default: "codex", Choices: []string{"codex", "claude"}, Help: "Which of your agents reviews: codex or claude."},
-			{Key: ReviewModel, Label: "Model", Kind: TextOption, WhenEmpty: "the default for the agent", Help: "The model that reviews. Empty is gpt-6.2-sol for Codex and claude-opus-5-5 for Claude."},
+			{Key: ReviewModel, Label: "Model", Kind: TextOption, IsPicked: true, WhenEmpty: "the default for the agent", Help: "The model that reviews. Another agent starts with its own default."},
 			{Key: ReviewEffort, Label: "Effort", Kind: ChoiceOption, Default: "medium", Choices: []string{"low", "medium", "high"}, Help: "How long the model thinks: low, medium or high."},
 			{Key: ReviewLargest, Label: "Largest size", Kind: NumberOption, Default: "5000", Unit: "lines", Low: 100, High: 20_000, Help: "A pull request with more changed lines is not reviewed, and your chat says so. From 100 to 20000."},
 			{Key: ReviewDaily, Label: "Reviews a day", Kind: NumberOption, Default: "20", Low: 1, High: 100, Help: "The most reviews in a day, from 1 to 100. The rest wait until tomorrow."},
