@@ -78,6 +78,8 @@ func AvailableRelease(current string) string {
 	return ""
 }
 
+// claimDueCheck records a due check first, so one that fails is not retried on every
+// run.
 func claimDueCheck(now time.Time, cached UpdateCheck) bool {
 	return now.Sub(cached.CheckedAt) >= updateCheckInterval && saveUpdateCheck(UpdateCheck{CheckedAt: now, Latest: cached.Latest}) == nil
 }

@@ -55,7 +55,9 @@ func TestNoticeText(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	if due := noticeFromCache(now, &stderr); due {
+	cached, _ := ReadUpdateCheck()
+	printNotice(cached, &stderr)
+	if claimDueCheck(now, cached) {
 		t.Fatal("refresh due after an hour")
 	}
 	want := "Hunkyard v2.1.0 is available (you have v2.0.0). Run \"hunkyard update\".\n"
@@ -72,7 +74,8 @@ func TestNoticeSilentWhenCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	noticeFromCache(now, &stderr)
+	cached, _ := ReadUpdateCheck()
+	printNotice(cached, &stderr)
 	if stderr.Len() != 0 {
 		t.Fatalf("notice = %q", stderr.String())
 	}
@@ -82,17 +85,20 @@ func TestCacheExpiry(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	setRunningVersion(t, "v2.1.0")
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
-	var stderr bytes.Buffer
-	if !noticeFromCache(now, &stderr) {
+	claimAt := func(now time.Time) bool {
+		cached, _ := ReadUpdateCheck()
+		return claimDueCheck(now, cached)
+	}
+	if !claimAt(now) {
 		t.Fatal("no cache: refresh not due")
 	}
 	if cached, ok := ReadUpdateCheck(); !ok || !cached.CheckedAt.Equal(now) {
 		t.Fatalf("checked_at not bumped before the refresh: %+v, %v", cached, ok)
 	}
-	if noticeFromCache(now.Add(23*time.Hour), &stderr) {
+	if claimAt(now.Add(23 * time.Hour)) {
 		t.Fatal("refresh due after 23 hours")
 	}
-	if !noticeFromCache(now.Add(25*time.Hour), &stderr) {
+	if !claimAt(now.Add(25 * time.Hour)) {
 		t.Fatal("refresh not due after 25 hours")
 	}
 	if cached, _ := ReadUpdateCheck(); !cached.CheckedAt.Equal(now.Add(25 * time.Hour)) {

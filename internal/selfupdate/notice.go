@@ -34,17 +34,15 @@ func ShowUpdateNotice(command string, args []string, stderr io.Writer) {
 	if !canShowNotice(command, args, os.Getenv, terminal, buildinfo.InstallSource(), configChecksOff()) {
 		return
 	}
-	if noticeFromCache(time.Now(), stderr) {
+	cached, _ := ReadUpdateCheck()
+	printNotice(cached, stderr)
+	if claimDueCheck(time.Now(), cached) {
 		_ = startOwnCommand("_update-check")
 	}
 }
 
-// A due refresh is recorded first, so a check that fails is not retried on
-// every run.
-func noticeFromCache(now time.Time, stderr io.Writer) bool {
-	cached, ok := ReadUpdateCheck()
-	if ok && IsNewerVersion(cached.Latest, buildinfo.Version) {
+func printNotice(cached UpdateCheck, stderr io.Writer) {
+	if IsNewerVersion(cached.Latest, buildinfo.Version) {
 		fmt.Fprintf(stderr, "Hunkyard %s is available (you have %s). Run \"hunkyard update\".\n", cached.Latest, buildinfo.Version)
 	}
-	return claimDueCheck(now, cached)
 }
