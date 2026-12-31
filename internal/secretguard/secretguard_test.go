@@ -197,3 +197,45 @@ func TestAllowedReadOfOneFile(t *testing.T) {
 		t.Errorf("the agent allowed itself: %q", reason)
 	}
 }
+
+func TestFilesTheUserNames(t *testing.T) {
+	repo, home := shop(t), t.TempDir()
+	for name, text := range map[string]string{"config/prod.yml": "a: 1\n", "prod.tfvars": "a = 1\n", "vault/deep/note.txt": "x\n", ".env.test": "A=1\n", "fixtures/fake.key": privateKey} {
+		testutil.WriteFile(t, filepath.Join(repo, name), text)
+	}
+	if err := os.Symlink(filepath.Join(repo, ".env"), filepath.Join(repo, "fixtures", "link")); err != nil {
+		t.Fatal(err)
+	}
+	commands := []string{"cat config/prod.yml", "cat prod.tfvars", "cat vault/deep/note.txt", "git show HEAD:vault/deep/note.txt", "cp prod.tfvars plain.txt", "rg token -g '*.tfvars'"}
+	for _, command := range commands {
+		if reason := reasonFor(t, home, repo, "Bash", map[string]any{"command": command}); reason != "" {
+			t.Errorf("%q before it is protected: %s", command, reason)
+		}
+	}
+	for option, files := range map[string]string{tools.SecretGuardProtect: "config/prod.yml, *.tfvars, vault/", tools.SecretGuardAllow: ".env.test, fixtures/"} {
+		if err := tools.SetOption(tools.File(home), option, files); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, command := range commands {
+		if reasonFor(t, home, repo, "Bash", map[string]any{"command": command}) == "" {
+			t.Errorf("%q passes", command)
+		}
+	}
+	check(t, home, repo, map[string]string{
+		"cat .env.test":         "",
+		"cat fixtures/fake.key": "",
+		"cat .env":              ".env holds secrets",
+		"cat fixtures/link":     "fixtures/link holds secrets",
+	})
+	testutil.WriteFile(t, filepath.Join(repo, "fixtures", ".env"), "A=1\n")
+	for folder, isAllowed := range map[string]bool{"fixtures": true, ".": false} {
+		reason := reasonFor(t, home, repo, "Grep", map[string]any{"pattern": "A", "path": folder, "glob": ".env", "output_mode": "content"})
+		if (reason == "") != isAllowed {
+			t.Errorf("Grep in %s: %q", folder, reason)
+		}
+	}
+	if reasonFor(t, home, repo, "Read", map[string]any{"file_path": filepath.Join(repo, "vault", "deep", "note.txt")}) == "" {
+		t.Error("Read passes")
+	}
+}

@@ -235,29 +235,17 @@ func (m Model) areaLines(width, rows int) []termui.Line {
 	case m.showHelp || !ok:
 		return nil
 	case r.advanced:
-		return paragraph("Settings most people never need to change.", width)
+		return termui.Paragraph("Settings most people never need to change.", width)
 	case r.fileOnly != nil:
-		return slices.Concat(heading(r.fileOnly.Key, width), paragraph(r.fileOnly.Help, width), []termui.Line{nil}, termui.Labelled("file", configFile, width))
+		return slices.Concat(termui.Heading(r.fileOnly.Key, width), termui.Paragraph(r.fileOnly.Help, width), []termui.Line{nil}, termui.Labelled("file", configFile, width))
 	case r.setting != nil:
 		return settingDetail(*r.setting, width)
 	}
 	return m.checkDetail(*r.check, width)
 }
 
-func heading(text string, width int) []termui.Line {
-	lines := []termui.Line{}
-	for _, part := range termui.Wrap(text, width) {
-		lines = append(lines, termui.Line{{Text: part, Attr: termui.AttrBold}})
-	}
-	return append(lines, nil)
-}
-
-func paragraph(text string, width int) []termui.Line {
-	return termui.PlainLines(termui.Wrap(text, width))
-}
-
 func (m Model) checkDetail(check Check, width int) []termui.Line {
-	lines := slices.Concat(heading(check.Name(), width), paragraph(check.Detail, width))
+	lines := slices.Concat(termui.Heading(check.Name(), width), termui.Paragraph(check.Detail, width))
 	if problem := m.failures[check.ID]; problem != "" {
 		lines = append(lines, nil)
 		for _, text := range termui.Wrap("The fix failed: "+problem, width) {
@@ -281,7 +269,7 @@ func changeLines(changes []string, width int) []termui.Line {
 }
 
 func settingDetail(setting config.SettingValue, width int) []termui.Line {
-	lines := slices.Concat(heading(setting.Label, width), paragraph(setting.Help, width), []termui.Line{nil})
+	lines := slices.Concat(termui.Heading(setting.Label, width), termui.Paragraph(setting.Help, width), []termui.Line{nil})
 	add := func(label, value string) { lines = append(lines, termui.Labelled(label, value, width)...) }
 	add("now", shownValue(setting)+optionNote(setting))
 	add("default", withUnit(setting, setting.Default))
@@ -341,7 +329,7 @@ func (m Model) formLines(width, rows int) []termui.Line {
 func (m Model) formParts(width int) (head, body []termui.Line) {
 	if m.form.kind != formFix {
 		setting := m.form.setting
-		head = slices.Concat(heading(setting.Label, width), paragraph(setting.Help, width), []termui.Line{nil})
+		head = slices.Concat(termui.Heading(setting.Label, width), termui.Paragraph(setting.Help, width), []termui.Line{nil})
 		if m.form.kind != formEditor {
 			return head, nil
 		}
@@ -354,11 +342,11 @@ func (m Model) formParts(width int) (head, body []termui.Line) {
 	}
 	if len(m.form.fixes) == 1 {
 		fix := m.form.fixes[0].Fix
-		head = append(heading(fix.Action+"?", width), changeLines(fix.Changes, width)...)
+		head = append(termui.Heading(fix.Action+"?", width), changeLines(fix.Changes, width)...)
 	} else {
-		head = heading(fmt.Sprintf("Fix %d things?", len(m.form.fixes)), width)
+		head = termui.Heading(fmt.Sprintf("Fix %d things?", len(m.form.fixes)), width)
 		for _, check := range m.form.fixes {
-			head = append(head, paragraph(check.Name()+": "+check.Fix.Action, width)...)
+			head = append(head, termui.Paragraph(check.Name()+": "+check.Fix.Action, width)...)
 			head = append(head, changeLines(check.Fix.Changes, width)...)
 		}
 	}

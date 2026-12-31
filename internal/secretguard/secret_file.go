@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/config"
 )
 
 const sniffedBytes = 64 << 10
@@ -53,15 +55,39 @@ var credentialFiles = []struct {
 	{path: ".gradle/gradle.properties", credential: regexp.MustCompile(`(?i)password|token|secret`)},
 }
 
+// userFiles are the patterns of the files that the user protects, and allows.
+type userFiles struct{ protected, allowed []string }
+
+func isNamedBy(patterns []string, name string) bool {
+	name = strings.TrimPrefix(filepath.ToSlash(name), "/")
+	parts := strings.Split(name, "/")
+	return slices.ContainsFunc(patterns, func(pattern string) bool {
+		pattern = strings.TrimPrefix(pattern, "/")
+		depth := strings.Count(pattern, "/")
+		if depth == 0 || strings.HasSuffix(pattern, "/") {
+			return config.MatchPattern(pattern, name)
+		}
+		// Like credentialFiles, a path is matched by its end.
+		return config.MatchPattern(pattern, strings.Join(parts[max(0, len(parts)-1-depth):], "/"))
+	})
+}
+
 // secretIn says what the file holds, or nothing for one that is missing or
-// harmless. A link counts under both names.
-func secretIn(file string) string {
+// harmless. A link counts under both names, but is allowed only by the name of
+// what it leads to, because an agent can make one.
+func (u userFiles) secretIn(file string) string {
 	target, err := filepath.EvalSymlinks(file)
 	if err != nil {
 		return ""
 	}
 	info, err := os.Stat(target)
-	if err != nil || !info.Mode().IsRegular() || isSample(target) {
+	if err != nil || !info.Mode().IsRegular() || isNamedBy(u.allowed, target) {
+		return ""
+	}
+	if isNamedBy(u.protected, target) || isNamedBy(u.protected, file) {
+		return "secrets"
+	}
+	if isSample(target) {
 		return ""
 	}
 	if secret := secretNamed(target); secret != "" {
@@ -76,6 +102,16 @@ func secretIn(file string) string {
 func isSample(name string) bool {
 	parts := strings.Split(strings.ToLower(filepath.Base(name)), ".")
 	return slices.ContainsFunc(parts[1:], func(part string) bool { return slices.Contains(sampleSuffixes, part) })
+}
+
+func (u userFiles) secretNamed(name string) string {
+	switch {
+	case isNamedBy(u.allowed, name):
+		return ""
+	case isNamedBy(u.protected, name):
+		return "secrets"
+	}
+	return secretNamed(name)
 }
 
 // secretNamed needs only the name, so it also judges a file in a Git commit.

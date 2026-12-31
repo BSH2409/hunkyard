@@ -1,7 +1,7 @@
 import type { EngineInterface, On, SessionUsage } from 'claude-code'
 
 import { isRecord } from './hunkyard'
-import { isOn } from './switches'
+import { isOn, isOptionOn } from './switches'
 
 type Measured = Pick<SessionUsage, 'context' | 'rateLimits' | 'cost'>
 
@@ -44,15 +44,15 @@ function percentage(label: string, percent: number | undefined): string[] {
   return [shown >= AMBER_FROM ? `\x1b[33m${text}\x1b[39m` : text]
 }
 
-/** The figures Claude Code sent, the first to go on a narrow terminal last. */
+/** The figures Claude Code sent that the user wants, the first to go on a narrow terminal last. */
 function figuresOf({ context, rateLimits, cost }: Measured): string[] {
   const limit = (kind: string) => rateLimits.find(other => other.kind === kind)?.percentUsed
   return [
-    ...percentage('context', context.percent),
-    ...percentage('5h', limit('five_hour')),
-    ...percentage('week', limit('seven_day')),
+    ...(isOptionOn('usage.context') ? percentage('context', context.percent) : []),
+    ...(isOptionOn('usage.five-hours') ? percentage('5h', limit('five_hour')) : []),
+    ...(isOptionOn('usage.week') ? percentage('week', limit('seven_day')) : []),
     // The cost is zero, not missing, before the first reply.
-    ...(cost && cost.usd > 0 ? [`$${cost.usd.toFixed(2)}`] : []),
+    ...(isOptionOn('usage.cost') && cost && cost.usd > 0 ? [`$${cost.usd.toFixed(2)}`] : []),
   ]
 }
 

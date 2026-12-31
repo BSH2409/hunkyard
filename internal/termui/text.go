@@ -221,3 +221,14 @@ func Plural(count int, noun string) string {
 	}
 	return strconv.Itoa(count) + " " + noun + "s"
 }
+
+// Heading ends with an empty line.
+func Heading(text string, width int) []Line {
+	lines := []Line{}
+	for _, part := range Wrap(text, width) {
+		lines = append(lines, Line{{Text: part, Attr: AttrBold}})
+	}
+	return append(lines, nil)
+}
+
+func Paragraph(text string, width int) []Line { return PlainLines(Wrap(text, width)) }

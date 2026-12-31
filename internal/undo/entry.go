@@ -102,16 +102,24 @@ func storeKeys(home string) ([]string, error) {
 }
 
 const (
-	keptFor = 7 * 24 * time.Hour
 	// A command that has not reported back for this long never will.
-	runningFor      = 24 * time.Hour
-	sweptEvery      = 24 * time.Hour
-	objectsMaxBytes = 500 << 20
+	runningFor = 24 * time.Hour
+	sweptEvery = 24 * time.Hour
 )
+
+// retention is how long entries are kept, and how much their objects may take.
+func (s store) retention() (keptFor time.Duration, maxBytes int64, err error) {
+	switches, err := tools.Read(tools.File(s.home))
+	return time.Duration(switches.Number(tools.UndoKeepDays)) * 24 * time.Hour, int64(switches.Number(tools.UndoMaxMegabytes)) << 20, err
+}
 
 // expire deletes what is too old or too much. Finding every object that nothing needs is
 // slow, so it does that only when it has deleted something or is thorough.
 func (s store) expire(now time.Time, isThorough bool) error {
+	keptFor, maxBytes, err := s.retention()
+	if err != nil {
+		return nil //nolint:nilerr // nothing goes before the user's limits are known, and hunkyard doctor reports the file
+	}
 	entries, err := s.entries()
 	if err != nil {
 		return err
@@ -139,11 +147,11 @@ func (s store) expire(now time.Time, isThorough bool) error {
 		}
 	}
 	sizes, err := s.objectSizes()
-	isDue := isThorough || len(outdated) > 0 || total(sizes) > objectsMaxBytes
+	isDue := isThorough || len(outdated) > 0 || total(sizes) > maxBytes
 	if err != nil || len(sizes) == 0 || !isDue {
 		return err
 	}
-	return s.deleteObjects(entries, sizes, objectsMaxBytes)
+	return s.deleteObjects(entries, sizes, maxBytes)
 }
 
 // deleteObjects keeps what the index and running commands need, then as many entries as
@@ -314,6 +322,10 @@ func (s store) sweep(now time.Time) error {
 		return err
 	}
 	defer unlock()
+	keptFor, _, err := s.retention()
+	if err != nil {
+		return nil //nolint:nilerr // as in expire
+	}
 	info, err := os.Stat(s.path("repository.json"))
 	if err != nil || now.Sub(info.ModTime()) > keptFor {
 		return os.RemoveAll(s.path())

@@ -31,7 +31,7 @@ const statusLine = (text: string | null, columns = 160, maxRows = 5) =>
 
 const plain = (text: string | null) => (text ?? '').replace(/\x1b\[[0-9;]*m/g, '')
 
-function world(on: On, usage: Usage, { isOn = true, update = '', signal = '', schedule = {}, padding = 0 } = {}) {
+function world(on: On, usage: Usage, { isOn = true, options = {}, update = '', signal = '', schedule = {}, padding = 0 } = {}) {
   const state = { usage, isOn, drawn: null as string | null, usageReads: 0 }
   const clock = mock.clock(on, { now: 10_000 })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
@@ -44,7 +44,7 @@ function world(on: On, usage: Usage, { isOn = true, update = '', signal = '', sc
   on('classic.UserPromptSubmit', () => ({}))
   on('classic.SessionStart', () => ({}))
   on('fs.read', ($, e) => {
-    if (e.path === '/tools.json') return { value: JSON.stringify({ format: 1, claude: { usage: state.isOn } }) }
+    if (e.path === '/tools.json') return { value: JSON.stringify({ format: 1, claude: { usage: state.isOn }, options }) }
     if (e.path === '/signals/s.json' && signal) return { value: signal }
     throw new Error('ENOENT')
   })
@@ -78,6 +78,13 @@ describe('the figures', () => {
       expect(plain(state.drawn)).toBe(line)
     })
   }
+
+  test('leave out what the user turned off', OPTIONS, async ($, on) => {
+    const { state } = world(on, ALL, { options: { 'usage.five-hours': 'off', 'usage.cost': 'off', 'usage.week': 7 } })
+    await $.session.start(SESSION)
+    await $.ui.mount(statusLine('main'))
+    expect(plain(state.drawn)).toBe('main  context 42%  week 18%')
+  })
 
   test('turn amber at 75% and red at 90%, and the cost never does', OPTIONS, async ($, on) => {
     const { state } = world(on, usageOf(74, 74.5, 90, 950))

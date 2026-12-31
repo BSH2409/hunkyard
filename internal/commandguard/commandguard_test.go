@@ -305,7 +305,7 @@ func TestAllowedOnce(t *testing.T) {
 }
 
 func TestAgentCannotAllowItself(t *testing.T) {
-	const reason = "only the user can allow a blocked call, switch a guard off, or set a test command or a webhook"
+	const reason = "only the user can allow a blocked call, switch a guard off, or change the options of a tool"
 	check(t, t.TempDir(), t.TempDir(), map[string]string{
 		"hunkyard tools allow abc":                       reason,
 		"/usr/local/bin/hunkyard tools --json allow abc": reason,
@@ -328,6 +328,10 @@ func TestAgentCannotAllowItself(t *testing.T) {
 		"hunkyard tools notify https://example.com/hook": reason,
 		"hunkyard tools notify --clear":                  reason,
 		"hunkyard tools notify":                          "",
+		"hunkyard tools set command-guard.stashes off":   reason,
+		"hunkyard tools set secret-guard.allow .env":     reason,
+		"hunkyard tools set":                             "",
+		"make tools set all":                             "",
 		"hunkyard notify --kind done":                    "",
 		"hunkyard tools on command-guard":                "",
 		"hunkyard tools":                                 "",
@@ -351,5 +355,41 @@ func TestOtherCallsPass(t *testing.T) {
 	codex := toolhooks.Call{Host: tools.Codex, Event: toolhooks.PreToolUse, Cwd: home, Input: json.RawMessage(`{"command":["bash","-lc","rm -rf /"]}`)}
 	if reply, err := Handle(home, codex); err != nil || reply.Denied == nil {
 		t.Errorf("Codex's list of words: %+v, %v", reply, err)
+	}
+}
+
+func TestLossesTheUserDoesNotWantBlockedPass(t *testing.T) {
+	repo, home := shop(t), t.TempDir()
+	edit(t, repo, "main.go")
+	testutil.Git(t, repo, "stash")
+	testutil.Git(t, repo, "checkout", "-q", "-b", "topic")
+	edit(t, repo, "notes.md")
+	commit(t, repo, "Edit notes")
+	testutil.Git(t, repo, "checkout", "-q", "main")
+	edit(t, repo, "old.go")
+	for option, command := range map[string]string{
+		tools.CommandGuardChanges:  "git reset --hard",
+		tools.CommandGuardStashes:  "git stash drop",
+		tools.CommandGuardBranches: "git branch -D topic",
+		tools.CommandGuardFolders:  "rm -rf " + filepath.ToSlash(repo),
+	} {
+		if reasonFor(t, home, repo, command) == "" {
+			t.Errorf("%q is not blocked by default", command)
+		}
+		if err := tools.SetOption(tools.File(home), option, "off"); err != nil {
+			t.Fatal(err)
+		}
+		if reason := reasonFor(t, home, repo, command); reason != "" {
+			t.Errorf("%q with %s off: %s", command, option, reason)
+		}
+		if err := tools.SetOption(tools.File(home), option, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tools.SetOption(tools.File(home), tools.CommandGuardStashes, "off"); err != nil {
+		t.Fatal(err)
+	}
+	if reasonFor(t, home, repo, "git stash drop && git reset --hard") == "" {
+		t.Error("a command after an unblocked loss is not checked")
 	}
 }

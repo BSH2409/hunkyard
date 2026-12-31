@@ -2,6 +2,7 @@
 package toolstui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/termui"
@@ -23,6 +24,26 @@ const (
 type HostState struct {
 	State  State  `json:"state"`
 	Detail string `json:"detail,omitempty"`
+	// NeedsSetup is a tool that is on but does nothing until a required option is set.
+	NeedsSetup bool `json:"needs_setup,omitempty"`
+}
+
+// OptionValue is an option as it stands. The value of a secret one is what may be
+// shown of it.
+type OptionValue struct {
+	tools.Option
+	Value string
+	IsSet bool
+}
+
+func (v OptionValue) Shown() string {
+	switch {
+	case v.Value == "":
+		return v.WhenEmpty
+	case v.Unit != "":
+		return v.Value + " " + v.Unit
+	}
+	return v.Value
 }
 
 type Row struct {
@@ -32,7 +53,9 @@ type Row struct {
 	IsOptionalInCodex bool      `json:"optional_in_codex"`
 	Claude            HostState `json:"claude"`
 	Codex             HostState `json:"codex"`
-	NeedsWebhook      bool      `json:"needs_webhook,omitempty"`
+	// Summary and Options are for the user's eyes: agents can read the JSON.
+	Summary string        `json:"-"`
+	Options []OptionValue `json:"-"`
 }
 
 func (r Row) on(host tools.Host) (state HostState, hasSwitch bool) {
@@ -42,50 +65,69 @@ func (r Row) on(host tools.Host) (state HostState, hasSwitch bool) {
 	return r.Claude, r.IsOptional
 }
 
+// missingOption is the first option the tool cannot work without, or -1.
+func (r Row) missingOption() int {
+	return slices.IndexFunc(r.Options, func(option OptionValue) bool { return option.IsRequired && !option.IsSet })
+}
+
 type Setup interface {
 	Tools() ([]Row, error)
 	Switch(host tools.Host, id string, on bool) error
-	SetWebhook(address string) error
+	// SetOption goes back to the default when text is empty.
+	SetOption(key, text string) error
 }
 
-const (
-	effectQuit    = "quit"
-	effectSwitch  = "switch"
-	effectWebhook = "webhook"
-)
-
+// effect is what a key asks the loop to do.
 type effect struct {
-	kind string
-	host tools.Host
-	id   string
-	on   bool
-	// address is the webhook to set.
-	address string
+	quits bool
+	// option is the key of the option to set to text, before any switching.
+	option, text string
+	// switches turns the tool on or off.
+	switches bool
+	host     tools.Host
+	id       string
+	on       bool
 }
 
 func (e effect) apply(setup Setup) error {
-	if e.kind == effectWebhook {
-		return setup.SetWebhook(e.address)
+	if e.option != "" {
+		if err := setup.SetOption(e.option, e.text); err != nil {
+			return err
+		}
 	}
-	return setup.Switch(e.host, e.id, e.on)
+	if e.switches {
+		return setup.Switch(e.host, e.id, e.on)
+	}
+	return nil
 }
+
+type focus int
+
+const (
+	onTools focus = iota
+	onOptions
+	onEditor
+)
 
 type Model struct {
 	rows   []Row
 	cursor int
 	// host is the column whose tools the keys switch.
-	host tools.Host
-	// busy is the tool being switched.
-	busy    string
-	failure string
-	message string
-	// isSettingWebhook shows the form for webhook instead of the list.
-	isSettingWebhook bool
-	webhook          string
+	host   tools.Host
+	focus  focus
+	option int
+	input  string
+	// isTurningOn is an editor that opened because the tool needs its option first.
+	isTurningOn bool
+	// running is the change being made.
+	running  *effect
+	failure  string
+	message  string
+	showHelp bool
 }
 
 func (m Model) loaded(rows []Row, err error) Model {
-	m.busy, m.failure = "", ""
+	m.running, m.failure = nil, ""
 	if len(rows) > 0 {
 		m.rows, m.cursor = rows, termui.Clamped(m.cursor, len(rows))
 	}
@@ -95,11 +137,24 @@ func (m Model) loaded(rows []Row, err error) Model {
 	return m
 }
 
+func (m Model) selected() Row {
+	if len(m.rows) == 0 {
+		return Row{}
+	}
+	return m.rows[m.cursor]
+}
+
+func (m Model) selectedOption() OptionValue {
+	options := m.selected().Options
+	if m.option >= len(options) {
+		return OptionValue{}
+	}
+	return options[m.option]
+}
+
 func (m Model) handled(key termui.Key, width, height int) (Model, *effect) {
 	switch mouse := key.Mouse; {
-	case key.Pasted && m.isSettingWebhook:
-		return m.updateWebhook(key)
-	case key.Pasted || mouse != nil && mouse.Wheel != 0:
+	case key.Pasted && m.focus != onEditor, mouse != nil && mouse.Wheel != 0:
 		return m, nil
 	case mouse != nil:
 		return m.clicked(mouse.X, mouse.Y, width, height)
@@ -109,39 +164,47 @@ func (m Model) handled(key termui.Key, width, height int) (Model, *effect) {
 
 func (m Model) update(key termui.Key) (Model, *effect) {
 	name := termui.KeyName(key)
-	if m.isSettingWebhook && name != "ctrl+c" {
-		return m.updateWebhook(key)
-	}
-	if name == "ctrl+c" || name == "q" {
-		return m, &effect{kind: effectQuit}
-	}
-	if m.busy != "" {
+	switch {
+	case name == "ctrl+c", name == "q" && m.focus != onEditor && !m.showHelp:
+		return m, &effect{quits: true}
+	case m.running != nil:
 		return m, nil
 	}
+	m.message, m.failure = "", ""
+	switch {
+	case m.showHelp:
+		m.showHelp = false
+		return m, nil
+	case m.focus == onEditor:
+		return m.edit(key)
+	case name == "?":
+		m.showHelp = true
+		return m, nil
+	case m.focus == onOptions:
+		return m.browseOptions(name)
+	}
+	return m.browseTools(name)
+}
+
+func (m Model) browseTools(name string) (Model, *effect) {
 	switch name {
 	case "tab":
 		if m.host == tools.Codex {
-			m.host = tools.Claude
-		} else {
-			m.host = tools.Codex
+			return m.browseTools("left")
 		}
+		return m.browseTools("right")
+	case "left", "h":
+		m.host = tools.Claude
+	case "right", "l":
+		m.host = tools.Codex
 	case "enter", " ":
-		if len(m.rows) == 0 {
-			return m, nil
-		}
-		row := m.rows[m.cursor]
-		state, hasSwitch := row.on(m.host)
-		if !hasSwitch {
-			return m, nil
-		}
-		if row.NeedsWebhook {
-			return m.askingForWebhook(), nil
-		}
-		m.busy, m.failure, m.message = row.ID, "", ""
-		return m, &effect{kind: effectSwitch, host: m.host, id: row.ID, on: state.State != On && state.State != NeedsApproval}
-	case "w":
-		if m.canChangeWebhook() {
-			return m.askingForWebhook(), nil
+		return m.switchTool()
+	case "e":
+		if row := m.selected(); len(row.Options) > 0 {
+			m.focus, m.option = onOptions, max(0, row.missingOption())
+			if row.missingOption() >= 0 {
+				return m.changeOption()
+			}
 		}
 	default:
 		m.cursor = termui.MovedCursor(m.cursor, len(m.rows), name)
@@ -149,28 +212,80 @@ func (m Model) update(key termui.Key) (Model, *effect) {
 	return m, nil
 }
 
-func (m Model) canChangeWebhook() bool {
-	return m.host == tools.Claude && len(m.rows) > 0 && m.rows[m.cursor].ID == tools.Notify
+func (m Model) switchTool() (Model, *effect) {
+	row := m.selected()
+	state, hasSwitch := row.on(m.host)
+	if !hasSwitch || state.State == NotAvailable {
+		return m, nil
+	}
+	isTurningOn := state.State == Off
+	if missing := row.missingOption(); isTurningOn && missing >= 0 {
+		m.option, m.isTurningOn = missing, true
+		return m.changeOption()
+	}
+	return m.started(effect{switches: true, host: m.host, id: row.ID, on: isTurningOn})
 }
 
-func (m Model) askingForWebhook() Model {
-	m.isSettingWebhook, m.webhook, m.failure, m.message = true, "", "", ""
-	return m
+func (m Model) started(change effect) (Model, *effect) {
+	m.running = &change
+	return m, &change
 }
 
-func (m Model) updateWebhook(key termui.Key) (Model, *effect) {
-	name := termui.KeyName(key)
-	switch address := strings.TrimSpace(m.webhook); {
-	case m.busy != "":
-	case name == "esc":
-		m.isSettingWebhook, m.webhook, m.failure = false, "", ""
-	case name != "enter":
-		m.webhook, m.failure = termui.EditedInput(m.webhook, key), ""
-	case address != "":
-		m.busy, m.failure = tools.Notify, ""
-		return m, &effect{kind: effectWebhook, host: m.host, id: tools.Notify, address: address}
+func (m Model) browseOptions(name string) (Model, *effect) {
+	option := m.selectedOption()
+	switch name {
+	case "esc", "e", "left", "h":
+		m.focus = onTools
+	case "enter", " ":
+		return m.changeOption()
+	case "u":
+		if option.IsSet {
+			return m.started(effect{option: option.Key})
+		}
+	default:
+		m.option = termui.MovedCursor(m.option, len(m.selected().Options), name)
 	}
 	return m, nil
+}
+
+func (m Model) changeOption() (Model, *effect) {
+	option := m.selectedOption()
+	if option.Kind == tools.SwitchOption {
+		flipped := map[string]string{"on": "off", "off": "on"}[option.Value]
+		return m.started(effect{option: option.Key, text: flipped})
+	}
+	m.focus, m.input = onEditor, ""
+	if option.IsSet && !option.IsSecret {
+		m.input = option.Value
+	}
+	return m, nil
+}
+
+func (m Model) edit(key termui.Key) (Model, *effect) {
+	option, name := m.selectedOption(), termui.KeyName(key)
+	switch {
+	case name == "esc":
+		return m.leftEditor(), nil
+	case name != "enter":
+		m.input = termui.EditedInput(m.input, key)
+		return m, nil
+	case strings.TrimSpace(m.input) == "" && (option.IsSecret || !option.IsSet):
+		return m.leftEditor(), nil
+	}
+	change := effect{option: option.Key, text: strings.TrimSpace(m.input)}
+	if m.isTurningOn {
+		change.switches, change.host, change.id, change.on = true, m.host, m.selected().ID, true
+	}
+	return m.started(change)
+}
+
+// leftEditor goes back to where the editor was opened.
+func (m Model) leftEditor() Model {
+	m.focus, m.input = onOptions, ""
+	if m.isTurningOn {
+		m.focus, m.isTurningOn = onTools, false
+	}
+	return m
 }
 
 func (m Model) clicked(x, y, width, height int) (Model, *effect) {
@@ -178,46 +293,44 @@ func (m Model) clicked(x, y, width, height int) (Model, *effect) {
 	if !ok {
 		return m, nil
 	}
-	if target.Kind == termui.ClickRow {
-		if m.busy != "" {
-			return m, nil
+	switch {
+	case target.Kind == termui.ClickKey:
+		return m.update(termui.KeyNamed(target.Key))
+	case m.running != nil:
+		return m, nil
+	case target.Kind == termui.ClickChoice:
+		isSelected := m.focus == onOptions && m.option == target.Index
+		m.message, m.failure, m.focus, m.option = "", "", onOptions, target.Index
+		if isSelected {
+			return m.changeOption()
 		}
-		m.cursor = target.Index
-		if host, ok := hostAt(x, width); ok {
+	case target.Kind == termui.ClickRow:
+		host, isOnHost := m.hostAt(x, width)
+		isSelected := m.focus == onTools && m.cursor == target.Index && isOnHost && host == m.host
+		m.message, m.failure, m.focus, m.cursor = "", "", onTools, target.Index
+		if isOnHost {
 			m.host = host
 		}
-		return m.update(termui.KeyNamed("enter"))
+		if isSelected {
+			return m.switchTool()
+		}
 	}
-	return m.update(termui.KeyNamed(target.Key))
+	return m, nil
 }
 
+// applied follows loaded, which has the new state.
 func (m Model) applied(change effect, err error) Model {
+	if err != nil {
+		return m
+	}
+	if m.focus == onEditor {
+		m = m.leftEditor()
+	}
 	switch {
-	case err != nil:
-	case change.kind == effectWebhook:
-		m.isSettingWebhook, m.webhook, m.message = false, "", "Sent a test message"
-	case change.host == tools.Claude && change.id == tools.CopyButton && change.on:
+	case change.option == tools.NotifyWebhook && change.text != "":
+		m.message = "Sent a test message"
+	case change.switches && change.on && change.host == tools.Claude && change.id == tools.CopyButton:
 		m.message = "Test it with /hunkyard tools in Claude Code"
 	}
 	return m
-}
-
-func (m Model) areaLines(width int) []termui.Line {
-	switch {
-	case m.failure != "":
-		return stylish(termui.Wrap(m.failure, width), termui.AttrRed)
-	case len(m.rows) > 0:
-		if state, _ := m.rows[m.cursor].on(m.host); state.State != BuiltIn {
-			return stylish(termui.Wrap(state.Detail, width), termui.AttrDim)
-		}
-	}
-	return nil
-}
-
-func stylish(texts []string, attr string) []termui.Line {
-	lines := termui.PlainLines(texts)
-	for i, line := range lines {
-		lines[i] = termui.Styled(line, attr)
-	}
-	return lines
 }

@@ -1,12 +1,12 @@
 import type { EngineInterface, On } from 'claude-code'
 
-import { hasWebhook, isOn } from './switches'
+import { hasWebhook, isOn, optionNumber } from './switches'
 
-const INSTRUCTIONS = `# Messages to the user's chat
+const instructions = (quietMinutes: number) => `# Messages to the user's chat
 
-The user has set up a chat that reaches them when they are away from this session. Only write when they seem to be away and have not noticed that you need them: your work has stopped until they act (a question, an approval, a login), or a long task has finished or failed, and several minutes have passed since their last message. Do not write every time you stop. After a quick exchange, or while they keep answering, they are reading along, so just say it here. Send no progress updates, and one message for each matter, right before you ask or end your turn.
+The user has set up a chat that reaches them when they are away from this session. Only write when they seem to be away and have not noticed that you need them: your work has stopped until they act (a question, an approval, a login), or a long task has finished or failed, and ${quietMinutes === 1 ? 'a minute has' : `${quietMinutes} minutes have`} passed since their last message. Do not write every time you stop. After a quick exchange, or while they keep answering, they are reading along, so just say it here. Send no progress updates, and one message for each matter, right before you ask or end your turn.
 
-Hunkyard does not send while they were active here in the last 3 minutes, and says so. That is not an error: do not try again.
+Hunkyard does not send while they were active here in the last ${quietMinutes === 1 ? 'minute' : `${quietMinutes} minutes`}, and says so. That is not an error: do not try again.
 
 \`\`\`sh
 hunkyard notify --kind waiting <<'EOF'
@@ -55,6 +55,6 @@ export function addNotifyInstructions(on: On) {
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
     if (!isOn('notify') || !hasWebhook() || !e.tools.includes('Bash')) return composed
-    return { sections: [...composed.sections, { id: 'hunkyard-notify', text: INSTRUCTIONS, scope: 'session' }] }
+    return { sections: [...composed.sections, { id: 'hunkyard-notify', text: instructions(optionNumber('notify.quiet-minutes')), scope: 'session' }] }
   })
 }

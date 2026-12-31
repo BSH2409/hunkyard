@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/doctortui"
+	"github.com/BSH2409/hunkyard/internal/testutil"
 	"github.com/BSH2409/hunkyard/internal/tools"
 	"github.com/BSH2409/hunkyard/internal/toolstui"
 )
@@ -83,4 +84,74 @@ func TestDoctorFollowsTheToolsPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(doctortui.Broken, "not valid JSON")
+}
+
+func TestAToolThatIsOnButDoesNothingNeedsSetup(t *testing.T) {
+	home := claudeHome(t)
+	writeClaudeProfile(t, home, ".claude", nil, true)
+	repo := t.TempDir()
+	testutil.Git(t, repo, "init", "-q")
+	t.Chdir(repo)
+	setup := hostTools{home}
+	if err := setup.Switch(tools.Claude, tools.TurnTests, true); err != nil {
+		t.Fatal(err)
+	}
+	if state := toolStates(t, home)[tools.TurnTests]; state.State != toolstui.On || !state.NeedsSetup || state.Detail == "" {
+		t.Errorf("without a command: %+v", state)
+	}
+	if err := setup.SetOption(tools.TestCommand, " make test "); err != nil {
+		t.Fatal(err)
+	}
+	if state := toolStates(t, home)[tools.TurnTests]; state.NeedsSetup || state.Detail != "" {
+		t.Errorf("with a command: %+v", state)
+	}
+	t.Chdir(t.TempDir())
+	if err := setup.SetOption(tools.TestCommand, "make test"); err == nil {
+		t.Error("a command was set outside a repository")
+	}
+}
+
+func TestToolsSetShowsAndChangesOptions(t *testing.T) {
+	home := claudeHome(t)
+	set := func(args ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := toolsSet(&out, hostTools{home}, args); err != nil {
+			return err.Error()
+		}
+		return strings.Join(strings.Fields(out.String()), " ")
+	}
+	for _, step := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{tools.UndoKeepDays}, "undo.keep-days 7 days"},
+		{[]string{tools.UndoKeepDays, "30"}, "undo.keep-days 30 days"},
+		{[]string{tools.UndoKeepDays, "300"}, "type a whole number from 1 to 90"},
+		{[]string{tools.UndoKeepDays}, "undo.keep-days 30 days"},
+		{[]string{tools.UndoKeepDays, "--clear"}, "undo.keep-days 7 days"},
+		{[]string{"undo.keep"}, "there is no option undo.keep. hunkyard tools set lists them"},
+		{[]string{"--all"}, errToolsSetUsage.Error()},
+	} {
+		if got := set(step.args...); got != step.want {
+			t.Errorf("%q: %q, want %q", step.args, got, step.want)
+		}
+	}
+	if err := tools.SetWebhook(tools.File(home), "https://example.com/fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if list := set(); !strings.Contains(list, "notify.webhook example.com") || strings.Contains(list, "fixture") || !strings.Contains(list, "usage.cost on") {
+		t.Errorf("list = %s", list)
+	}
+}
+
+func TestTheJSONForAgentsLeavesOptionsOut(t *testing.T) {
+	home := claudeHome(t)
+	if err := tools.SetOption(tools.File(home), tools.SecretGuardAllow, "fixture.pem"); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if !reportTools(&out, &bytes.Buffer{}, hostTools{home}, nil, true) || strings.Contains(out.String(), "fixture.pem") {
+		t.Errorf("%s", out.String())
+	}
 }

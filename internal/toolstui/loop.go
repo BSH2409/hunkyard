@@ -43,7 +43,7 @@ func show(on *termui.Screen, setup Setup, color bool) error {
 		if asked == nil {
 			continue
 		}
-		if asked.kind == effectQuit {
+		if asked.quits {
 			return nil
 		}
 		change := *asked

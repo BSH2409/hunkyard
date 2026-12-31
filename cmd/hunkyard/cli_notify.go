@@ -21,14 +21,13 @@ import (
 	"github.com/BSH2409/hunkyard/internal/webhook"
 )
 
-const awayAfter = 3 * time.Minute
-
 const notifyUsage = `Usage: hunkyard notify [--kind waiting|done|failed] < MESSAGE
 
 Send a message to the chat webhook you set with hunkyard tools notify URL.
 Your agent runs this when it needs you, or has finished long work, while you are
-away: nothing is sent within 3 minutes of your last typing there. It returns at
-once and sends in the background; the next call reports a message that failed.
+away: nothing is sent within 3 minutes of your last typing there, or the time set
+in hunkyard tools. It returns at once and sends in the background; the next call
+reports a message that failed.
 
 The first line of the message is its title. The rest is Markdown, and each
 "## Heading" starts a section:
@@ -68,11 +67,18 @@ func runNotify(args []string) {
 		fmt.Fprintln(os.Stderr, notifyUsage)
 		clicmd.ExitCode(2)
 	}
-	if ago, isHere := userActiveAgo(time.Now()); isHere {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		clicmd.ExitCode(1)
+	}
+	// notifyFrom reports a file that cannot be read.
+	switches, _ := tools.Read(tools.File(home))
+	if ago, isHere := userActiveAgo(time.Now(), time.Duration(switches.Number(tools.NotifyQuietMinutes))*time.Minute); isHere {
 		fmt.Printf("Not sent: the user was active in this session %s ago, so tell them there\n", ago.Round(time.Second))
 		return
 	}
-	if err := notifyFrom(os.Stdin, webhook.Kind(*kind)); err != nil {
+	if err := notifyFrom(home, os.Stdin, webhook.Kind(*kind)); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		clicmd.ExitCode(1)
 	}
@@ -81,7 +87,7 @@ func runNotify(args []string) {
 
 // userActiveAgo reads when the user last typed or sent a prompt, which the plugin
 // in Claude Code keeps in the environment.
-func userActiveAgo(now time.Time) (ago time.Duration, isHere bool) {
+func userActiveAgo(now time.Time, awayAfter time.Duration) (ago time.Duration, isHere bool) {
 	activeAt, err := strconv.ParseInt(os.Getenv("HUNKYARD_USER_ACTIVE_AT"), 10, 64)
 	if err != nil {
 		return 0, false
@@ -93,16 +99,12 @@ func userActiveAgo(now time.Time) (ago time.Duration, isHere bool) {
 	return ago, true
 }
 
-func notifyFrom(input io.Reader, kind webhook.Kind) error {
+func notifyFrom(home string, input io.Reader, kind webhook.Kind) error {
 	text, err := io.ReadAll(input)
 	if err != nil {
 		return err
 	}
 	message, err := webhook.Parse(kind, string(text))
-	if err != nil {
-		return err
-	}
-	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}

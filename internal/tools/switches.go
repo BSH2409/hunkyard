@@ -45,6 +45,8 @@ const (
 
 type Tool struct {
 	ID, Name string
+	// Summary says what the tool does, on the screen and in the help.
+	Summary string
 	// IsOptional tools have a switch in Claude Code; the others are on wherever the
 	// plugin is.
 	IsOptional bool
@@ -52,19 +54,60 @@ type Tool struct {
 	IsOptionalInCodex bool
 	// InCodex is what Codex users have instead.
 	InCodex string
+	// Options hold for both hosts.
+	Options []Option
 }
 
 var Catalog = []Tool{
-	{ID: CopyButton, Name: "Copy button", IsOptional: true, InCodex: "/copy"},
-	{ID: Usage, Name: "Usage in the status line", IsOptional: true, InCodex: "/statusline"},
-	{ID: Undo, Name: "Undo for commands", IsOptional: true, IsOptionalInCodex: true},
-	{ID: CommandGuard, Name: "Command guard", IsOptional: true, IsOptionalInCodex: true},
-	{ID: SecretGuard, Name: "Secret guard", IsOptional: true, IsOptionalInCodex: true},
-	{ID: Handoff, Name: "Handoff", IsOptional: true, InCodex: "hunkyard handoff"},
-	{ID: TurnTests, Name: "Tests after edits", IsOptional: true, IsOptionalInCodex: true},
-	{ID: Notify, Name: "Notify", IsOptional: true},
-	{ID: Yard, Name: "Yard sidebar", InCodex: "hunkyard yard"},
-	{ID: Statusline, Name: "Status line"},
+	{ID: CopyButton, Name: "Copy button", IsOptional: true, InCodex: "/copy",
+		Summary: "A copy button under every code block."},
+	{ID: Usage, Name: "Usage figures", IsOptional: true, InCodex: "/statusline",
+		Summary: "Context, limits and estimated cost at the end of your status line.",
+		Options: []Option{
+			{Key: UsageContext, Label: "Context", Kind: SwitchOption, Default: optionOn, Help: "How full the context window is."},
+			{Key: UsageFiveHours, Label: "Five hours", Kind: SwitchOption, Default: optionOn, Help: "How much of the five-hour limit is used."},
+			{Key: UsageWeek, Label: "Week", Kind: SwitchOption, Default: optionOn, Help: "How much of the weekly limit is used."},
+			{Key: UsageCost, Label: "Cost", Kind: SwitchOption, Default: optionOn, Help: "What the session has cost by Claude Code's own estimate, which is not a bill."},
+		}},
+	{ID: Undo, Name: "Undo for commands", IsOptional: true, IsOptionalInCodex: true,
+		Summary: "Records what each shell command changes, so that hunkyard undo, or [undo] under the command in Claude Code, can put the files back.",
+		Options: []Option{
+			{Key: UndoKeepDays, Label: "Keep for", Kind: NumberOption, Default: "7", Unit: "days", Low: 1, High: 90, Help: "How long a command can be undone, from 1 to 90 days."},
+			{Key: UndoMaxMegabytes, Label: "Disk space", Kind: NumberOption, Default: "500", Unit: "MB", Low: 100, High: 10_000, Help: "The most that the copies of one repository take, from 100 to 10000 MB. The oldest go first."},
+		}},
+	{ID: CommandGuard, Name: "Command guard", IsOptional: true, IsOptionalInCodex: true,
+		Summary: "Blocks shell commands that discard work nobody can bring back. You can let a blocked one through once.",
+		Options: []Option{
+			{Key: CommandGuardChanges, Label: "Uncommitted changes", Kind: SwitchOption, Default: optionOn, Help: "Block git reset --hard, checkout, restore, switch and clean when they would discard changes."},
+			{Key: CommandGuardStashes, Label: "Stashes", Kind: SwitchOption, Default: optionOn, Help: "Block git stash drop and git stash clear."},
+			{Key: CommandGuardBranches, Label: "Unmerged branches", Kind: SwitchOption, Default: optionOn, Help: "Block git branch -D when nothing else has the commits. A squash-merged branch counts as unmerged."},
+			{Key: CommandGuardPushes, Label: "Force pushes", Kind: SwitchOption, Default: optionOn, Help: "Block a force push that overwrites commits on the remote."},
+			{Key: CommandGuardFolders, Label: "Deleted folders", Kind: SwitchOption, Default: optionOn, Help: "Block rm -r of the disk, your home folder, or a repository with work that is nowhere else."},
+		}},
+	{ID: SecretGuard, Name: "Secret guard", IsOptional: true, IsOptionalInCodex: true,
+		Summary: "Blocks reading .env files, private keys and credentials. You can let a blocked call through once.",
+		Options: []Option{
+			{Key: SecretGuardProtect, Label: "Also protect", Kind: ListOption, WhenEmpty: "nothing more", Help: "More files the agent may not read, separated by commas: *.tfvars, config/prod.yml, secrets/."},
+			{Key: SecretGuardAllow, Label: "Allow", Kind: ListOption, WhenEmpty: "nothing", Help: "Files the agent may read although they look like secrets, separated by commas: .env.test, fixtures/."},
+		}},
+	{ID: Handoff, Name: "Handoff", IsOptional: true, InCodex: "hunkyard handoff",
+		Summary: "/hunkyard handoff gives the command that continues the session in Codex."},
+	{ID: TurnTests, Name: "Tests after edits", IsOptional: true, IsOptionalInCodex: true,
+		Summary: "Runs your tests after a turn that edited files, and sends a failure back to the agent once.",
+		Options: []Option{
+			{Key: TestCommand, Label: "Command", Kind: TextOption, IsRequired: true, WhenEmpty: "not set in this repository", Help: "What to run in this repository, such as go test ./... Each repository has its own."},
+			{Key: TestMinutes, Label: "Stop after", Kind: NumberOption, Default: "2", Unit: "min", Low: 1, High: 9, Help: "How long the tests may take, from 1 to 9 minutes. Codex always stops them after 2."},
+		}},
+	{ID: Notify, Name: "Notify", IsOptional: true,
+		Summary: "Lets Claude message your chat when you are away and it needs you, or long work has finished or failed.",
+		Options: []Option{
+			{Key: NotifyWebhook, Label: "Webhook", Kind: TextOption, IsRequired: true, IsSecret: true, WhenEmpty: "not set", Help: "The chat address that gets the messages. Whoever has it can post there, so only its host is shown."},
+			{Key: NotifyQuietMinutes, Label: "Away after", Kind: NumberOption, Default: "3", Unit: "min", Low: 1, High: 120, Help: "Nothing is sent until you have not typed in the session for this long, from 1 to 120 minutes."},
+		}},
+	{ID: Yard, Name: "Yard sidebar", InCodex: "hunkyard yard",
+		Summary: "/hunkyard yard opens the Preference Yard beside the chat."},
+	{ID: Statusline, Name: "Status line",
+		Summary: "Hunkyard's events, and updates to install from /hunkyard tools."},
 }
 
 const switchesFormat = 1
@@ -78,6 +121,8 @@ type Switches struct {
 	TestCommands map[string]string `json:"tests,omitempty"`
 	// Webhook is where Notify posts. Its address holds a key.
 	Webhook string `json:"webhook,omitempty"`
+	// Options holds what differs from the default, by Option.Key.
+	Options map[string]string `json:"options,omitempty"`
 }
 
 func File(home string) string { return filepath.Join(home, ".hunkyard", "tools.json") }

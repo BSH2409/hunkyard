@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 
 	"golang.org/x/term"
 
@@ -18,39 +20,50 @@ import (
 	"github.com/BSH2409/hunkyard/internal/tools"
 	"github.com/BSH2409/hunkyard/internal/toolstui"
 	"github.com/BSH2409/hunkyard/internal/turntests"
+	"github.com/BSH2409/hunkyard/internal/webhook"
 )
 
-const toolsUsage = `Usage: hunkyard tools [--json] [--no-mouse]
+var toolsUsage = `Usage: hunkyard tools [--json] [--no-mouse]
        hunkyard tools on|off TOOL [--host claude|codex] [--json]
+       hunkyard tools set [OPTION [VALUE | --clear]]
        hunkyard tools tests [COMMAND | --clear]
        hunkyard tools notify [URL | --clear]
        hunkyard tools allow ID
 
-List Hunkyard's tools for Claude Code and Codex and switch the optional ones.
-Without a terminal, or with --json, print them instead. --host is claude unless
-you name codex, which has undo, command-guard, secret-guard and tests.
+List Hunkyard's tools for Claude Code and Codex, switch the optional ones and
+change their options. Without a terminal, or with --json, print them instead.
+--host is claude unless you name codex, which has undo, command-guard,
+secret-guard and tests.
 
 Optional:
-  copy           A copy button under every code block
-  usage          Context, limits and cost at the end of your status line
-  undo           [undo] under a shell command that changed files
-  command-guard  Blocks commands that discard work nobody can bring back
-  secret-guard   Blocks reading .env files, private keys and credentials
-  handoff        /hunkyard handoff gives the command that continues in Codex
-  tests          Runs your test command after a turn that edited files. Set it in
-                 each repository: hunkyard tools tests 'go test ./...'
-  notify         Lets Claude message your chat while you are away. Set it up:
-                 hunkyard tools notify URL
-
+` + toolSummaries(true) + `
 Always on:
-  yard           /hunkyard yard opens the Preference Yard beside the chat
-  statusline     Hunkyard's events, and updates to install from /hunkyard tools
+` + toolSummaries(false) + `
+set lists the options; with an OPTION it shows or changes that one, and --clear
+goes back to its default. tests and notify do the same for tests.command and
+notify.webhook.
 
 allow lets a call that a guard blocked through once, within 10 minutes. Only you
-can run it: the guards refuse it from an agent.
+can run allow, set, tests and notify: Hunkyard's hooks refuse them from an agent.
 
 In Claude Code, /hunkyard tools opens the same list.
 To review a folder named tools, use hunkyard ./tools.`
+
+func toolSummaries(isOptional bool) string {
+	const nameWidth, summaryWidth = 15, 63
+	var text strings.Builder
+	for _, tool := range tools.Catalog {
+		if tool.IsOptional != isOptional {
+			continue
+		}
+		name := tool.ID
+		for _, line := range termui.Wrap(tool.Summary, summaryWidth) {
+			fmt.Fprintf(&text, "  %-*s%s\n", nameWidth, name, line)
+			name = ""
+		}
+	}
+	return text.String()
+}
 
 type hostTools struct{ home string }
 
@@ -61,7 +74,48 @@ func (h hostTools) Switch(host tools.Host, id string, on bool) error {
 	return switchClaudeTool(h.home, id, on)
 }
 
-func (h hostTools) SetWebhook(address string) error { return setWebhook(h.home, address) }
+func (h hostTools) SetOption(key, text string) error {
+	switch {
+	case key == tools.TestCommand:
+		cwd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		return turntests.SetCommand(h.home, cwd, strings.TrimSpace(text))
+	case key == tools.NotifyWebhook && text != "":
+		return setWebhook(h.home, text)
+	case key == tools.NotifyWebhook:
+		return tools.SetWebhook(tools.File(h.home), "")
+	}
+	return tools.SetOption(tools.File(h.home), key, text)
+}
+
+func (h hostTools) options(tool tools.Tool, switches tools.Switches) []toolstui.OptionValue {
+	var values []toolstui.OptionValue
+	for _, option := range tool.Options {
+		value := toolstui.OptionValue{Option: option, Value: switches.Option(option.Key), IsSet: switches.IsOptionSet(option.Key)}
+		switch option.Key {
+		case tools.TestCommand:
+			// Outside a repository there is none.
+			cwd, _ := os.Getwd()
+			value.Value, _ = turntests.Command(h.home, cwd)
+			value.IsSet = value.Value != ""
+		case tools.NotifyWebhook:
+			value.IsSet = switches.Webhook != ""
+			if value.IsSet {
+				value.Value = webhook.Host(switches.Webhook)
+			}
+		}
+		values = append(values, value)
+	}
+	return values
+}
+
+// howToSetUp says it for where the option cannot be edited in place.
+var howToSetUp = map[string]string{
+	tools.TestCommand:   "Set the command in each repository: hunkyard tools tests 'COMMAND'",
+	tools.NotifyWebhook: "Set where the messages go: hunkyard tools notify URL",
+}
 
 func (h hostTools) Tools() ([]toolstui.Row, error) {
 	switches, err := tools.Read(tools.File(h.home))
@@ -71,8 +125,8 @@ func (h hostTools) Tools() ([]toolstui.Row, error) {
 	var rows []toolstui.Row
 	for _, tool := range tools.Catalog {
 		row := toolstui.Row{ID: tool.ID, Name: tool.Name, IsOptional: tool.IsOptional, IsOptionalInCodex: tool.IsOptionalInCodex,
-			NeedsWebhook: tool.ID == tools.Notify && switches.Webhook == "",
-			Claude:       toolstui.HostState{State: toolstui.Off}, Codex: codexStates[tool.ID]}
+			Claude: toolstui.HostState{State: toolstui.Off}, Codex: codexStates[tool.ID],
+			Summary: tool.Summary, Options: h.options(tool, switches)}
 		switch isOn := !tool.IsOptional || switches.IsOn(tools.Claude, tool.ID); {
 		case claudeErr != nil:
 			row.Claude = toolstui.HostState{State: toolstui.NotAvailable, Detail: "The claude command is not on PATH"}
@@ -82,30 +136,17 @@ func (h hostTools) Tools() ([]toolstui.Row, error) {
 			row.Claude.State = toolstui.AlwaysOn
 		case isOn:
 			row.Claude.State = toolstui.On
-			switch {
-			case tool.ID == tools.TurnTests:
-				row.Claude.Detail = h.missingTestCommand()
-			case row.NeedsWebhook:
-				row.Claude.Detail = "Set where the messages go: hunkyard tools notify URL"
-			}
 		}
-		if tool.ID == tools.TurnTests && row.Codex.State == toolstui.On {
-			row.Codex.Detail = h.missingTestCommand()
+		for _, option := range row.Options {
+			for _, host := range []*toolstui.HostState{&row.Claude, &row.Codex} {
+				if option.IsRequired && !option.IsSet && host.State == toolstui.On {
+					host.NeedsSetup, host.Detail = true, howToSetUp[option.Key]
+				}
+			}
 		}
 		rows = append(rows, row)
 	}
 	return rows, err
-}
-
-func (h hostTools) missingTestCommand() string {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	if command, err := turntests.Command(h.home, cwd); err != nil || command != "" {
-		return ""
-	}
-	return "Set the command in each repository: hunkyard tools tests 'COMMAND'"
 }
 
 // codexToolStates starts Codex only when a tool is on there.
@@ -142,6 +183,7 @@ func codexToolStates(home string, switches tools.Switches) map[string]toolstui.H
 
 var toolsSubcommands = map[string]func(args []string){
 	"allow":         runToolsAllow,
+	"set":           runToolsSet,
 	tools.Notify:    runToolsNotify,
 	tools.TurnTests: runToolsTests,
 }
@@ -197,6 +239,56 @@ func runToolsAllow(args []string) {
 		clicmd.ExitCode(1)
 	}
 	fmt.Printf("Allowed once. The agent can run it within %.0f minutes.\n", denials.AllowedFor.Minutes())
+}
+
+func runToolsSet(args []string) {
+	home, err := os.UserHomeDir()
+	if err == nil {
+		err = toolsSet(os.Stdout, hostTools{home}, args)
+	}
+	switch {
+	case errors.Is(err, errToolsSetUsage):
+		fmt.Fprintln(os.Stderr, toolsUsage)
+		clicmd.ExitCode(2)
+	case err != nil:
+		fmt.Fprintln(os.Stderr, err)
+		clicmd.ExitCode(1)
+	}
+}
+
+var errToolsSetUsage = errors.New("unknown arguments")
+
+// toolsSet shows every option, or the one that args name after changing it.
+func toolsSet(stdout io.Writer, setup hostTools, args []string) error {
+	switch {
+	case len(args) > 2 || len(args) > 0 && strings.HasPrefix(args[0], "-"):
+		return errToolsSetUsage
+	case len(args) > 0:
+		if _, isKnown := tools.FindOption(args[0]); !isKnown {
+			return fmt.Errorf("there is no option %s. hunkyard tools set lists them", args[0])
+		}
+	}
+	if len(args) == 2 {
+		text := args[1]
+		if text == "--clear" {
+			text = ""
+		}
+		if err := setup.SetOption(args[0], text); err != nil {
+			return err
+		}
+	}
+	rows, err := setup.Tools()
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		for _, option := range row.Options {
+			if len(args) == 0 || option.Key == args[0] {
+				fmt.Fprintf(stdout, "%-34s %s\n", option.Key, option.Shown())
+			}
+		}
+	}
+	return nil
 }
 
 // toolsChange returns a nil change for the bare command.

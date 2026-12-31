@@ -12,7 +12,7 @@ import (
 
 // RefuseUserOnly has no ID: nobody can allow an agent to allow itself.
 func RefuseUserOnly() toolhooks.Reply {
-	return toolhooks.Reply{Denied: &toolhooks.Denial{Reason: "only the user can allow a blocked call, switch a guard off, or set a test command or a webhook"}}
+	return toolhooks.Reply{Denied: &toolhooks.Denial{Reason: "only the user can allow a blocked call, switch a guard off, or change the options of a tool"}}
 }
 
 // IsUserOnly finds the hunkyard tools commands an agent may not run. The program's
@@ -29,8 +29,8 @@ func IsUserOnly(commands []shellscript.Command) bool {
 		}
 		operands := slices.DeleteFunc(slices.Clone(words[at+1:]), func(word string) bool { return strings.HasPrefix(word, "-") })
 		namesGuard := slices.Contains(operands, tools.CommandGuard) || slices.Contains(operands, tools.SecretGuard)
-		if at > 0 && len(words) > at+2 && (words[at+1] == tools.TurnTests || words[at+1] == tools.Notify) {
-			// Only here the name counts: "tools tests" and the like are folders in many commands.
+		if at > 0 && len(words) > at+2 && slices.Contains([]string{"set", tools.TurnTests, tools.Notify}, words[at+1]) {
+			// Only here the name counts: "tools set", "tools tests" and the like are folders in many commands.
 			return strings.HasPrefix(path.Base(words[at-1]), "hunkyard") || strings.Contains(words[at-1], shellscript.Unresolved)
 		}
 		return slices.Contains(operands, "allow") || namesGuard && slices.Contains(operands, "off")

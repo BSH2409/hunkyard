@@ -5,9 +5,10 @@ const OPTIONS = { options: { switchesFile: '/tools.json', signalDir: '/signals',
 const SESSION = { surface: 'terminal', isInteractive: true, cwd: '/work' } as const
 const STOP = { session_id: 's', cwd: '/work', stop_hook_active: false }
 
-function world(on: On, reply: object, { isOn = true, runsForMs = 0 } = {}) {
+function world(on: On, reply: object, { isOn = true, runsForMs = 0, options = {} } = {}) {
   const clock = mock.clock(on)
   const stops: { argv: readonly string[]; stdin: unknown }[] = []
+  const timeouts: (number | undefined)[] = []
   const statuses: (string | undefined)[] = []
   const toasts: (string | undefined)[] = []
   on('session.start', ($, e) => ({ cwd: e.cwd }))
@@ -15,7 +16,7 @@ function world(on: On, reply: object, { isOn = true, runsForMs = 0 } = {}) {
   on('classic.SubagentStop', () => ({}))
   on('fs.read', ($, e) => {
     if (e.path !== '/tools.json') throw new Error('ENOENT')
-    return { value: JSON.stringify({ format: 1, claude: { tests: isOn }, tests: { 'work-1': 'make test' } }) }
+    return { value: JSON.stringify({ format: 1, claude: { tests: isOn }, tests: { 'work-1': 'make test' }, options }) }
   })
   on('env.set', () => ({ value: {} }))
   on('command.list', () => ({ value: [] }))
@@ -23,6 +24,7 @@ function world(on: On, reply: object, { isOn = true, runsForMs = 0 } = {}) {
   on('process.run', async ($, e) => {
     let stdout = '{}'
     if (e.argv.includes('Stop')) {
+      timeouts.push(e.init?.timeoutMs)
       stops.push({ argv: e.argv.slice(1), stdin: JSON.parse(String(e.init?.stdin)) })
       if (runsForMs > 0) await clock.advance(runsForMs)
       stdout = JSON.stringify(reply)
@@ -37,7 +39,7 @@ function world(on: On, reply: object, { isOn = true, runsForMs = 0 } = {}) {
     toasts.push(e.text)
     return { value: undefined }
   })
-  return { stops, statuses, toasts }
+  return { stops, timeouts, statuses, toasts }
 }
 
 describe('tests after edits', () => {
@@ -56,6 +58,15 @@ describe('tests after edits', () => {
     expect((await $.classic.Stop(STOP)).block).toBe(undefined)
     expect(statuses).toEqual(['running tests…', undefined])
   })
+
+  for (const [options, timeoutMs] of [[{}, 150_000], [{ 'tests.minutes': '9' }, 570_000]] as const) {
+    test(`waits ${timeoutMs} ms with ${JSON.stringify(options)}`, OPTIONS, async ($, on) => {
+      const { timeouts } = world(on, {}, { options })
+      await $.session.start(SESSION)
+      await $.classic.Stop(STOP)
+      expect(timeouts).toEqual([timeoutMs])
+    })
+  }
 
   test('runs nothing when it is off', OPTIONS, async ($, on) => {
     const { stops, statuses } = world(on, {}, { isOn: false })

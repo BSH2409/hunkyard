@@ -19,11 +19,11 @@ type namedFile struct {
 	isNamedOnly bool
 }
 
-func (f namedFile) secret() string {
+func (u userFiles) secretOf(f namedFile) string {
 	if f.isNamedOnly {
-		return secretNamed(f.name)
+		return u.secretNamed(path.Join(filepath.ToSlash(f.folder), f.name))
 	}
-	return secretIn(shellscript.Resolve(f.folder, f.name))
+	return u.secretIn(shellscript.Resolve(f.folder, f.name))
 }
 
 // program is one that prints the files it is given.
@@ -63,7 +63,7 @@ var printers = map[string]program{
 	"jq": jq, "yq": jq,
 }
 
-func filesPrinted(cwd string, commands []shellscript.Command) []namedFile {
+func (u userFiles) filesPrinted(cwd string, commands []shellscript.Command) []namedFile {
 	var files []namedFile
 	for _, run := range commands {
 		folder := shellscript.Resolve(cwd, run.Dir)
@@ -82,14 +82,14 @@ func filesPrinted(cwd string, commands []shellscript.Command) []namedFile {
 			}
 			names = append(printer.files(arguments), run.InputFile)
 			if name == "rg" || strings.HasSuffix(name, "grep") {
-				files = append(files, searchedGlobs(folder, words)...)
+				files = append(files, u.searchedGlobs(folder, words)...)
 			}
 		case name == "cp" || name == "mv" || name == "ln":
-			names = filesRenamed(folder, words[1:])
+			names = u.filesRenamed(folder, words[1:])
 		case name == "curl":
 			names = filesUploaded(words[1:])
 		case name == "find":
-			files = append(files, filesFound(folder, words)...)
+			files = append(files, u.filesFound(folder, words)...)
 		}
 		files = append(files, expanded(folder, names)...)
 	}
@@ -121,7 +121,7 @@ func printsNoLine(name string, arguments shellscript.Arguments) bool {
 }
 
 // searchedGlobs has the files that rg -g and grep --include limit a search to.
-func searchedGlobs(folder string, words []string) []namedFile {
+func (u userFiles) searchedGlobs(folder string, words []string) []namedFile {
 	var files []namedFile
 	for i, word := range words {
 		option, glob, hasValue := strings.Cut(word, "=")
@@ -131,13 +131,13 @@ func searchedGlobs(folder string, words []string) []namedFile {
 		if !hasValue && i+1 < len(words) {
 			glob = words[i+1]
 		}
-		files = append(files, globbedFiles(folder, glob)...)
+		files = append(files, u.globbedFiles(folder, glob)...)
 	}
 	return files
 }
 
 // filesFound has what find hands to a program that prints it.
-func filesFound(folder string, words []string) []namedFile {
+func (u userFiles) filesFound(folder string, words []string) []namedFile {
 	at := slices.IndexFunc(words, func(word string) bool { return word == "-exec" || word == "-execdir" })
 	if at < 0 || at+1 == len(words) {
 		return nil
@@ -150,21 +150,21 @@ func filesFound(folder string, words []string) []namedFile {
 	var files []namedFile
 	for i, word := range words[:at] {
 		if slices.Contains([]string{"-name", "-iname", "-path"}, word) {
-			files = append(files, globbedFiles(folder, words[i+1])...)
+			files = append(files, u.globbedFiles(folder, words[i+1])...)
 		}
 	}
 	return files
 }
 
 // filesRenamed has the sources whose copy would no longer look like a secret.
-func filesRenamed(folder string, words []string) []string {
+func (u userFiles) filesRenamed(folder string, words []string) []string {
 	names := shellscript.ReadArguments(words).Operands
 	if len(names) < 2 {
 		return nil
 	}
 	target := names[len(names)-1]
 	info, err := os.Stat(shellscript.Resolve(folder, target))
-	if strings.HasSuffix(target, "/") || err == nil && info.IsDir() || secretNamed(target) != "" {
+	if strings.HasSuffix(target, "/") || err == nil && info.IsDir() || u.secretNamed(target) != "" {
 		return nil
 	}
 	return names[:len(names)-1]
@@ -238,15 +238,15 @@ func expanded(folder string, names []string) []namedFile {
 
 // globbedFiles takes the glob of a search, which also matches in subfolders:
 // one that spells out a secret file counts without looking for it.
-func globbedFiles(folder, glob string) []namedFile {
+func (u userFiles) globbedFiles(folder, glob string) []namedFile {
 	if strings.HasPrefix(glob, "!") {
 		return nil
 	}
 	var files []namedFile
 	for _, name := range strings.FieldsFunc(glob, func(c rune) bool { return strings.ContainsRune("{},", c) }) {
 		name = path.Base(name)
-		if spelled := strings.Trim(name, "*?"); secretNamed(spelled) != "" {
-			files = append(files, namedFile{name: spelled, isNamedOnly: true})
+		if spelled := strings.Trim(name, "*?"); u.secretNamed(spelled) != "" {
+			files = append(files, namedFile{folder: folder, name: spelled, isNamedOnly: true})
 		}
 		files = append(files, expanded(folder, []string{name})...)
 	}
