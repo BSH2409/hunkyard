@@ -1,6 +1,6 @@
 import type { EngineInterface, On, ToolCallInput } from 'claude-code'
 
-import { DeniedRow, allow, allowOnce } from './denied-row'
+import { DeniedRow, allowAndAskToRepeat, grantCall } from './denied-row'
 import { ALLOW, KEEP, askToAllow } from './guard-question'
 import { isRecord, runHunkyard } from './hunkyard'
 import { type ToolId, isOn, optionNumber } from './switches'
@@ -11,7 +11,7 @@ const HOOK_TIMEOUT_MS = 150_000
 /** The test command stops by itself before this. */
 const testsTimeoutMs = () => optionNumber('tests.minutes') * 60_000 + 30_000
 
-const TOOL_USERS: Record<'PreToolUse' | 'PostToolUse' | 'Stop', ToolId[]> = {
+const TOOLS_BY_EVENT: Record<'PreToolUse' | 'PostToolUse' | 'Stop', ToolId[]> = {
   PreToolUse: ['command-guard', 'secret-guard', 'undo', 'tests'],
   PostToolUse: ['undo'],
   Stop: ['tests'],
@@ -27,8 +27,8 @@ export type HookReply = { denied?: Denial; undo?: UndoEntry; continue?: string; 
 const denials = new Map<string, Denial>()
 const undoEntries = new Map<string, UndoEntry>()
 
-export async function askTools($: EngineInterface, bin: string, event: keyof typeof TOOL_USERS, input: Record<string, unknown>): Promise<HookReply> {
-  if (!TOOL_USERS[event].some(isOn)) return {}
+export async function runToolsHook($: EngineInterface, bin: string, event: keyof typeof TOOLS_BY_EVENT, input: Record<string, unknown>): Promise<HookReply> {
+  if (!TOOLS_BY_EVENT[event].some(isOn)) return {}
   const timeoutMs = event === 'Stop' ? testsTimeoutMs() : HOOK_TIMEOUT_MS
   const { reply } = await runHunkyard($, bin, ['_tools-hook', '--host', 'claude', '--event', event], timeoutMs, JSON.stringify(input))
   return isRecord(reply) ? (reply as HookReply) : {}
@@ -52,20 +52,20 @@ export function addToolHooks(on: On, bin: string) {
   on('tool.call', async ($, e, next) => {
     const id = e.tool_use_id ?? ''
     const input = hookInputOf(e, await $.session.id(), await $.session.cwd())
-    let before = await askTools($, bin, 'PreToolUse', input)
+    let before = await runToolsHook($, bin, 'PreToolUse', input)
     let answer: string | undefined
     const denialId = before.denied?.id
     if (before.denied && denialId) {
-      answer = await askToAllow($, before.denied.reason, () => void allowOnce($, bin, id, denialId))
+      answer = await askToAllow($, before.denied.reason, () => void allowAndAskToRepeat($, bin, id, denialId))
       // Asked again, the guards use up the permission and undo records the call.
-      if (answer === ALLOW && !(await allow($, bin, denialId))) before = await askTools($, bin, 'PreToolUse', input)
+      if (answer === ALLOW && !(await grantCall($, bin, denialId))) before = await runToolsHook($, bin, 'PreToolUse', input)
     }
     if (before.denied) {
       denials.set(id, before.denied)
       return { deny: denyText(before.denied, answer) }
     }
     const ran = await next(e)
-    const after = await askTools($, bin, 'PostToolUse', input)
+    const after = await runToolsHook($, bin, 'PostToolUse', input)
     if (after.undo) {
       undoEntries.set(id, after.undo)
       $.ui.invalidate('ui.render')

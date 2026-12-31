@@ -83,7 +83,7 @@ export function forgetInstalled() {
 }
 
 /** What the dashboard shows of the updates: a row for each one to install, then what was installed. */
-export function updateRows() {
+export function updatesShown() {
   return {
     done,
     rows: offers.map(offer => {

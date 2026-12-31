@@ -2,13 +2,13 @@ import type { Register } from 'claude-code'
 
 import { addYardHooks, startYard } from '../yard/hooks/register'
 import { addCopyButton } from './copy-button'
-import { addDashboard, registerToolsCommand } from './dashboard'
+import { addDashboard, registerHunkyardCommand } from './dashboard'
 import { addHandoffPane } from './handoff'
 import { addNotifyInstructions, addPresence } from './notify'
 import { addStatuslineAnimation, announceAnimation, playSignal } from './status-line'
 import { readSwitches } from './switches'
 import { addToolHooks } from './tool-hooks'
-import { askAfterTurn } from './turn-tests'
+import { runTestsAfterTurn } from './turn-tests'
 import { addUpdateNotice, checkForUpdates } from './updates'
 import { addUsage, readUsage } from './usage'
 
@@ -23,7 +23,7 @@ export const register: Register = (on, options) => {
     const started = await next(e)
     await readUsage($)
     await startYard($)
-    await registerToolsCommand($)
+    await registerHunkyardCommand($)
     // Not awaited: a due check reaches the network.
     void checkForUpdates($, bin)
     return started
@@ -40,7 +40,7 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     await playSignal($, signalDir, e.session_id)
     if (result.block) return result
-    const { continue: block, notice } = await askAfterTurn($, bin, { session_id: e.session_id, cwd: e.cwd, stop_hook_active: e.stop_hook_active })
+    const { continue: block, notice } = await runTestsAfterTurn($, bin, { session_id: e.session_id, cwd: e.cwd, stop_hook_active: e.stop_hook_active })
     if (notice) $.ui.toast(notice)
     return block ? { ...result, block } : result
   })

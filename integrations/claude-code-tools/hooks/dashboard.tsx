@@ -4,7 +4,7 @@ import { openYard } from '../yard/hooks/register'
 import { openHandoff } from './handoff'
 import { isRecord, runHunkyard } from './hunkyard'
 import { readSwitches } from './switches'
-import { forgetInstalled, installUpdate, updateRows } from './updates'
+import { forgetInstalled, installUpdate, updatesShown } from './updates'
 
 const PANE = 'hunkyard-tools-dashboard'
 const TEST_TEXT = 'Hunkyard copy works'
@@ -35,7 +35,7 @@ async function runTools($: EngineInterface, bin: string, argv: string[]) {
 }
 
 /** Why tools do not work, once each: every tool of a host has the same reason. */
-const details = () => [...new Set(rows.flatMap(({ claude, codex }) => [claude, codex]).flatMap(({ state, detail }) => (detail && state !== 'built in' ? [detail] : [])))]
+const problemDetails = () => [...new Set(rows.flatMap(({ claude, codex }) => [claude, codex]).flatMap(({ state, detail }) => (detail && state !== 'built in' ? [detail] : [])))]
 
 async function testCopy($: EngineInterface, surface: string) {
   const result = await $.ui.copy({ text: TEST_TEXT, surface: surface as never })
@@ -54,13 +54,13 @@ const switchKey = (row: Row, host: Host) => (host === 'codex' ? `${row.id}-codex
 /** The review skill's command: its own name, or the one the hunkyard plugin gives it. */
 const SKILL_COMMANDS = ['hunkyard', 'hunkyard:hunkyard']
 
-let isWithoutSkill = false
+let ownsHunkyardCommand = false
 
 /** `/hunkyard` belongs to the skill; where nobody installed that, this plugin adds the command. */
-export async function registerToolsCommand($: EngineInterface) {
+export async function registerHunkyardCommand($: EngineInterface) {
   const others = (await $.command.list()).filter(({ plugin }) => plugin !== 'hunkyard-tools')
-  isWithoutSkill = !others.some(({ name }) => SKILL_COMMANDS.includes(name))
-  if (isWithoutSkill) {
+  ownsHunkyardCommand = !others.some(({ name }) => SKILL_COMMANDS.includes(name))
+  if (ownsHunkyardCommand) {
     await $.command.register({ name: 'hunkyard', description: "hunkyard: open Hunkyard's tools or the Yard, or hand off to Codex", argumentHint: 'tools | yard | handoff', immediate: true })
   }
 }
@@ -101,7 +101,7 @@ export function addDashboard(on: On, bin: string, switchesFile: string) {
       const word = e.args.trim()
       if (word === 'yard') return openYard($)
       if (word === 'handoff') return openHandoff($, bin)
-      if (word !== 'tools') return isWithoutSkill ? { text: 'Use /hunkyard tools, /hunkyard yard or /hunkyard handoff.' } : next(e)
+      if (word !== 'tools') return ownsHunkyardCommand ? { text: 'Use /hunkyard tools, /hunkyard yard or /hunkyard handoff.' } : next(e)
       clipboard = 'untested'
       forgetInstalled()
       await runTools($, bin, [])
@@ -117,7 +117,7 @@ export function addDashboard(on: On, bin: string, switchesFile: string) {
       clipboard = next
       $.ui.invalidate('ui.render')
     }
-    const updates = updateRows()
+    const updates = updatesShown()
     return (
       <Box flexDirection="column">
         <Box flexDirection="row">
@@ -136,7 +136,7 @@ export function addDashboard(on: On, bin: string, switchesFile: string) {
             {HostCell($, e, bin, switchesFile, row, 'codex')}
           </Box>
         ))}
-        {details().map(detail => (
+        {problemDetails().map(detail => (
           <Text key={detail} dimColor>
             {detail}
           </Text>

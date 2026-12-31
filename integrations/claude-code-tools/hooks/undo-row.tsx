@@ -13,7 +13,7 @@ const progressByEntry = new Map<string, Progress>()
 
 const fileCount = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`
 
-function show($: EngineInterface, id: string, progress?: Progress) {
+function setProgress($: EngineInterface, id: string, progress?: Progress) {
   if (progress) progressByEntry.set(id, progress)
   else progressByEntry.delete(id)
   $.ui.invalidate('ui.render')
@@ -28,10 +28,10 @@ function refusal(reply: unknown, failure: string) {
 
 async function restore($: EngineInterface, bin: string, id: string) {
   if (progressByEntry.get(id)?.step !== 'asking') return
-  show($, id, { step: 'restoring' })
+  setProgress($, id, { step: 'restoring' })
   const { failure, reply } = await runHunkyard($, bin, ['undo', id, '--yes', '--json'], RESTORE_TIMEOUT_MS)
   const restored = isRecord(reply) && typeof reply.restored === 'number' ? reply.restored : 0
-  show($, id, failure ? { step: 'refused', text: `Not restored: ${refusal(reply, failure)}` } : { step: 'restored', text: `${fileCount(restored)} restored` })
+  setProgress($, id, failure ? { step: 'refused', text: `Not restored: ${refusal(reply, failure)}` } : { step: 'restored', text: `${fileCount(restored)} restored` })
 }
 
 /** Drawn under a tool call: what a command changed. */
@@ -50,14 +50,14 @@ export function UndoRow($: EngineInterface, e: RenderInput<'ToolUse'>, bin: stri
         <Box flexDirection="row" gap={2}>
           <Text>{`Restore ${fileCount(entry.files)}?`}</Text>
           <Button key="restore" variant="primary" label="restore" onPress={() => restore($, bin, entry.id)} />
-          <Button key="keep" label="keep" onPress={() => show($, entry.id)} />
+          <Button key="keep" label="keep" onPress={() => setProgress($, entry.id)} />
         </Box>
       )
     default:
       return (
         <Box flexDirection="row" gap={2}>
           <Text dimColor>{`${fileCount(entry.files)} changed`}</Text>
-          <Button key="undo" label="undo" onPress={() => show($, entry.id, { step: 'asking' })} />
+          <Button key="undo" label="undo" onPress={() => setProgress($, entry.id, { step: 'asking' })} />
         </Box>
       )
   }
