@@ -37,7 +37,7 @@ var toolsUsage = `Usage: hunkyard tools [--json] [--no-mouse]
 List Hunkyard's tools for Claude Code and Codex, switch the optional ones and
 change their options. Without a terminal, or with --json, print them instead.
 --host is claude unless you name codex, which has undo, command-guard,
-secret-guard, tests and grill-me.
+secret-guard, tests and devils-advocate.
 
 Optional:
 ` + toolSummaries(true) + `

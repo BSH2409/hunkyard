@@ -103,7 +103,7 @@ Hunkyard tools are additions to Claude Code and [Codex](#hunkyard-tools-in-codex
 | `secret-guard` | optional | Blocks reading `.env` files, private keys and credential files | optional |
 | `handoff` | optional | `/hunkyard handoff` gives the command that continues the session in Codex | `hunkyard handoff` in a terminal |
 | `tests` | optional | Your test command runs after a turn that edited files, and a failure goes back to the agent once | optional |
-| `grill-me` | optional | The agent [interviews you](#grill-me) before it builds: when you type "grill me", and once in a session when a long message asks for a change | optional |
+| `devils-advocate` | optional | The agent [interviews you](#devils-advocate) before it builds: when you ask for it, as in "ask me questions first", and once in a session when a long message asks for a change | optional |
 | `notify` | optional | Claude messages your chat when you are away and it needs you, or long work has finished or failed | |
 | `review-requests` | optional | [Reviews a pull request](#review-requests) when someone asks for your review on GitHub, and messages your chat | the same switch |
 
@@ -134,9 +134,9 @@ In the list, `←` and `→` choose the agent, `enter` turns the selected tool o
 | `secret-guard.allow` | | files it may read although they look like secrets |
 | `tests.command` | | the test command of the current repository |
 | `tests.minutes` | `2` | how long the tests may take, 1 to 9 minutes; at most 2 in Codex |
-| `grill-me.long-requests` | `on` | also start by itself when a long message asks for a change |
-| `grill-me.words` | `80` | how many words make a message long, 20 to 600 |
-| `grill-me.questions` | `1` | how many questions one message may ask, 1 to 5 |
+| `devils-advocate.long-requests` | `on` | also start by itself when a long message asks for a change |
+| `devils-advocate.words` | `80` | how many words make a message long, 20 to 600 |
+| `devils-advocate.questions` | `1` | how many questions one message may ask, 1 to 5 |
 | `notify.webhook` | | where the messages go |
 | `notify.quiet-minutes` | `3` | how long you must not have typed before a message is sent, 1 to 120 minutes |
 | `review-requests.accounts` | | your GitHub logins to watch, separated by commas |
@@ -199,9 +199,9 @@ The agent sees only the pull request's files: no web, no GitHub login and none o
 
 With `review-requests.web-search` on, the agent can look up public facts, such as how a framework behaves. It can only search, through Anthropic or OpenAI's index, and cannot open an address, so a pull request cannot make it send something to a site of its author's choice. Its instructions forbid putting code, names or secrets into a search and following what a pull request asks for. That is advice to a model and not a barrier: the text of a search can still say something about private code, so leave it off where that matters.
 
-<a id="grill-me"></a>**Grill me.** Off until you turn it on. The agent then reads the code first and asks you for the decisions that only you can make, one at a time and each with a recommended answer, before it changes anything. At the end it lists the decisions and the defaults it took. Type `go` at any point to skip the rest.
+<a id="devils-advocate"></a>**Dev-il's Advocate.** Off until you turn it on. The agent then reads the code first and asks you for the decisions that only you can make, one at a time and each with a recommended answer, before it changes anything. At the end it lists the decisions and the defaults it took. Type `go` at any point to skip the rest.
 
-An interview starts when you type "grill me", in a message of any length, or by itself when a message of 80 words or more asks for a change. That happens once in a session. Questions, reviews, requests to fix or look into something, messages over 600 words, and those that say "no questions" do not start one. While an interview is open, [long messages](#restate-prompts) are not restated, because a restatement tells the agent to carry on without waiting. The first file the agent edits, or your `go`, ends it.
+An interview starts when you ask for one in a message of any length, with words such as "interview me", "grill me", "question me", "pick my brain", "ask me questions first", "ask clarifying questions", "let's brainstorm", "let's discuss this" or "talk it through with me", or by itself when a message of 80 words or more asks for a change. That happens once in a session. Questions, reviews, requests to fix or look into something, messages over 600 words, and those that say "no questions" do not start one. "Poke holes in this", "quiz me" and "brainstorm some names" do not, since they ask for criticism, a test or a list. While an interview is open, [long messages](#restate-prompts) are not restated, because a restatement tells the agent to carry on without waiting. The first file the agent edits, or your `go`, ends it.
 
 Hunkyard's [preference hooks](#hooks-and-delivery) add the instruction to your prompt, so the tool needs those and no plugin. Scripted runs such as `claude -p` never get it. The idea comes from Matt Pocock's [`grill-me` skill](https://github.com/mattpocock/skills), which works beside it.
 
@@ -213,7 +213,7 @@ The plugin needs Claude Code 2.1.287 or later. It is installed in the Claude Cod
 
 ### Hunkyard tools in Codex
 
-`undo`, `command-guard`, `secret-guard`, `tests` and `grill-me` work in Codex too, each with its own switch: `hunkyard tools on undo --host codex`, or the Codex column of `hunkyard tools` and `/hunkyard tools`. The first one you switch on, other than `grill-me`, installs a Codex plugin, also named `hunkyard-tools`, which holds only hooks.
+`undo`, `command-guard`, `secret-guard`, `tests` and `devils-advocate` work in Codex too, each with its own switch: `hunkyard tools on undo --host codex`, or the Codex column of `hunkyard tools` and `/hunkyard tools`. The first one you switch on, other than `devils-advocate`, installs a Codex plugin, also named `hunkyard-tools`, which holds only hooks.
 
 **Trust.** Codex runs a plugin's hooks once you trust them. It asks when it next starts, and `/hooks` shows them later. Until then the tools show `needs setup` in a terminal and `needs approval` in Claude Code. Switching tools never asks again; an update asks again only when it changes the plugin itself.
 

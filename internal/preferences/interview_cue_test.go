@@ -10,7 +10,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
-// interviewed is a session with Grill me on and restate from 40 words.
+// interviewed is a session with Dev-il's Advocate on and restate from 40 words.
 func interviewed(t *testing.T, host tools.Host) (say func(prompt string) string, edit func()) {
 	t.Helper()
 	home := t.TempDir()
@@ -19,7 +19,7 @@ func interviewed(t *testing.T, host tools.Host) (say func(prompt string) string,
 	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"restate_prompt_words":40}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := tools.Switch(tools.File(home), host, tools.GrillMe, true); err != nil {
+	if err := tools.Switch(tools.File(home), host, tools.DevilsAdvocate, true); err != nil {
 		t.Fatal(err)
 	}
 	s, cwd := testStore(t), t.TempDir()
@@ -51,19 +51,52 @@ func TestAnInterviewIsAskedForInWords(t *testing.T) {
 	for prompt, want := range map[string]string{
 		"grill me":                    "interview",
 		"Grill me on the export plan": "interview",
-		"Here is the plan for the export. Grill me.":   "interview",
-		"I want a CSV export, so please grill me":      "interview",
-		"can you grill me about this?":                 "interview",
-		"don't grill me, just add the button":          "",
-		"add another tool from grill me":               "",
-		"what does \"grill me\" do?":                   "",
-		"/grill-me the export":                         "",
-		"No need to grill me. Just add a CSV export.":  "",
-		"I want you to grill me":                       "interview",
-		"Go ahead and grill me":                        "interview",
-		"rename the grill menu":                        "",
-		long("Grill me on this plan: add an export"):   "interview",
-		"add a button\n\ngrill me before you start it": "interview",
+		"Here is the plan for the export. Grill me.":             "interview",
+		"I want a CSV export, so please grill me":                "interview",
+		"can you grill me about this?":                           "interview",
+		"don't grill me, just add the button":                    "",
+		"add another tool from grill me":                         "",
+		"what does \"grill me\" do?":                             "",
+		"/grill-me the export":                                   "",
+		"No need to grill me. Just add a CSV export.":            "",
+		"I want you to grill me":                                 "interview",
+		"Go ahead and grill me":                                  "interview",
+		"dev-il's advocate: add a CSV export":                    "interview",
+		"Interview me before you build the export":               "interview",
+		"add a CSV export, but ask me questions first":           "interview",
+		"Add a CSV export. Ask me any questions you have.":       "interview",
+		"ask me one question at a time":                          "interview",
+		"Add a CSV export and ask clarifying questions":          "interview",
+		"Add a CSV export. Ask questions before you start.":      "interview",
+		"please question me on this plan":                        "interview",
+		"Pick my brain, then add the export":                     "interview",
+		"add an export, don't ask me any questions":              "",
+		"don't interview me, just add the button":                "",
+		"add a page where users can log in and ask questions":    "",
+		"build a bot to interview me":                            "",
+		"ask me before you delete anything":                      "",
+		"quiz me on what you changed":                            "",
+		"poke holes in this design":                              "",
+		"I have a question: where is the export?":                "",
+		"Devil's advocate: why not skip the cache?":              "",
+		"let's brainstorm the new billing page":                  "interview",
+		"Lets discuss this first":                                "interview",
+		"I want to add team accounts. Let's talk it through.":    "interview",
+		"brainstorm this with me":                                "interview",
+		"Add an export, but discuss it with me before you start": "interview",
+		"Please think this through with me":                      "interview",
+		"I'd like to discuss the export before we build it":      "interview",
+		"let's hash out the details":                             "interview",
+		"brainstorm some names for the export":                   "",
+		"let's brainstorm a few names for it":                    "",
+		"add the export as we discussed":                         "",
+		"let's discuss why the test failed":                      "",
+		"no need to discuss it first, just add the button":       "",
+		"add a page where teams discuss orders":                  "",
+		"let's add an export":                                    "",
+		"rename the grill menu":                                  "",
+		long("Grill me on this plan: add an export"):             "interview",
+		"add a button\n\ngrill me before you start it":           "interview",
 	} {
 		say, _ := interviewed(t, tools.Claude)
 		if got := say(prompt); got != want {
@@ -142,19 +175,19 @@ func TestInterviewOptions(t *testing.T) {
 		}
 	}
 	say, _ := interviewed(t, tools.Claude)
-	set(tools.GrillMeLongRequests, "off")
+	set(tools.DevilsAdvocateLongRequests, "off")
 	if got := say(long("Add an export")); got != "restate" {
 		t.Errorf("with long requests off: %q", got)
 	}
-	set(tools.GrillMeLongRequests, "")
-	set(tools.GrillMeWords, "300")
+	set(tools.DevilsAdvocateLongRequests, "")
+	set(tools.DevilsAdvocateWords, "300")
 	if got := say(long("Add an export")); got != "restate" {
 		t.Errorf("below the length: %q", got)
 	}
 	if one, some := interviewText(1), interviewText(3); !strings.Contains(one, "one per message") || !strings.Contains(some, "up to 3 per message") {
 		t.Errorf("%s\n%s", one, some)
 	}
-	if err := tools.Switch(tools.File(home()), tools.Claude, tools.GrillMe, false); err != nil {
+	if err := tools.Switch(tools.File(home()), tools.Claude, tools.DevilsAdvocate, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := say("grill me"); got != "" {

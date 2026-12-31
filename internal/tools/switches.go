@@ -31,18 +31,17 @@ const (
 )
 
 const (
-	CopyButton   = "copy"
-	Usage        = "usage"
-	Undo         = "undo"
-	CommandGuard = "command-guard"
-	SecretGuard  = "secret-guard"
-	Handoff      = "handoff"
-	TurnTests    = "tests"
-	Notify       = "notify"
-	GrillMe      = "grill-me"
-	Yard         = "yard"
-	Statusline   = "statusline"
-
+	CopyButton     = "copy"
+	Usage          = "usage"
+	Undo           = "undo"
+	CommandGuard   = "command-guard"
+	SecretGuard    = "secret-guard"
+	Handoff        = "handoff"
+	TurnTests      = "tests"
+	Notify         = "notify"
+	DevilsAdvocate = "devils-advocate"
+	Yard           = "yard"
+	Statusline     = "statusline"
 	ReviewRequests = "review-requests"
 )
 
@@ -111,12 +110,12 @@ var Catalog = []Tool{
 			{Key: NotifyWebhook, Label: "Webhook", Kind: TextOption, IsRequired: true, IsSecret: true, WhenEmpty: "not set", Help: "The chat address that gets the messages. Whoever has it can post there, so only its host is shown."},
 			{Key: NotifyQuietMinutes, Label: "Away after", Kind: NumberOption, Default: "3", Unit: "min", Low: 1, High: 120, Help: "Nothing is sent until you have not typed in the session for this long, from 1 to 120 minutes."},
 		}},
-	{ID: GrillMe, Name: "Grill me", IsOptional: true, IsOptionalInCodex: true, IsInPreferenceHooks: true,
-		Summary: "Has the agent interview you before it builds: it reads the code first, then asks for the decisions only you can make, each with a recommended answer. Type grill me to start, and go to end.",
+	{ID: DevilsAdvocate, Name: "Dev-il's Advocate", IsOptional: true, IsOptionalInCodex: true, IsInPreferenceHooks: true,
+		Summary: "Has the agent interview you before it builds: it reads the code first, then asks for the decisions only you can make, each with a recommended answer. Type interview me, let's brainstorm or ask me questions first to start, and go to end.",
 		Options: []Option{
-			{Key: GrillMeLongRequests, Label: "Long requests", Kind: SwitchOption, Default: optionOn, Help: "Also start by itself, once in a session, when a long message asks for a change."},
-			{Key: GrillMeWords, Label: "Long from", Kind: NumberOption, Default: "80", Unit: "words", Low: 20, High: 600, Help: "How many words you type make a message long, from 20 to 600."},
-			{Key: GrillMeQuestions, Label: "Questions", Kind: NumberOption, Default: "1", Unit: "at a time", Low: 1, High: 5, Help: "How many questions one message may ask, from 1 to 5."},
+			{Key: DevilsAdvocateLongRequests, Label: "Long requests", Kind: SwitchOption, Default: optionOn, Help: "Also start by itself, once in a session, when a long message asks for a change."},
+			{Key: DevilsAdvocateWords, Label: "Long from", Kind: NumberOption, Default: "80", Unit: "words", Low: 20, High: 600, Help: "How many words you type make a message long, from 20 to 600."},
+			{Key: DevilsAdvocateQuestions, Label: "Questions", Kind: NumberOption, Default: "1", Unit: "at a time", Low: 1, High: 5, Help: "How many questions one message may ask, from 1 to 5."},
 		}},
 	{ID: ReviewRequests, Name: "Review requests", IsOptional: true, IsScheduledJob: true,
 		Summary: "Reviews a pull request when someone asks for your review on GitHub, and messages your chat. It can request changes for you, never approve.",

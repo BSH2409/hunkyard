@@ -39,9 +39,9 @@ const (
 	CommandGuardPushes   = "command-guard.force-pushes"
 	CommandGuardFolders  = "command-guard.folders"
 
-	GrillMeLongRequests = "grill-me.long-requests"
-	GrillMeWords        = "grill-me.words"
-	GrillMeQuestions    = "grill-me.questions"
+	DevilsAdvocateLongRequests = "devils-advocate.long-requests"
+	DevilsAdvocateWords        = "devils-advocate.words"
+	DevilsAdvocateQuestions    = "devils-advocate.questions"
 
 	ReviewAccounts     = "review-requests.accounts"
 	ReviewRepositories = "review-requests.repositories"

@@ -156,7 +156,7 @@ func TestTheJSONForAgentsLeavesOptionsOut(t *testing.T) {
 	}
 }
 
-func TestGrillMeNeedsTheHooksAndNoPlugin(t *testing.T) {
+func TestDevilsAdvocateNeedsTheHooksAndNoPlugin(t *testing.T) {
 	home := claudeHome(t)
 	codexHome := filepath.Join(home, ".codex")
 	t.Setenv("CODEX_HOME", codexHome)
@@ -170,7 +170,7 @@ func TestGrillMeNeedsTheHooksAndNoPlugin(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, row := range rows {
-			if row.ID == tools.GrillMe {
+			if row.ID == tools.DevilsAdvocate {
 				return [2]toolstui.HostState{row.Claude, row.Codex}
 			}
 		}
@@ -178,18 +178,18 @@ func TestGrillMeNeedsTheHooksAndNoPlugin(t *testing.T) {
 		return [2]toolstui.HostState{}
 	}
 	for _, host := range []tools.Host{tools.Claude, tools.Codex} {
-		if err := (hostTools{home}).Switch(host, tools.GrillMe, true); err == nil || !strings.Contains(err.Error(), "install-hook --host "+string(host)) {
+		if err := (hostTools{home}).Switch(host, tools.DevilsAdvocate, true); err == nil || !strings.Contains(err.Error(), "install-hook --host "+string(host)) {
 			t.Errorf("%s without the hooks: %v", host, err)
 		}
 	}
-	if switches, err := tools.Read(tools.File(home)); err != nil || switches.IsOn(tools.Claude, tools.GrillMe) || switches.IsOn(tools.Codex, tools.GrillMe) {
+	if switches, err := tools.Read(tools.File(home)); err != nil || switches.IsOn(tools.Claude, tools.DevilsAdvocate) || switches.IsOn(tools.Codex, tools.DevilsAdvocate) {
 		t.Errorf("switched on without the hooks: %+v, %v", switches, err)
 	}
 	const hooks = `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"'/bin/hunkyard' preferences hook --event UserPromptSubmit --host x --root '/r'"}]}]}}`
 	testutil.WriteFile(t, filepath.Join(home, ".claude", "settings.json"), hooks)
 	testutil.WriteFile(t, filepath.Join(codexHome, "hooks.json"), hooks)
 	for _, host := range []tools.Host{tools.Claude, tools.Codex} {
-		if err := (hostTools{home}).Switch(host, tools.GrillMe, true); err != nil {
+		if err := (hostTools{home}).Switch(host, tools.DevilsAdvocate, true); err != nil {
 			t.Fatal(err)
 		}
 	}
