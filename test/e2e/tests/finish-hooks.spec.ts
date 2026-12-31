@@ -3,11 +3,10 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { removeDaemonFixture } from './daemon-fixture';
+import { binary, removeDaemonFixture } from './daemon-fixture';
 
 // Trusting a project is saved in the user's global config, which the shared
 // fixtures must not change.
-const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 let root: string, home: string, repo: string, env: NodeJS.ProcessEnv;
 let daemon: ChildProcess | null = null;
 

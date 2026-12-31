@@ -4,11 +4,10 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { removeDaemonFixture } from './daemon-fixture';
+import { binary, removeDaemonFixture } from './daemon-fixture';
 
 // A standalone daemon (the shared fixtures must keep running).
 let root: string, home: string, repo: string, env: NodeJS.ProcessEnv, daemon: ChildProcess;
-const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 
 function sessionEntry(pid: number | undefined): { port: number; review_path: string } | null {
   const sessions = path.join(home, '.hunkyard', 'sessions');
