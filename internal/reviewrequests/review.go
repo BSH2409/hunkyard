@@ -41,6 +41,8 @@ const (
 	commentCount   = 100
 )
 
+var errTooLarge = fmt.Errorf("its diff is larger than %d MB", diffLimit/1_000_000)
+
 // userRules is what the user wants a review to follow, besides the repository's own.
 type userRules struct {
 	Rules   []preferences.ReviewRule
@@ -81,6 +83,8 @@ func (f Finding) isBlocking() bool {
 func (f Finding) isDoubtfulProblem() bool {
 	return !f.IsConfirmed && !slices.Contains([]string{suggestion, guidanceConflict, convention}, f.Kind)
 }
+
+func (f Finding) isRaised() bool { return f.RaisedIn != "" }
 
 // reported is a finding as the agent writes it: Rule is an ID or a path.
 type reported struct {
@@ -480,5 +484,3 @@ func (a agent) intentsOf(ctx context.Context, mentions []Request) ([]intent, err
 	}
 	return answer.Intents, nil
 }
-
-var errTooLarge = fmt.Errorf("its diff is larger than %d MB", diffLimit/1_000_000)

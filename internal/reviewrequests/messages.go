@@ -123,8 +123,6 @@ func fileList(files []string) string {
 	return text
 }
 
-func (f Finding) isRaised() bool { return f.RaisedIn != "" }
-
 func (f Finding) place() string {
 	name := strings.ReplaceAll(f.Path[strings.LastIndex(f.Path, "/")+1:], "`", "")
 	if f.Line == 0 {

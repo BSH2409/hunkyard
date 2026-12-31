@@ -32,6 +32,16 @@ const (
 
 var errDiskFull = errors.New("less than 2 GB of disk space is free")
 
+// errStore marks a failure to read or write Hunkyard's own files.
+var errStore = errors.New("keeping the review records")
+
+func storeFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w", errStore, err)
+}
+
 type worker struct {
 	home     string
 	store    store
@@ -179,16 +189,6 @@ func (w *worker) answer(ctx context.Context, record Record) error {
 		})
 	}
 	return w.fail(record, err, time.Now().Add(retryDelay))
-}
-
-// errStore marks a failure to read or write Hunkyard's own files.
-var errStore = errors.New("keeping the review records")
-
-func storeFailure(err error) error {
-	if err == nil {
-		return nil
-	}
-	return fmt.Errorf("%w: %w", errStore, err)
 }
 
 // wait tries again later. The run does not count for the limits of a day.
