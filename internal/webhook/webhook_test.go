@@ -172,3 +172,76 @@ func TestCheckAddress(t *testing.T) {
 		}
 	}
 }
+
+func linkedMessage(title string) Message {
+	return Message{
+		Status:   Status{Label: "Ready to approve", Color: "#188038", Icon: "check_circle"},
+		Title:    title,
+		Link:     "https://github.com/example/shop/pull/101",
+		Project:  "example/shop",
+		Sections: []Section{{"Review", "Nothing blocks it."}},
+	}
+}
+
+func TestALinkedMessageHasItsTitleAboveTheCard(t *testing.T) {
+	encoded, err := json.Marshal(linkedMessage("#101 Add delivery transport").payloadFor("chat.googleapis.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Text, FallbackText string
+		CardsV2            []struct {
+			Card struct {
+				Sections []struct {
+					Widgets []struct {
+						DecoratedText struct {
+							Text      string
+							StartIcon struct{ MaterialIcon struct{ Name string } }
+							Button    struct {
+								Type, AltText string
+								Icon          struct{ IconURL string }
+								OnClick       struct{ OpenLink struct{ URL string } }
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(encoded, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if want := "<https://github.com/example/shop/pull/101|#101 Add delivery transport>"; sent.Text != want {
+		t.Errorf("text = %q", sent.Text)
+	}
+	if want := "Ready to approve: #101 Add delivery transport"; sent.FallbackText != want {
+		t.Errorf("fallback = %q", sent.FallbackText)
+	}
+	heading := sent.CardsV2[0].Card.Sections[0].Widgets[0].DecoratedText
+	if want := `<b><font color="#188038">Ready to approve</font></b><br>example/shop`; heading.Text != want || heading.StartIcon.MaterialIcon.Name != "check_circle" {
+		t.Errorf("heading = %+v", heading)
+	}
+	button := heading.Button
+	if button.Type != "OUTLINED" || button.AltText != "Open on GitHub" || button.OnClick.OpenLink.URL != "https://github.com/example/shop/pull/101" || button.Icon.IconURL != gitHubLogo {
+		t.Errorf("button = %+v", button)
+	}
+}
+
+func TestATitleCannotChangeTheLink(t *testing.T) {
+	text := linkedMessage("a|b> <https://evil.example|x>\nnext").payloadFor("chat.googleapis.com")["text"].(string)
+	for _, mark := range []string{"<", ">", "|"} {
+		if strings.Count(text, mark) != 1 {
+			t.Errorf("%q has more than one %s", text, mark)
+		}
+	}
+	if strings.Contains(text, "\n") {
+		t.Errorf("%q has a line break", text)
+	}
+}
+
+func TestOtherWebhooksGetTheAddress(t *testing.T) {
+	text := linkedMessage("#101 Add delivery transport").payloadFor("example.com")["text"].(string)
+	if want := "Ready to approve: #101 Add delivery transport\nhttps://github.com/example/shop/pull/101\nexample/shop\n\n"; !strings.HasPrefix(text, want) {
+		t.Errorf("text = %q", text)
+	}
+}
