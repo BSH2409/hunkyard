@@ -16,6 +16,7 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 	"github.com/BSH2409/hunkyard/internal/tools"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
@@ -179,7 +180,7 @@ func startCommand(goos, home string, target tools.Host, folder, file string) str
 	if inHome, isInHome := strings.CutPrefix(file, home+"/"); isInHome {
 		file = "~/" + inHome
 	}
-	command := string(target) + " " + shellQuote("Continue from "+file)
+	command := string(target) + " " + shellscript.Quote("Continue from "+file)
 	if folder != "" {
 		command = "cd " + shellPath(home, folder) + " && " + command
 	}
@@ -187,8 +188,6 @@ func startCommand(goos, home string, target tools.Host, folder, file string) str
 }
 
 func powershellQuote(text string) string { return "'" + strings.ReplaceAll(text, "'", "''") + "'" }
-
-func shellQuote(text string) string { return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'" }
 
 var plainPath = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
 
@@ -204,5 +203,5 @@ func shellPath(home, path string) string {
 	if plainPath.MatchString(path) {
 		return prefix + path
 	}
-	return prefix + shellQuote(path)
+	return prefix + shellscript.Quote(path)
 }

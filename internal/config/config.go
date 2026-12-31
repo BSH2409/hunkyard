@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/vcs"
@@ -565,53 +564,6 @@ func SaveGlobalConfig(apply func(m map[string]json.RawMessage) error) error {
 
 func lockGlobalConfig(path string) (func(), error) {
 	return LockFile(filepath.Join(filepath.Dir(path), ".hunkyard", "locks", "config.lock"))
-}
-
-// LockFile waits up to 5 seconds for other processes and returns the release.
-func LockFile(lockPath string) (func(), error) {
-	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
-		return nil, fmt.Errorf("creating the lock folder: %w", err)
-	}
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("opening %s: %w", lockPath, err)
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	backoff := 50 * time.Millisecond
-	for {
-		if err := flockExclusiveNB(f); err == nil {
-			return func() {
-				_ = funlock(f)
-				_ = f.Close()
-			}, nil
-		}
-		if time.Now().After(deadline) {
-			_ = f.Close()
-			return nil, fmt.Errorf("could not acquire lock on %s within 5s", lockPath)
-		}
-		time.Sleep(backoff)
-		if backoff < 500*time.Millisecond {
-			backoff *= 2
-		}
-	}
-}
-
-// TryLockFile returns a nil release when another process holds the lock.
-func TryLockFile(lockPath string) (func(), error) {
-	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
-		return nil, fmt.Errorf("creating the lock folder: %w", err)
-	}
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("opening %s: %w", lockPath, err)
-	}
-	if flockExclusiveNB(f) != nil {
-		return nil, f.Close()
-	}
-	return func() {
-		_ = funlock(f)
-		_ = f.Close()
-	}, nil
 }
 
 func gitUserName() string {

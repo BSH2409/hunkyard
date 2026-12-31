@@ -35,6 +35,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/review"
 	"github.com/BSH2409/hunkyard/internal/selfupdate"
 	"github.com/BSH2409/hunkyard/internal/session"
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
@@ -1867,7 +1868,7 @@ func shellQuoteArg(a string) string {
 	if !strings.ContainsAny(a, " \t\n\"'\\$`*?[]{}();&|<>#~!") {
 		return a
 	}
-	return "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+	return shellscript.Quote(a)
 }
 
 func (s *Server) handleReviewCycle(w http.ResponseWriter, r *http.Request) {

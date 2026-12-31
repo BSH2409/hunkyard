@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/atomicfile"
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 )
 
 const (
@@ -25,7 +26,7 @@ const (
 
 // InstallCron adds the poller to the user's crontab, or updates it there.
 func InstallCron(home, executable string) error {
-	line := fmt.Sprintf("%s PATH=%s %s _review-requests >> %s 2>&1", cronSchedule, quoted(cronSearchPath()), quoted(executable), quoted(LogFile(home)))
+	line := fmt.Sprintf("%s PATH=%s %s _review-requests >> %s 2>&1", cronSchedule, shellscript.Quote(cronSearchPath()), shellscript.Quote(executable), shellscript.Quote(LogFile(home)))
 	// Cron reads a bare percent sign as a line break.
 	line = strings.ReplaceAll(line, "%", `\%`)
 	if strings.ContainsAny(line, "\r\n") {
@@ -43,8 +44,6 @@ func HasCron() bool {
 	table, err := readCrontab()
 	return err == nil && strings.Contains(table, cronBegin+"\n")
 }
-
-func quoted(text string) string { return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'" }
 
 // cronSearchPath has the folders of the programs that a review starts, which cron does
 // not search by itself.

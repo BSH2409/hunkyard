@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/procgroup"
 )
 
 type Result struct {
@@ -49,7 +51,7 @@ func Run(ctx context.Context, agent, model, prompt string) Result {
 	}
 	command := exec.CommandContext(ctx, agent, args...)
 	command.Env = participantEnvironment(os.Environ())
-	StopWithChildren(command)
+	procgroup.KillOnCancel(command)
 	command.Dir = directory
 	command.Stdin = strings.NewReader(prompt)
 	command.WaitDelay = 2 * time.Second

@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"runtime"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/procgroup"
 )
 
 const DefaultTimeout = 60 * time.Second
@@ -48,7 +50,7 @@ func Run(ctx context.Context, ec ExecutableCommand, in Input) (*Output, error) {
 		cmd = exec.CommandContext(ctx, name, args...)
 	}
 
-	stopWholeHook(cmd)
+	procgroup.KillOnCancel(cmd)
 	// After a timeout, stop waiting for output a leftover child still holds.
 	cmd.WaitDelay = time.Second
 	cmd.Stdin = bytes.NewReader(in.Stdin)
