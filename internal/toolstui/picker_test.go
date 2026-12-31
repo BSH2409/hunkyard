@@ -215,3 +215,16 @@ func TestTheSecondClickUsesTheModel(t *testing.T) {
 		t.Errorf("asked %+v", asked)
 	}
 }
+
+func TestAPastedSpaceChoosesNothing(t *testing.T) {
+	m := modelPicker(t, "")
+	var asked *effect
+	for _, r := range " gpt-c" {
+		if m, asked = m.handled(termui.Key{Rune: r, Pasted: true}, 80, 24); asked != nil {
+			t.Fatalf("asked %+v", asked)
+		}
+	}
+	if _, asked = press(m, "enter"); asked == nil || asked.text != "gpt-c" {
+		t.Errorf("asked %+v", asked)
+	}
+}

@@ -135,6 +135,9 @@ func newPicker(option OptionValue, choices []tools.Choice) picker {
 
 func (m Model) pick(key termui.Key) (Model, *effect) {
 	name := termui.KeyName(key)
+	if key.Pasted && name == " " {
+		return m, nil // No name has a space.
+	}
 	if m.picker.takesOne && (name == "enter" || name == " ") {
 		return m.usePicked()
 	}
