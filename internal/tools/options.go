@@ -16,6 +16,7 @@ const (
 	NumberOption OptionKind = "number"
 	ListOption   OptionKind = "list"
 	TextOption   OptionKind = "text"
+	ChoiceOption OptionKind = "choice"
 )
 
 const (
@@ -42,6 +43,15 @@ const (
 	GrillMeWords        = "grill-me.words"
 	GrillMeQuestions    = "grill-me.questions"
 
+	ReviewAccounts     = "review-requests.accounts"
+	ReviewRepositories = "review-requests.repositories"
+	ReviewPosts        = "review-requests.post"
+	ReviewAgent        = "review-requests.agent"
+	ReviewModel        = "review-requests.model"
+	ReviewEffort       = "review-requests.effort"
+	ReviewLargest      = "review-requests.largest"
+	ReviewDaily        = "review-requests.daily"
+
 	SecretGuardProtect = "secret-guard.protect"
 	SecretGuardAllow   = "secret-guard.allow"
 
@@ -63,6 +73,8 @@ type Option struct {
 	// Unit follows a number.
 	Unit      string
 	Low, High int
+	// Choices are the values a choice can have.
+	Choices []string
 	// WhenEmpty is shown in place of an empty value.
 	WhenEmpty string
 	// IsRequired options have no default, and their tool does nothing without them.
@@ -85,6 +97,11 @@ func (o Option) checked(text string) (string, error) {
 			return "", fmt.Errorf("type a whole number from %d to %d", o.Low, o.High)
 		}
 		return strconv.Itoa(number), nil
+	case ChoiceOption:
+		if !slices.Contains(o.Choices, text) {
+			last := len(o.Choices) - 1
+			return "", fmt.Errorf("choose %s or %s", strings.Join(o.Choices[:last], ", "), o.Choices[last])
+		}
 	case ListOption:
 		items := listItems(text)
 		for _, item := range items {

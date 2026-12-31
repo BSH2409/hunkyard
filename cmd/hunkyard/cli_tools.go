@@ -50,7 +50,7 @@ In Claude Code, /hunkyard tools opens the same list.
 To review a folder named tools, use hunkyard ./tools.`
 
 func toolSummaries(isOptional bool) string {
-	const nameWidth, summaryWidth = 15, 63
+	const nameWidth, summaryWidth = 17, 61
 	var text strings.Builder
 	for _, tool := range tools.Catalog {
 		if tool.IsOptional != isOptional {
@@ -349,7 +349,7 @@ func reportTools(stdout, stderr io.Writer, setup toolstui.Setup, failure error, 
 		return false
 	}
 	for _, row := range rows {
-		fmt.Fprintf(stdout, "%-14s %-25s %-15s %s\n", row.ID, row.Name, row.Claude.State, row.Codex.State)
+		fmt.Fprintf(stdout, "%-16s %-25s %-15s %s\n", row.ID, row.Name, row.Claude.State, row.Codex.State)
 	}
 	var hints []string
 	for _, row := range rows {
