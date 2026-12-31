@@ -45,12 +45,17 @@ func StoreFormatAt(root string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	_, markerErr := os.Lstat(s.dataPath(storeMarkerName))
-	_, currentErr := os.Lstat(s.dataPath("current"))
-	if os.IsNotExist(markerErr) && os.IsNotExist(currentErr) {
+	if !s.isStarted() {
 		return 0, nil
 	}
 	return s.loadStoreFormat()
+}
+
+// isStarted reports whether the store has ever kept a rule.
+func (s *Store) isStarted() bool {
+	_, markerErr := os.Lstat(s.dataPath(storeMarkerName))
+	_, currentErr := os.Lstat(s.dataPath("current"))
+	return !os.IsNotExist(markerErr) || !os.IsNotExist(currentErr)
 }
 
 func (s *Store) loadStoreFormat() (int, error) {

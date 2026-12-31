@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -127,5 +128,16 @@ func TestDoctorReportsStoreFormat(t *testing.T) {
 	writeStoreMarker(t, s, `{"format":99,"written_by":"v9.0.0"}`)
 	if check := doctorCheck(s.doctor(), "store_format"); check == nil || check.Status != "fail" {
 		t.Fatalf("newer store_format check = %v", check)
+	}
+}
+
+func TestDoctorTellsAStoreWithoutRulesFromADamagedOne(t *testing.T) {
+	s := testStore(t)
+	if check := doctorCheck(s.doctor(), "store"); check.Status != "ok" || !strings.Contains(check.Detail, "no rules yet") {
+		t.Errorf("without rules: %+v", check)
+	}
+	writeStoreMarker(t, s, fmt.Sprintf(`{"format":%d,"written_by":"v2.5.0"}`, CurrentStoreFormat))
+	if check := doctorCheck(s.doctor(), "store"); check.Status != "fail" {
+		t.Errorf("with its rules lost: %+v", check)
 	}
 }
