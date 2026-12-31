@@ -103,7 +103,7 @@ Hunkyard tools are additions to Claude Code and [Codex](#hunkyard-tools-in-codex
 | `secret-guard` | optional | Blocks reading `.env` files, private keys and credential files | optional |
 | `handoff` | optional | `/hunkyard handoff` gives the command that continues the session in Codex | `hunkyard handoff` in a terminal |
 | `tests` | optional | Your test command runs after a turn that edited files, and a failure goes back to the agent once | optional |
-| `devils-advocate` | optional | The agent [interviews you](#devils-advocate) before it builds: when you type "dev-il's advocate", and once in a session when a long message asks for a change | optional |
+| `devils-advocate` | optional | The agent [interviews you](#devils-advocate) before it builds: when you ask for it, as in "ask me questions first", and once in a session when a long message asks for a change | optional |
 | `notify` | optional | Claude messages your chat when you are away and it needs you, or long work has finished or failed | |
 
 ```sh
@@ -171,7 +171,7 @@ Claude decides when to send, and a permission prompt sends nothing. If you only 
 
 <a id="devils-advocate"></a>**Dev-il's Advocate.** Off until you turn it on. The agent then reads the code first and asks you for the decisions that only you can make, one at a time and each with a recommended answer, before it changes anything. At the end it lists the decisions and the defaults it took. Type `go` at any point to skip the rest.
 
-An interview starts when you type "dev-il's advocate" or "grill me", in a message of any length, or by itself when a message of 80 words or more asks for a change. That happens once in a session. Questions, reviews, requests to fix or look into something, messages over 600 words, and those that say "no questions" do not start one. "Devil's advocate" without the hyphen starts one only on a line of its own, since it often opens a counterargument. While an interview is open, [long messages](#restate-prompts) are not restated, because a restatement tells the agent to carry on without waiting. The first file the agent edits, or your `go`, ends it.
+An interview starts when you ask for one in a message of any length, with words such as "interview me", "grill me", "question me", "pick my brain", "ask me questions first" or "ask clarifying questions", or by itself when a message of 80 words or more asks for a change. That happens once in a session. Questions, reviews, requests to fix or look into something, messages over 600 words, and those that say "no questions" do not start one. "Poke holes in this" and "quiz me" do not, since they ask for criticism or a test. While an interview is open, [long messages](#restate-prompts) are not restated, because a restatement tells the agent to carry on without waiting. The first file the agent edits, or your `go`, ends it.
 
 Hunkyard's [preference hooks](#hooks-and-delivery) add the instruction to your prompt, so the tool needs those and no plugin. Scripted runs such as `claude -p` never get it. The idea comes from Matt Pocock's [`grill-me` skill](https://github.com/mattpocock/skills), which works beside it.
 

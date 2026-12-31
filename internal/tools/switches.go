@@ -109,7 +109,7 @@ var Catalog = []Tool{
 			{Key: NotifyQuietMinutes, Label: "Away after", Kind: NumberOption, Default: "3", Unit: "min", Low: 1, High: 120, Help: "Nothing is sent until you have not typed in the session for this long, from 1 to 120 minutes."},
 		}},
 	{ID: DevilsAdvocate, Name: "Dev-il's Advocate", IsOptional: true, IsOptionalInCodex: true, IsInPreferenceHooks: true,
-		Summary: "Has the agent interview you before it builds: it reads the code first, then asks for the decisions only you can make, each with a recommended answer. Type dev-il's advocate to start, and go to end.",
+		Summary: "Has the agent interview you before it builds: it reads the code first, then asks for the decisions only you can make, each with a recommended answer. Type interview me, grill me or ask me questions to start, and go to end.",
 		Options: []Option{
 			{Key: DevilsAdvocateLongRequests, Label: "Long requests", Kind: SwitchOption, Default: optionOn, Help: "Also start by itself, once in a session, when a long message asks for a change."},
 			{Key: DevilsAdvocateWords, Label: "Long from", Kind: NumberOption, Default: "80", Unit: "words", Low: 20, High: 600, Help: "How many words you type make a message long, from 20 to 600."},
