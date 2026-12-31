@@ -104,24 +104,3 @@ func TestADamagedOrNewerFileTurnsEverythingOffAndIsLeftAlone(t *testing.T) {
 		}
 	}
 }
-
-func TestAToolKeepsItsSettingsUnderANewName(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "tools.json")
-	before := `{"format":1,"claude":{"grill-me":true,"undo":true},"codex":{"grill-me":true,"devils-advocate":false},"options":{"grill-me.words":"120","grill-me.long-requests":"off"}}`
-	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := Switch(path, Claude, Undo, false); err != nil {
-		t.Fatal(err)
-	}
-	switches, err := Read(path)
-	if err != nil || !switches.IsOn(Claude, DevilsAdvocate) || switches.IsOn(Codex, DevilsAdvocate) || switches.IsOn(Claude, Undo) {
-		t.Errorf("%+v, %v", switches, err)
-	}
-	if switches.Number(DevilsAdvocateWords) != 120 || switches.IsOptionOn(DevilsAdvocateLongRequests) {
-		t.Errorf("options %v", switches.Options)
-	}
-	if after, err := os.ReadFile(path); err != nil || strings.Contains(string(after), "grill-me") {
-		t.Errorf("%s, %v", after, err)
-	}
-}

@@ -9,16 +9,20 @@ import (
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
-// interviewWords are the ways to ask for an interview. Words that ask for criticism or a
-// test, such as "poke holes in it" and "quiz me", mean something else.
+// interviewWords are the ways to ask for an interview. Words that ask for criticism, a
+// test or a list, such as "poke holes in it", "quiz me" and "brainstorm names", mean
+// something else.
 const interviewWords = `(?:(?:grill|interview|interrogate|question|cross[- ]?examine) me|pick my brain|dev-il['’]?s advocate|` +
-	`ask me (?:[\w'’-]+ ){0,4}questions?|ask (?:me )?(?:[\w'’-]+ ){0,2}clarifying questions?|ask (?:[\w'’-]+ ){0,3}questions? (?:first|before you))\b`
+	`ask me (?:[\w'’-]+ ){0,4}questions?|ask (?:me )?(?:[\w'’-]+ ){0,2}clarifying questions?|ask (?:[\w'’-]+ ){0,3}questions? (?:first|before you)|` +
+	`let(?:['’]?s| us) (?:first )?(?:brainstorm|discuss)|let(?:['’]?s| us) (?:first )?(?:talk|think|hash|work) (?:[\w'’-]+ ){0,3}(?:through|over|out)|` +
+	`(?:brainstorm|discuss|talk|think) (?:[\w'’-]+ ){0,4}with me|(?:brainstorm|discuss) (?:[\w'’-]+ ){0,4}(?:first|before (?:you|we)))\b`
 
 var (
 	// interviewRequest is something to do, not something talked about.
-	interviewRequest  = regexp.MustCompile(`(?i)(?:^|[.!?,;:\n]\s*|\b(?:please|then|and|but|first|you to|can you|could you|will you|just|now)\s+)` + interviewWords)
-	declinesInterview = regexp.MustCompile(`(?i)\b(?:no need|don'?t|do not|not|never|without|stop)\b[^.!?\n]{0,20}\b` + interviewWords)
-	changeRequest     = regexp.MustCompile(`(?i)\b(?:add|build|change|convert|create|design|develop|extend|implement|improve|integrate|introduce|make|migrate|move|redesign|refactor|remove|rename|replace|rework|rewrite|split|support|write)\b`)
+	interviewRequest  = regexp.MustCompile(`(?i)(?:^|[.!?,;:\n]\s*|\b(?:please|then|and|but|first|you to|want to|like to|can you|could you|will you|just|now)\s+)` + interviewWords)
+	declinesInterview = regexp.MustCompile(`(?i)\b(?:no need|don'?t|do not|not|never|without|stop)\b[^.!?\n]{0,20}\b` + interviewWords +
+		`|\bbrainstorm (?:[\w'’-]+ ){0,3}(?:names?|titles?)\b|\bdiscuss why\b`)
+	changeRequest = regexp.MustCompile(`(?i)\b(?:add|build|change|convert|create|design|develop|extend|implement|improve|integrate|introduce|make|migrate|move|redesign|refactor|remove|rename|replace|rework|rewrite|split|support|write)\b`)
 	// otherRequest opens a prompt that an interview would only delay.
 	otherRequest     = regexp.MustCompile(`(?i)^(?:(?:please|can you|could you|will you|would you)\s+)*(?:why|what|how|when|where|who|which|is|are|does|did|was|were|should|explain|tell me|review|check|look|investigate|debug|fix)\b`)
 	refusesQuestions = regexp.MustCompile(`(?i)\b(?:no|without|don'?t ask|do not ask)\b[^.\n]{0,20}\bquestions?\b`)

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Grill me is now called Dev-il's Advocate, `devils-advocate` in commands. Besides "grill me", it now starts on "interview me", "question me", "pick my brain", "ask me questions first" and "ask clarifying questions". Your switch and options are kept.
+- Grill me is now called Dev-il's Advocate, `devils-advocate` in commands. Besides "grill me", it now starts on "interview me", "question me", "pick my brain", "ask me questions first", "ask clarifying questions", "let's brainstorm" and "let's discuss this". Switch it on again under the new name.
 
 ## v2.5.0 — 2026-12-31
 
