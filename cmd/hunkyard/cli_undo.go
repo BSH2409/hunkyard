@@ -10,8 +10,6 @@ import (
 	"os"
 	"strings"
 
-	"golang.org/x/term"
-
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/tools"
@@ -84,7 +82,7 @@ func runUndo(args []string) {
 		clicmd.Exit(err)
 	}
 	command := undoCommand{home: home, cwd: cwd, stdin: os.Stdin, stdout: os.Stdout,
-		canAsk: term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))}
+		canAsk: areTerminals(os.Stdin, os.Stdout)}
 	clicmd.Exit(command.run(request))
 }
 

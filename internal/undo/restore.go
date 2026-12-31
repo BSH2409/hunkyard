@@ -60,6 +60,7 @@ func Restore(home, id string) (Restoration, error) {
 		return Restoration{}, err
 	}
 	defer unlock()
+	// The first read only found the store to lock; a command can have joined the entry since.
 	s, recorded, err := findEntry(home, id)
 	if err != nil {
 		return Restoration{}, err

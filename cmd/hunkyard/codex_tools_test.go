@@ -105,18 +105,9 @@ func trustCodexTools(t *testing.T, home string) {
 	}
 }
 
-func codexStateOf(t *testing.T, home, id string) toolstui.HostState {
-	t.Helper()
-	rows, err := toolsSetup{home}.Tools()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return rows[slices.IndexFunc(rows, func(row toolstui.Row) bool { return row.ID == id })].Codex
-}
-
 func TestTheFirstCodexToolInstallsThePluginAndWaitsForTrust(t *testing.T) {
 	home := codexToolsHome(t)
-	if state := codexStateOf(t, home, tools.Undo); state.State != toolstui.Off || state.Detail != "" {
+	if state := toolRow(t, home, tools.Undo).Codex; state.State != toolstui.Off || state.Detail != "" {
 		t.Fatalf("at first: %+v", state)
 	}
 	setup := toolsSetup{home}
@@ -127,7 +118,7 @@ func TestTheFirstCodexToolInstallsThePluginAndWaitsForTrust(t *testing.T) {
 	if calls := codexCalls(t, home); !slices.Equal(calls, installed) {
 		t.Fatalf("codex ran %q", calls)
 	}
-	if state := codexStateOf(t, home, tools.Undo); state.State != toolstui.NeedsApproval || !strings.Contains(state.Detail, "/hooks") {
+	if state := toolRow(t, home, tools.Undo).Codex; state.State != toolstui.NeedsApproval || !strings.Contains(state.Detail, "/hooks") {
 		t.Fatalf("before the user trusts it: %+v", state)
 	}
 	trustCodexTools(t, home)
@@ -138,7 +129,7 @@ func TestTheFirstCodexToolInstallsThePluginAndWaitsForTrust(t *testing.T) {
 		t.Fatalf("the second tool installed the plugin again: %q", calls)
 	}
 	for id, want := range map[string]toolstui.State{tools.Undo: toolstui.On, tools.SecretGuard: toolstui.On, tools.TurnTests: toolstui.Off, tools.CopyButton: toolstui.BuiltIn, tools.Statusline: toolstui.NotAvailable} {
-		if state := codexStateOf(t, home, id); state.State != want {
+		if state := toolRow(t, home, id).Codex; state.State != want {
 			t.Errorf("%s: %+v, want %s", id, state, want)
 		}
 	}
@@ -148,7 +139,7 @@ func TestTheFirstCodexToolInstallsThePluginAndWaitsForTrust(t *testing.T) {
 	if err := os.Remove(filepath.Join(home, "codex-hooks")); err != nil {
 		t.Fatal(err)
 	}
-	if state := codexStateOf(t, home, tools.Undo); state.State != toolstui.Off || state.Detail == "" {
+	if state := toolRow(t, home, tools.Undo).Codex; state.State != toolstui.Off || state.Detail == "" {
 		t.Errorf("after the plugin was removed in Codex: %+v", state)
 	}
 }
@@ -172,8 +163,8 @@ func TestACodexToolStaysOffWhenItCannotWork(t *testing.T) {
 		if switches, _ := tools.Read(tools.File(home)); switches.IsOn(tools.Codex, test.id) {
 			t.Errorf("%s: switched on", name)
 		}
-		if name == "no codex" && codexStateOf(t, home, tools.Undo).State != toolstui.NotAvailable {
-			t.Errorf("%s: %+v", name, codexStateOf(t, home, tools.Undo))
+		if name == "no codex" && toolRow(t, home, tools.Undo).Codex.State != toolstui.NotAvailable {
+			t.Errorf("%s: %+v", name, toolRow(t, home, tools.Undo).Codex)
 		}
 	}
 }
@@ -249,7 +240,7 @@ func TestTheRealCodexTakesThePlugin(t *testing.T) {
 	if err := (toolsSetup{home}).Switch(tools.Codex, tools.Undo, true); err != nil {
 		t.Fatal(err)
 	}
-	if state := codexStateOf(t, home, tools.Undo); state.State != toolstui.NeedsApproval {
+	if state := toolRow(t, home, tools.Undo).Codex; state.State != toolstui.NeedsApproval {
 		t.Fatalf("%+v", state)
 	}
 	if err := refreshCodexTools(home, &bytes.Buffer{}); err != nil {

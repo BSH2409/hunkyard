@@ -10,8 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"golang.org/x/term"
-
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/denials"
 	"github.com/BSH2409/hunkyard/internal/preferences"
@@ -92,7 +90,7 @@ func runTools(args []string) {
 		fmt.Fprintln(os.Stderr, toolsUsage)
 		clicmd.ExitCode(2)
 	}
-	if change == nil && !*asJSON && preferences.SupportedPlatform && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
+	if change == nil && !*asJSON && preferences.SupportedPlatform && areTerminals(os.Stdin, os.Stdout) {
 		clicmd.Exit(toolstui.Run(setup, os.Stdin, os.Stdout, !*noMouse, termui.ColorEnabled(os.LookupEnv)))
 		return
 	}

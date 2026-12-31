@@ -96,7 +96,7 @@ func (m Model) listLines(layout termui.Layout) []termui.Line {
 	for i := range m.rows {
 		entries[i].Index = i
 	}
-	return termui.ListWindow(entries, m.cursor, layout.ListWidth, layout.ListRows, m.focus == onEditor || m.focus == onPicker, func(entry termui.ListEntry, selected bool) termui.Line {
+	return termui.ListWindow(entries, m.cursor, layout.ListWidth, layout.ListRows, m.isTyping(), func(entry termui.ListEntry, selected bool) termui.Line {
 		return m.row(layout, m.rows[entry.Index], entry.Index, selected)
 	})
 }
@@ -120,7 +120,7 @@ func (m Model) row(layout termui.Layout, row Row, index int, selected bool) term
 		width = bothHostsWidth
 	}
 	line := termui.Pad(m.columns(width, name, cell[tools.Claude], cell[tools.Codex]), layout.ListWidth)
-	if m.focus == onEditor || m.focus == onPicker {
+	if m.isTyping() {
 		return line
 	}
 	return termui.Clickable(line, termui.Click{Kind: termui.ClickRow, Index: index})

@@ -8,8 +8,6 @@ import (
 	"os"
 	"strings"
 
-	"golang.org/x/term"
-
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/doctortui"
@@ -59,7 +57,7 @@ func runDoctor(args []string) {
 		fmt.Fprintln(os.Stderr, err)
 		clicmd.ExitCode(1)
 	}
-	if !*asJSON && preferences.SupportedPlatform && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
+	if !*asJSON && preferences.SupportedPlatform && areTerminals(os.Stdin, os.Stdout) {
 		config.LoadCodexModels()
 		if err := doctortui.Run(setup, os.Stdin, os.Stdout, !*noMouse, termui.ColorEnabled(os.LookupEnv)); err != nil {
 			fmt.Fprintln(os.Stderr, err)

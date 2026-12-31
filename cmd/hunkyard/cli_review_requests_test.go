@@ -76,7 +76,7 @@ func TestSwitchingOnNamesWhatIsMissing(t *testing.T) {
 		if err := setup.Switch(tools.Claude, tools.ReviewRequests, true); err == nil || !strings.Contains(err.Error(), step.missing) {
 			t.Errorf("without %s: %v", step.missing, err)
 		}
-		if state := toolStates(t, home)[tools.ReviewRequests]; state.State != toolstui.Off {
+		if state := toolRow(t, home, tools.ReviewRequests).Claude; state.State != toolstui.Off {
 			t.Errorf("without %s: %+v", step.missing, state)
 		}
 		step.fix()
@@ -85,13 +85,13 @@ func TestSwitchingOnNamesWhatIsMissing(t *testing.T) {
 	if err := setup.Switch(tools.Claude, tools.ReviewRequests, true); err != nil {
 		t.Fatal(err)
 	}
-	if state := toolStates(t, home)[tools.ReviewRequests]; state.State != toolstui.On || !reviewrequests.HasCron() {
+	if state := toolRow(t, home, tools.ReviewRequests).Claude; state.State != toolstui.On || !reviewrequests.HasCron() {
 		t.Errorf("%+v", state)
 	}
 	if err := reviewrequests.RemoveCron(home); err != nil {
 		t.Fatal(err)
 	}
-	if state := toolStates(t, home)[tools.ReviewRequests]; state.State != toolstui.Off || !strings.Contains(state.Detail, "cron job is missing") {
+	if state := toolRow(t, home, tools.ReviewRequests).Claude; state.State != toolstui.Off || !strings.Contains(state.Detail, "cron job is missing") {
 		t.Errorf("%+v", state)
 	}
 	if err := setup.Switch(tools.Claude, tools.ReviewRequests, false); err != nil {
@@ -101,7 +101,7 @@ func TestSwitchingOnNamesWhatIsMissing(t *testing.T) {
 	if err := setup.Switch(tools.Codex, tools.ReviewRequests, true); err != nil {
 		t.Error(err)
 	}
-	if state := toolStates(t, home)[tools.ReviewRequests]; state.State != toolstui.On {
+	if state := toolRow(t, home, tools.ReviewRequests).Claude; state.State != toolstui.On {
 		t.Errorf("%+v", state)
 	}
 }

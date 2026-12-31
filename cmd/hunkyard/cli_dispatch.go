@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
@@ -101,19 +102,14 @@ var commandRegistry = []commandDescriptor{
 		if len(args) > 0 && args[0] == "yard" {
 			runYard(yardtui.PreferencesCommand, args[1:])
 		}
-		terminal := term.IsTerminal(int(os.Stdout.Fd()))
+		terminal := areTerminals(os.Stdout)
 		if terminal && len(args) == 0 {
 			fmt.Fprintln(os.Stderr, preferencesUsage)
 			clicmd.ExitCode(2)
 		}
 		code := preferences.Run(args, os.Stdin, os.Stdout, os.Stderr)
 		if code == 0 {
-			addToolsAfterHooks(args, os.Stderr)
-			if len(args) > 0 && args[0] == "install-hook" && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) {
-				if err := preferences.OfferLearning(os.Stdin, os.Stderr); err != nil {
-					fmt.Fprintf(os.Stderr, "Could not save your answer: %v\n", err)
-				}
-			}
+			finishHookInstall(args, os.Stdin, os.Stderr)
 		}
 		if terminal && code == 2 {
 			fmt.Fprintln(os.Stderr, "Run hunkyard preferences --help to see the commands and their options.")
@@ -344,6 +340,10 @@ func findCommand(registry []commandDescriptor, name string) (commandDescriptor, 
 		}
 	}
 	return commandDescriptor{}, false
+}
+
+func areTerminals(files ...*os.File) bool {
+	return !slices.ContainsFunc(files, func(file *os.File) bool { return !term.IsTerminal(int(file.Fd())) })
 }
 
 func isHelpFlag(arg string) bool {

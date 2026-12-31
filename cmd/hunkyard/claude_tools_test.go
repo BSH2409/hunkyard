@@ -298,14 +298,15 @@ func TestAnUpdateAddsThePluginWhereverTheHooksAre(t *testing.T) {
 func TestInstallingClaudesHooksAddsThePlugin(t *testing.T) {
 	home := claudeHome(t)
 	profile := writeClaudeProfile(t, home, ".claude", nil, true)
-	for _, args := range [][]string{{}, {"list"}, {"install-hook", "--host", "codex"}} {
-		addToolsAfterHooks(args, &bytes.Buffer{})
+	for _, args := range [][]string{{}, {"list"}} {
+		finishHookInstall(args, os.Stdin, os.Stderr)
 	}
+	addToolsAfterHooks([]string{"--host", "codex"}, &bytes.Buffer{})
 	if calls := claudeCalls(t, home); len(calls) != 0 {
 		t.Fatalf("claude ran %q", calls)
 	}
 	var said bytes.Buffer
-	addToolsAfterHooks([]string{"install-hook", "--host", "claude", "--json"}, &said)
+	addToolsAfterHooks([]string{"--host", "claude", "--json"}, &said)
 	if !pluginIsEnabled(profile, claudeToolsPlugin) || said.String() != claudeToolsAdded {
 		t.Fatalf("said %q, claude ran %q", said.String(), claudeCalls(t, home))
 	}

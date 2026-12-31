@@ -201,18 +201,27 @@ func refreshClaudeTools(home string, out io.Writer) error {
 	return err
 }
 
-// addToolsAfterHooks follows a successful hunkyard preferences command. The hooks
-// work without the plugin, so a failure is only reported.
-func addToolsAfterHooks(args []string, stderr io.Writer) {
+// finishHookInstall follows every successful hunkyard preferences command. The hooks
+// work without what it adds, so a failure is only reported.
+func finishHookInstall(args []string, stdin, stderr *os.File) {
 	if len(args) == 0 || args[0] != "install-hook" {
 		return
 	}
+	addToolsAfterHooks(args[1:], stderr)
+	if areTerminals(stdin, stderr) {
+		if err := preferences.OfferLearning(stdin, stderr); err != nil {
+			fmt.Fprintf(stderr, "Could not save your answer: %v\n", err)
+		}
+	}
+}
+
+func addToolsAfterHooks(args []string, stderr io.Writer) {
 	parser := flag.NewFlagSet("install-hook", flag.ContinueOnError)
 	parser.SetOutput(io.Discard)
 	host := parser.String("host", "", "")
 	parser.Bool("json", false, "")
 	parser.String("root", "", "")
-	if parser.Parse(args[1:]) != nil || *host != "claude" {
+	if parser.Parse(args) != nil || *host != "claude" {
 		return
 	}
 	home, err := os.UserHomeDir()
