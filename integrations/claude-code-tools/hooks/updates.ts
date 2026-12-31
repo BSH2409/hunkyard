@@ -1,6 +1,8 @@
 import type { EngineInterface, On } from 'claude-code'
 
-import { isRecord, runHunkyard } from './hunkyard'
+import { isRecord } from '../yard/hooks/json'
+import { plural } from '../yard/hooks/text'
+import { runHunkyard } from './hunkyard'
 
 const CHECK_EVERY_MS = 60 * 60_000
 const CHECK_TIMEOUT_MS = 5 * 60_000
@@ -19,8 +21,6 @@ type PackUpdate = { pack: string; added: number; changed: number; removed: numbe
 
 const isPackUpdate = (value: unknown): value is PackUpdate =>
   isRecord(value) && typeof value.pack === 'string' && [value.added, value.changed, value.removed].every(Number.isSafeInteger)
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 export function offersOf(reply: unknown): Offer[] {
   if (!isRecord(reply)) return []

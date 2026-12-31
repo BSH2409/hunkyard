@@ -108,18 +108,19 @@ export function polishPromptOf(inventory: Inventory, scope: string): string {
     return ''
   }
   const scopes = new Set(own.map(rule => rule.repo_key ?? '')).size
-  const what =
+  const count = plural(own.length, 'rule')
+  const [what, read] =
     scope === ''
-      ? `all of them, ${plural(own.length, 'rule')} in ${plural(scopes, 'scope')}`
+      ? [
+          `all of them, ${count} in ${plural(scopes, 'scope')}`,
+          '`hunkyard preferences list --scope global --json`, then `hunkyard preferences list --scope repository --repo-key KEY --json` for each key in `repositories`',
+        ]
       : scope === 'global'
-        ? `the global rules only, ${plural(own.length, 'rule')}`
-        : `the rules of repository ${repoShortName(scope)} only (repo_key ${scope}), ${plural(own.length, 'rule')}`
-  const read =
-    scope === ''
-      ? '`hunkyard preferences list --scope global --json`, then `hunkyard preferences list --scope repository --repo-key KEY --json` for each key in `repositories`'
-      : scope === 'global'
-        ? '`hunkyard preferences list --scope global --json`'
-        : `\`hunkyard preferences list --scope repository --repo-key ${scope} --json\``
+        ? [`the global rules only, ${count}`, '`hunkyard preferences list --scope global --json`']
+        : [
+            `the rules of repository ${repoShortName(scope)} only (repo_key ${scope}), ${count}`,
+            `\`hunkyard preferences list --scope repository --repo-key ${scope} --json\``,
+          ]
   return [
     `Polish my Hunkyard preference rules with the hunkyard skill: ${what}.`,
     '',

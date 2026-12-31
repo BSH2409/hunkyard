@@ -1,10 +1,11 @@
 import type { EngineInterface, On, ToolCallInput } from 'claude-code'
 
-import { DeniedRow, allowAndAskToRepeat, grantCall } from './denied-row'
+import { isRecord } from '../yard/hooks/json'
+import { type Denial, DeniedRow, allowAndAskToRepeat, grantCall } from './denied-row'
 import { ALLOW, KEEP, askToAllow } from './guard-question'
-import { isRecord, runHunkyard } from './hunkyard'
+import { runHunkyard } from './hunkyard'
 import { type ToolId, isOn, optionNumber } from './switches'
-import { UndoRow } from './undo-row'
+import { type UndoEntry, UndoRow } from './undo-row'
 
 const HOOK_TIMEOUT_MS = 150_000
 
@@ -16,10 +17,6 @@ const TOOLS_BY_EVENT: Record<'PreToolUse' | 'PostToolUse' | 'Stop', ToolId[]> = 
   PostToolUse: ['undo'],
   Stop: ['tests'],
 }
-
-/** `id` is missing where nobody can allow the call. */
-export type Denial = { id?: string; reason: string }
-export type UndoEntry = { id: string; files: number }
 
 /** internal/toolhooks.Reply */
 export type HookReply = { denied?: Denial; undo?: UndoEntry; continue?: string; notice?: string }

@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On, PluginOptions, ProcessRunResult, Register } from 'claude-code'
 
 import type { BatchItem, CommandOp, InputEntry, Inventory, Job, Op, RunNow, Schedule, ViewState, YardProps } from '../types'
+import { isRecord } from './json'
 import {
   EMPTY_INVENTORY,
   argvOf,
@@ -229,8 +230,6 @@ function ask($: $, text: string, nothing: string, asked: string, failed: string)
     () => $.ui.toast(failed),
   )
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isCell = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 

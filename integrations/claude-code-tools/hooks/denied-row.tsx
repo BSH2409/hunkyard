@@ -1,7 +1,9 @@
 import type { EngineInterface, RenderInput } from 'claude-code'
 
 import { runHunkyard } from './hunkyard'
-import type { Denial } from './tool-hooks'
+
+/** `id` is missing where nobody can allow the call. */
+export type Denial = { id?: string; reason: string }
 
 const ALLOW_TIMEOUT_MS = 10_000
 

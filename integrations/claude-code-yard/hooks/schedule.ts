@@ -3,12 +3,11 @@
 // (internal/preferences/schedule.go).
 
 import type { Job, JobTiming, RunNow, Schedule } from '../types'
+import { isRecord } from './json'
 
 export const START_GRACE_MS = 60_000
 
 const STATES: readonly string[] = ['off', 'idle', 'due', 'scheduled', 'running']
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function timingOf(value: unknown): JobTiming | null {
   if (!isRecord(value) || typeof value.state !== 'string' || !STATES.includes(value.state) || typeof value.next !== 'string') {

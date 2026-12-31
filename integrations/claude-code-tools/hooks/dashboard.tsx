@@ -1,6 +1,7 @@
 import type { EngineInterface, On, RenderInput } from 'claude-code'
 
-import { isRecord, runHunkyard } from './hunkyard'
+import { isRecord } from '../yard/hooks/json'
+import { runHunkyard } from './hunkyard'
 import { readSwitches } from './switches'
 import { forgetInstalled, installUpdate, updatesShown } from './updates'
 

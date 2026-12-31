@@ -1,7 +1,8 @@
 import type { EngineInterface, On } from 'claude-code'
 
+import { isRecord } from '../yard/hooks/json'
 import { CopyButton } from './copy-button'
-import { isRecord, runHunkyard } from './hunkyard'
+import { runHunkyard } from './hunkyard'
 import { isOn } from './switches'
 
 const PANE = 'hunkyard-tools-handoff'

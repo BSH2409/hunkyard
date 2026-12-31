@@ -1,5 +1,6 @@
 import type { Inventory, InventoryObservation, InventoryPack, InventoryRule, Suggestion, ViewState } from '../types'
 import { menuItems } from './actions'
+import { isRecord } from './json'
 import { prunedMarks } from './marks'
 import { clamped, visibleRules } from './selection'
 
@@ -46,8 +47,6 @@ export function initialView(): ViewState {
     message: '',
   }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** A list the engine may print as null (a nil Go slice) comes back as []. */
 const listOf = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])

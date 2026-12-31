@@ -1,10 +1,10 @@
 import type { EngineInterface, ProcessRunResult } from 'claude-code'
 
+import { isRecord } from '../yard/hooks/json'
+
 const FIRST_LINE_MAX = 200
 
 export const firstLine = (text: string) => (text.trim().split('\n')[0] ?? '').trim().slice(0, FIRST_LINE_MAX)
-
-export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Resolves what went wrong as `failure`, which is empty after a run that worked. */
 export async function runHunkyard($: EngineInterface, bin: string, argv: string[], timeoutMs: number, stdin?: string): Promise<{ failure: string; reply: unknown }> {
