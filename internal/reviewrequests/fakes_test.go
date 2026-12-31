@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,13 +65,16 @@ type fakeGitHub struct {
 	Tokens      map[string]string // by login
 	Permissions map[string]string // by login; write when missing
 	Pulls       []*fakePull
-	Failure     string // what every call prints before it fails
+	Viewers     map[string]fakeViewer // by login
+	Failure     string                // what every call prints before it fails
 	// LosesReviews makes GitHub keep a review and then fail to answer.
 	LosesReviews bool
 	// RefusesLines makes GitHub refuse comments on lines, as it does for a diff that
 	// it does not show.
 	RefusesLines bool
 }
+
+type fakeViewer struct{ Organizations, Repositories []string }
 
 type gitHubFolder struct {
 	t    *testing.T
@@ -186,12 +190,19 @@ func answerAsGitHub(folder string, args []string) int {
 				fmt.Println(state.Tokens[login])
 				return
 			}
+		case args[0] == "auth" && args[1] == "status":
+			accounts := []any{}
+			for _, login := range slices.Sorted(maps.Keys(state.Tokens)) {
+				status := map[bool]string{true: "success", false: "error"}[state.Tokens[login] != ""]
+				accounts = append(accounts, map[string]any{"login": login, "state": status})
+			}
+			answer = map[string]any{"hosts": map[string]any{"github.com": accounts}}
 		case args[0] != "api":
 			problem = "unexpected command"
 		case !slices.ContainsFunc(slices.Collect(mapValues(state.Tokens)), func(known string) bool { return known == token }):
 			problem = "gh: Bad credentials (HTTP 401)"
 		case args[1] == "graphql":
-			answer, problem = state.query(args)
+			answer, problem = state.query(args, token)
 		default:
 			answer, problem = state.rest(args, input)
 		}
@@ -228,7 +239,10 @@ func fieldOf(args []string, name string) string {
 	return ""
 }
 
-func (state *fakeGitHub) query(args []string) (any, string) {
+func (state *fakeGitHub) query(args []string, token string) (any, string) {
+	if strings.Contains(fieldOf(args, "query"), "organizations(") {
+		return state.viewer(args, token), ""
+	}
 	if strings.Contains(fieldOf(args, "query"), "mutation") {
 		return nil, "a mutation"
 	}
@@ -254,6 +268,28 @@ func (state *fakeGitHub) query(args []string) (any, string) {
 		}
 	}
 	return nil, "gh: Could not resolve to a PullRequest"
+}
+
+// viewer gives one repository to a page.
+func (state *fakeGitHub) viewer(args []string, token string) any {
+	for login, known := range state.Tokens {
+		if known != token {
+			continue
+		}
+		viewer, page := state.Viewers[login], 0
+		_, _ = fmt.Sscan(fieldOf(args, "after"), &page)
+		organizations, repositories := []any{}, []any{}
+		for _, organization := range viewer.Organizations {
+			organizations = append(organizations, map[string]any{"login": organization})
+		}
+		if page < len(viewer.Repositories) {
+			repositories = append(repositories, map[string]any{"nameWithOwner": viewer.Repositories[page]})
+		}
+		info := map[string]any{"hasNextPage": page+1 < len(viewer.Repositories), "endCursor": strconv.Itoa(page + 1)}
+		return map[string]any{"data": map[string]any{"viewer": map[string]any{"organizations": map[string]any{"nodes": organizations},
+			"repositories": map[string]any{"nodes": repositories, "pageInfo": info}}}}
+	}
+	return nil
 }
 
 func (pull *fakePull) isFound(search string) bool {

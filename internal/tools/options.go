@@ -75,6 +75,8 @@ type Option struct {
 	Low, High int
 	// Choices are the values a choice can have.
 	Choices []string
+	// IsPicked lists are filled from what the user has, such as their repositories.
+	IsPicked bool
 	// WhenEmpty is shown in place of an empty value.
 	WhenEmpty string
 	// IsRequired options have no default, and their tool does nothing without them.
@@ -82,6 +84,9 @@ type Option struct {
 	// IsSecret values are never shown.
 	IsSecret bool
 }
+
+// Choice is a value that a picked list can have.
+type Choice struct{ Value, Detail string }
 
 // checked is the text to store.
 func (o Option) checked(text string) (string, error) {

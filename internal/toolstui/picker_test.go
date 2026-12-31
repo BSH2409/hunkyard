@@ -1,0 +1,166 @@
+package toolstui
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/termui"
+	"github.com/BSH2409/hunkyard/internal/tools"
+)
+
+var (
+	accountChoices    = []tools.Choice{{Value: "octocat"}, {Value: "octocat-work"}, {Value: "mona", Detail: "needs gh auth login"}}
+	repositoryChoices = []tools.Choice{{Value: "octocat/*", Detail: "everything there, 1 repository now"}, {Value: "example/*", Detail: "everything there, 2 repositories now"}, {Value: "octocat/shop"}, {Value: "example/cart"}, {Value: "example/site"}}
+)
+
+func pickedRow(state State, accounts, repositories string) Row {
+	row := reviewsRow(state, accounts, repositories, "medium")
+	row.Options[0].IsPicked, row.Options[1].IsPicked = true, true
+	return row
+}
+
+// repositoryPicker is open with example/* saved.
+func repositoryPicker(t *testing.T) Model {
+	t.Helper()
+	m, asked := press(Model{host: tools.Claude}.loaded([]Row{pickedRow(On, "octocat", "example/*")}, nil), "e", "down", "enter")
+	if asked == nil || asked.lists != tools.ReviewRepositories {
+		t.Fatalf("asked %+v", asked)
+	}
+	return m.listed(repositoryChoices, nil)
+}
+
+func search(m Model, text string) Model {
+	for _, r := range text {
+		m, _ = m.handled(termui.Key{Rune: r}, 80, 24)
+	}
+	return m
+}
+
+func TestTurningOnPicksAccountsAndThenRepositories(t *testing.T) {
+	m, asked := press(Model{host: tools.Claude}.loaded([]Row{pickedRow(Off, "", "")}, nil), "enter")
+	if asked == nil || asked.lists != tools.ReviewAccounts || !strings.Contains(screenText(m, 80, 24), "Reading your accounts") {
+		t.Fatalf("asked %+v\n%s", asked, screenText(m, 80, 24))
+	}
+	// Every account that is signed in is picked to begin with.
+	m, asked = press(m.listed(accountChoices, nil), "enter")
+	if want := (effect{option: tools.ReviewAccounts, text: "octocat, octocat-work"}); asked == nil || *asked != want {
+		t.Fatalf("asked %+v, want %+v", asked, want)
+	}
+	m, asked = m.loaded([]Row{pickedRow(Off, "octocat, octocat-work", "")}, nil).applied(*asked, nil)
+	if asked == nil || asked.lists != tools.ReviewRepositories {
+		t.Fatalf("asked %+v", asked)
+	}
+	m = m.listed(repositoryChoices, nil)
+	if m, asked = press(m, "enter"); asked != nil || !strings.Contains(screenText(m, 80, 24), "Pick at least one") {
+		t.Fatalf("asked %+v\n%s", asked, screenText(m, 80, 24))
+	}
+	m, asked = press(m, " ", "down", "down", "down", " ", "enter")
+	if want := (effect{option: tools.ReviewRepositories, text: "octocat/*, example/cart", switches: true, host: tools.Claude, id: tools.ReviewRequests, on: true}); asked == nil || *asked != want {
+		t.Fatalf("asked %+v, want %+v", asked, want)
+	}
+	if m, asked = m.loaded([]Row{pickedRow(On, "octocat", "octocat/*")}, nil).applied(*asked, nil); m.focus != onTools || asked != nil {
+		t.Errorf("after switching on:\n%s", screenText(m, 80, 24))
+	}
+}
+
+func TestAnOwnerIncludesItsRepositories(t *testing.T) {
+	m := repositoryPicker(t)
+	text := screenText(m, 80, 24)
+	for _, line := range []string{"[ ] octocat/*", "[x] example/*", "[ ] octocat/shop", "[x] example/cart", "1 picked"} {
+		if !strings.Contains(text, line) {
+			t.Errorf("no %q in\n%s", line, text)
+		}
+	}
+	m, _ = press(m, "end", " ")
+	if !strings.Contains(screenText(m, 80, 24), "Already in example/*") {
+		t.Errorf("screen:\n%s", screenText(m, 80, 24))
+	}
+	// A repository picked before its owner is not saved twice.
+	m, _ = press(m, "home", "down", " ", "end", " ", "home", "down", " ")
+	if _, asked := press(m, "enter"); asked == nil || asked.text != "example/*" {
+		t.Errorf("asked %+v", asked)
+	}
+}
+
+func TestTypingSearchesTheList(t *testing.T) {
+	m := search(repositoryPicker(t), "SHOPq")
+	if text := screenText(m, 80, 24); !strings.Contains(text, "Nothing has that in its name") {
+		t.Errorf("screen:\n%s", text)
+	}
+	m, _ = press(m, "backspace")
+	if text := screenText(m, 80, 24); !strings.Contains(text, "octocat/shop") || strings.Contains(text, "example/cart") {
+		t.Errorf("screen:\n%s", text)
+	}
+	m, _ = press(m, " ", "esc")
+	if m.focus != onPicker || m.picker.search != "" {
+		t.Fatal("the first esc does not clear the search")
+	}
+	if _, asked := press(m, "enter"); asked == nil || asked.text != "example/*, octocat/shop" {
+		t.Errorf("asked %+v", asked)
+	}
+	if m, _ = press(m, "esc"); m.focus != onOptions {
+		t.Error("the second esc does not leave the list")
+	}
+}
+
+func TestARepositoryThatIsNotListedCanBeAdded(t *testing.T) {
+	m := search(repositoryPicker(t), "elsewhere/tool")
+	if !strings.Contains(screenText(m, 80, 24), "Add elsewhere/tool") {
+		t.Fatalf("screen:\n%s", screenText(m, 80, 24))
+	}
+	if _, asked := press(m, " ", "enter"); asked == nil || asked.text != "elsewhere/tool, example/*" {
+		t.Errorf("asked %+v", asked)
+	}
+}
+
+func TestASavedValueThatIsNotListedStays(t *testing.T) {
+	m, _ := press(Model{host: tools.Claude}.loaded([]Row{pickedRow(On, "octocat", "gone/tool, Example/*")}, nil), "e", "down", "enter")
+	if _, asked := press(m.listed(repositoryChoices, nil), "enter"); asked == nil || asked.text != "gone/tool, example/*" {
+		t.Errorf("asked %+v", asked)
+	}
+}
+
+func TestWithoutAListTheValueIsTyped(t *testing.T) {
+	m, _ := press(Model{host: tools.Claude}.loaded([]Row{pickedRow(On, "octocat", "example/*")}, nil), "e", "down", "enter")
+	m = m.listed(nil, errors.New("GitHub cannot be reached"))
+	if text := screenText(m, 80, 24); m.focus != onEditor || !strings.Contains(text, "GitHub cannot be reached") || !strings.Contains(text, "Repositories: example/*") {
+		t.Errorf("screen:\n%s", text)
+	}
+}
+
+func TestOneClickPicks(t *testing.T) {
+	m := repositoryPicker(t)
+	for y, line := range strings.Split(screenText(m, 80, 24), "\n") {
+		if at := strings.Index(line, "[ ] octocat/shop"); at >= 0 {
+			m, _ = m.handled(termui.Key{Mouse: &termui.Mouse{X: at, Y: y}}, 80, 24)
+		}
+	}
+	if values := strings.Join(m.picker.values(), " "); values != "example/* octocat/shop" {
+		t.Errorf("picked %q", values)
+	}
+	if m, _ = m.handled(termui.Key{Mouse: &termui.Mouse{Wheel: 1}}, 80, 24); m.picker.cursor != 4 {
+		t.Errorf("the wheel moved to %d", m.picker.cursor)
+	}
+}
+
+func TestThePickerFitsEveryScreen(t *testing.T) {
+	var many []tools.Choice
+	for number := range 80 {
+		many = append(many, tools.Choice{Value: fmt.Sprintf("a-long-organization-name/repository-%d", number)})
+	}
+	m, _ := press(repositoryPicker(t).listed(append(repositoryChoices, many...), nil), "end")
+	m.failure = "octocat-work: signed out"
+	for _, size := range [][2]int{{120, 32}, {80, 24}, {46, 22}, {32, 14}, {80, 10}} {
+		text := screenText(m, size[0], size[1])
+		if lines := strings.Split(text, "\n"); len(lines) != size[1] || !strings.Contains(text, "▸ [ ] a-long-organ") || !strings.Contains(text, "Search") || !strings.Contains(text, "signed out") {
+			t.Errorf("%v, %d lines:\n%s", size, len(lines), text)
+		}
+		for _, line := range strings.Split(text, "\n") {
+			if termui.TextWidth(line) > size[0] {
+				t.Errorf("%v: too wide: %q", size, line)
+			}
+		}
+	}
+}

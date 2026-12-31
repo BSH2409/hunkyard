@@ -237,11 +237,11 @@ func TestTurningOnAToolAsksForWhatItNeedsFirst(t *testing.T) {
 	if want := (effect{option: tools.TestCommand, text: "make test", switches: true, host: tools.Claude, id: "tests", on: true}); asked == nil || *asked != want {
 		t.Fatalf("asked %+v, want %+v", asked, want)
 	}
-	refused := m.loaded(rows, errors.New("not in a Git repository")).applied(*asked, errors.New("refused"))
+	refused, _ := m.loaded(rows, errors.New("not in a Git repository")).applied(*asked, errors.New("refused"))
 	if text := screenText(refused, 80, 24); !strings.Contains(text, "make test") || !strings.Contains(text, "not in a Git repository") {
 		t.Errorf("after a refusal:\n%s", text)
 	}
-	if saved := m.loaded(rows, nil).applied(*asked, nil); saved.focus != onTools {
+	if saved, _ := m.loaded(rows, nil).applied(*asked, nil); saved.focus != onTools {
 		t.Errorf("after saving:\n%s", screenText(saved, 80, 24))
 	}
 	if cancelled, _ := press(refused, "esc"); cancelled.focus != onTools {
@@ -271,7 +271,7 @@ func TestTheWebhookIsNeverShownOrClearedByAccident(t *testing.T) {
 	}
 	webhook.Value, webhook.IsSet = "example.com", true
 	notify[0].Claude.State, notify[0].Options = On, []OptionValue{webhook}
-	saved := m.loaded(notify, nil).applied(*asked, nil)
+	saved, _ := m.loaded(notify, nil).applied(*asked, nil)
 	if text := screenText(saved, 80, 24); !strings.Contains(text, "Sent a test message") || !strings.Contains(text, "Webhook  example.com") {
 		t.Errorf("after saving:\n%s", text)
 	}
@@ -303,7 +303,7 @@ func TestEveryMissingOptionIsAskedBeforeTurningOn(t *testing.T) {
 	if want := (effect{option: tools.ReviewAccounts, text: "octocat"}); asked == nil || *asked != want {
 		t.Fatalf("asked %+v, want %+v", asked, want)
 	}
-	m = m.loaded([]Row{reviewsRow(Off, "octocat", "", "medium")}, nil).applied(*asked, nil)
+	m, _ = m.loaded([]Row{reviewsRow(Off, "octocat", "", "medium")}, nil).applied(*asked, nil)
 	if text := screenText(m, 80, 24); !strings.Contains(text, "Repositories: █") {
 		t.Fatalf("the second option is not asked:\n%s", text)
 	}
@@ -311,7 +311,7 @@ func TestEveryMissingOptionIsAskedBeforeTurningOn(t *testing.T) {
 	if want := (effect{option: tools.ReviewRepositories, text: "example/*", switches: true, host: tools.Claude, id: tools.ReviewRequests, on: true}); asked == nil || *asked != want {
 		t.Fatalf("asked %+v, want %+v", asked, want)
 	}
-	if m = m.loaded([]Row{reviewsRow(On, "octocat", "example/*", "medium")}, nil).applied(*asked, nil); m.focus != onTools {
+	if m, _ = m.loaded([]Row{reviewsRow(On, "octocat", "example/*", "medium")}, nil).applied(*asked, nil); m.focus != onTools {
 		t.Errorf("after switching on:\n%s", screenText(m, 80, 24))
 	}
 }

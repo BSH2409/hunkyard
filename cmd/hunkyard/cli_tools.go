@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 
@@ -101,6 +103,19 @@ func (h hostTools) SetOption(key, text string) error {
 		return tools.SetWebhook(tools.File(h.home), "")
 	}
 	return tools.SetOption(tools.File(h.home), key, text)
+}
+
+func (h hostTools) Choices(key string) ([]tools.Choice, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if key == tools.ReviewAccounts {
+		return reviewrequests.AccountChoices(ctx)
+	}
+	switches, err := tools.Read(tools.File(h.home))
+	if err != nil {
+		return nil, err
+	}
+	return reviewrequests.RepositoryChoices(ctx, switches.List(tools.ReviewAccounts))
 }
 
 func (h hostTools) options(tool tools.Tool, switches tools.Switches) []toolstui.OptionValue {

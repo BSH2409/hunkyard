@@ -121,8 +121,8 @@ var Catalog = []Tool{
 	{ID: ReviewRequests, Name: "Review requests", IsOptional: true, IsScheduledJob: true,
 		Summary: "Reviews a pull request when someone asks for your review on GitHub, and messages your chat. It can request changes for you, never approve.",
 		Options: []Option{
-			{Key: ReviewAccounts, Label: "Accounts", Kind: ListOption, IsRequired: true, WhenEmpty: "not set", Help: "Your GitHub logins to watch, separated by commas. Each must be signed in with gh auth login."},
-			{Key: ReviewRepositories, Label: "Repositories", Kind: ListOption, IsRequired: true, WhenEmpty: "not set", Help: "Where a request counts, separated by commas: my-company/*, octocat/shop."},
+			{Key: ReviewAccounts, Label: "Accounts", Kind: ListOption, IsPicked: true, IsRequired: true, WhenEmpty: "not set", Help: "Your GitHub logins to watch. gh auth login adds another one."},
+			{Key: ReviewRepositories, Label: "Repositories", Kind: ListOption, IsPicked: true, IsRequired: true, WhenEmpty: "not set", Help: "Where a request counts. my-company/* is every repository there, new ones too."},
 			{Key: ReviewPosts, Label: "Request changes", Kind: SwitchOption, Default: optionOff, Help: "Post the review on GitHub when something should stop the branch from being deployed. While off, your chat shows what it would have posted."},
 			{Key: ReviewAgent, Label: "Agent", Kind: ChoiceOption, Default: "codex", Choices: []string{"codex", "claude"}, Help: "Which of your agents reviews: codex or claude."},
 			{Key: ReviewModel, Label: "Model", Kind: TextOption, WhenEmpty: "the default for the agent", Help: "The model that reviews. Empty is gpt-6.2-sol for Codex and claude-opus-5-5 for Claude."},

@@ -16,7 +16,7 @@ func Run(setup Setup, in, out *os.File, mouse, color bool) error {
 
 func show(on *termui.Screen, setup Setup, color bool) error {
 	model := Model{host: tools.Claude}.loaded(setup.Tools())
-	finished := make(chan func(), 1)
+	finished := make(chan func() *effect, 1)
 	var shown []string
 	for {
 		width, height := on.Size()
@@ -33,7 +33,7 @@ func show(on *termui.Screen, setup Setup, color bool) error {
 		case <-on.Resized:
 			shown = nil
 		case apply := <-finished:
-			apply()
+			asked = apply()
 		case key, ok := <-on.Keys:
 			if !ok {
 				return nil
@@ -48,13 +48,23 @@ func show(on *termui.Screen, setup Setup, color bool) error {
 		}
 		change := *asked
 		go func() {
+			if change.lists != "" {
+				choices, err := setup.Choices(change.lists)
+				finished <- func() *effect {
+					model = model.listed(choices, err)
+					return nil
+				}
+				return
+			}
 			err := change.apply(setup)
 			rows, readErr := setup.Tools()
-			finished <- func() {
+			finished <- func() *effect {
 				if err == nil {
 					err = readErr
 				}
-				model = model.loaded(rows, err).applied(change, err)
+				var next *effect
+				model, next = model.loaded(rows, err).applied(change, err)
+				return next
 			}
 		}()
 	}
