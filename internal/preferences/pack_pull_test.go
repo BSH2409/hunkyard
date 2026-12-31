@@ -5,8 +5,17 @@ import (
 	"testing"
 )
 
+// matchedText is the rules a prompt's words match in cwd.
+func matchedText(t *testing.T, s *Store, cwd, prompt string) string {
+	t.Helper()
+	rules, placed, err := s.promptCandidates(cwd, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return matchPrompt(promptRequest{query: prompt, rules: rules, options: selectionOptions{placed: placed}}).Text
+}
+
 func TestPulledPackRulesWaitForTheAgent(t *testing.T) {
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "")
 	s := testStore(t)
 	dir := t.TempDir()
 	writeHeaderedPack(t, s, dir, "database", map[string]string{
@@ -16,15 +25,8 @@ func TestPulledPackRulesWaitForTheAgent(t *testing.T) {
 	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
 		t.Fatal(err)
 	}
-	prompt := func() string {
-		_, picked, err := s.promptPick("add a database query for invoices", "", "", selectionOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return picked.Text
-	}
-	if strings.Contains(prompt(), "bound parameters") {
-		t.Fatal("by default a prompt-time pack rule was pushed with the prompt")
+	if strings.Contains(matchedText(t, s, "", "add a database query for invoices"), "bound parameters") {
+		t.Fatal("a prompt-time pack rule was pushed with the prompt")
 	}
 	index := s.packIndex("", "")
 	if !strings.Contains(index, "shared-database") || !strings.Contains(index, "queries") || strings.Contains(index, "schema") || !strings.Contains(index, "pack show") {
@@ -37,14 +39,9 @@ func TestPulledPackRulesWaitForTheAgent(t *testing.T) {
 	if _, err := s.showPack("database", "nothing"); err == nil {
 		t.Fatal("unknown topic shown")
 	}
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "push")
-	if !strings.Contains(prompt(), "bound parameters") || s.packIndex("", "") != "" {
-		t.Fatal("push delivery did not send the rule with the prompt")
-	}
 }
 
 func TestPromptSuggestsRelevantPackTopicWithoutSendingRules(t *testing.T) {
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "pull")
 	s := testStore(t)
 	dir := t.TempDir()
 	writeHeaderedPack(t, s, dir, "issue-management", map[string]string{
@@ -65,9 +62,5 @@ func TestPromptSuggestsRelevantPackTopicWithoutSendingRules(t *testing.T) {
 	}
 	if got := context("change this button label"); strings.Contains(got, "issue-management") {
 		t.Fatalf("unrelated context = %q", got)
-	}
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "push")
-	if got := context("triage this issue"); strings.Contains(got, "--topic triage") {
-		t.Fatalf("push context = %q", got)
 	}
 }

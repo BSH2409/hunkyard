@@ -46,6 +46,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "check" {
 		return runGuardCheck(args[1:], stdout)
 	}
+	if len(args) > 0 && args[0] == "learning" {
+		return runLearningCLI(args[1:], stdin, stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "statusline" {
 		return runStatusline(args[1:], stdin, stdout)
 	}
@@ -75,7 +78,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	asJSON := parser.Bool("json", false, "JSON output")
 	var feedback, directive, scope, repo, cwd, previous, response, query, proposalPath, projectRoot, host, event string
 	var explicit, duplicates, dry, due, force, auto, polishNow, polishAll, background bool
-	var trigger string
+	var trigger, onlyJob string
 	var confirmEdits bool
 	modeCount := 0
 	modeFlag := func(name, help string, target *bool) {
@@ -117,6 +120,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		parser.BoolVar(&auto, "auto", false, "Consolidate with the configured model CLI")
 		parser.BoolVar(&polishNow, "polish-now", false, "With --auto, run auto polish whatever its interval")
 		parser.BoolVar(&polishAll, "polish-all", false, "With --auto, auto polish every scope now, changed or not")
+		parser.StringVar(&onlyJob, "job", "", "With --auto, run this job alone now: maintenance, polish or rule-learning")
 		parser.BoolVar(&background, "background", false, "With --auto, start maintenance now (or polish, with --polish-now) in the background and return")
 		parser.StringVar(&proposalPath, "proposal", "", "Local proposal JSON")
 		parser.StringVar(&trigger, "trigger", "", "Internal: what started this run (session_start, background or cron)")
@@ -150,6 +154,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return usage("LearnPreferences::CLIUsageError")
 	}
 	if command == "maintain" && (auto && (dry || modeCount > 1) || !auto && (modeCount != 1 || polishNow || polishAll || background) || background && (due || polishAll || proposalPath != "")) {
+		return usage("LearnPreferences::CLIUsageError")
+	}
+	if command == "maintain" && onlyJob != "" && (!auto || background || !slices.Contains(autoJobNames(), onlyJob)) {
 		return usage("LearnPreferences::CLIUsageError")
 	}
 	if command == "capture" {
@@ -273,9 +280,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			if value["status"] == "failed" {
 				exit = 4
 			}
-		case err == nil && global.PreferencesMaintenance.Host != "":
+		case err == nil && (global.PreferencesMaintenance.Host != "" || onlyJob != ""):
 			var value map[string]any
-			value, err = s.runMaintenanceAndPolish(context.Background(), global, force, execMaintenanceRunner, autoPolishRequest{now: polishNow, all: polishAll})
+			value, err = s.runAutoJobs(context.Background(), autoJobRequest{global: global, force: force, polish: autoPolishRequest{now: polishNow, all: polishAll}, only: onlyJob, runner: execMaintenanceRunner})
 			result = value
 			if value["status"] == "failed" {
 				exit = 4
@@ -292,6 +299,11 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			value, err = s.maintain(mode, proposal)
 			if value != nil && (polishNow || polishAll) {
 				value["polish"] = map[string]any{"status": "skipped", "reason": "maintenance_off"}
+			}
+			if err == nil && auto && proposal == nil {
+				if learning := s.runLearningJob(context.Background(), global, false, execMaintenanceRunner); learning != nil {
+					value["rule_learning"] = learning
+				}
 			}
 			result = value
 		}

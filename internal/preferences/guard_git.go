@@ -38,8 +38,8 @@ func gitActions(command string) []gitAction {
 	return actions
 }
 
-// Only the user may grant an override, switch off enforcement or have a script
-// or a test command run unattended.
+// Only the user may grant an override, switch off enforcement, have a script or
+// a test command run unattended or let their prompts go to a model.
 func runsPreferenceOverride(command string) bool {
 	commands := shellscript.Read(command)
 	if denials.IsUserOnly(commands) {
@@ -60,6 +60,10 @@ func runsPreferenceOverride(command string) bool {
 					return strings.HasPrefix(word, "-") && name == "script"
 				})
 				if slices.Contains(flags, "remove") || savesScript {
+					return true
+				}
+			case "learning":
+				if slices.Contains(run.Words[i+2:], "on") || slices.Contains(run.Words[i+2:], "off") {
 					return true
 				}
 			}

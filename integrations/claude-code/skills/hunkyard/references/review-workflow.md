@@ -49,6 +49,7 @@ Each batch names the chosen ones in `selected_skills[batch.id]`. Apply them thro
 - `scope: "edit"` is a change the reviewer made on disk: `quote` is your version, the body is theirs. Keep it. It takes a preference decision and no reply.
 - A record with a `parent_id` is the reviewer's reply in a thread. Agent replies are never preference evidence.
 - `source` `tool` or `rule` marks a machine comment, which takes no decision.
+- A `global` directive with a language surface (`ruby`, `rails`, `wordpress`) is kept in the reviewed repository; the user can rescope it afterwards.
 - `review_checklist` says which listed screens the reviewer marked `reviewed`.
 - `decisions` holds the answers to questions you asked: `status` is `answered`, `dismissed` or `open`. Read `text` as well as `chosen`.
 

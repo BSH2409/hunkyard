@@ -61,7 +61,6 @@ func TestPackReachCovers(t *testing.T) {
 }
 
 func TestPackWithAReachLoadsOnlyThere(t *testing.T) {
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "push")
 	s := testStore(t)
 	dir := t.TempDir()
 	writeHeaderedPack(t, s, dir, "acme", map[string]string{
@@ -89,22 +88,18 @@ func TestPackWithAReachLoadsOnlyThere(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, prompt, err := s.promptPick("add an api endpoint", "", cwd, selectionOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return selectCore(s.reachableRules(current.Rules.rules, cwd), "").Text + prompt.Text
+		return selectCore(s.reachableRules(current.Rules.rules, cwd), "").Text + s.packIndex("", cwd)
 	}
-	if text := texts(repo); !strings.Contains(text, "ticket") || !strings.Contains(text, "envelope") {
+	if text := texts(repo); !strings.Contains(text, "ticket") || !strings.Contains(text, "shared-acme") {
 		t.Fatalf("inside the reach: %q", text)
 	}
-	if text := texts(elsewhere); strings.Contains(text, "ticket") || strings.Contains(text, "envelope") {
+	if text := texts(elsewhere); strings.Contains(text, "ticket") || strings.Contains(text, "shared-acme") {
 		t.Fatalf("outside the reach: %q", text)
 	}
 	if _, err := s.setPackReach("shared-acme", nil); err != nil {
 		t.Fatal(err)
 	}
-	if text := texts(elsewhere); !strings.Contains(text, "envelope") {
+	if text := texts(elsewhere); !strings.Contains(text, "shared-acme") {
 		t.Fatalf("after --everywhere: %q", text)
 	}
 	if _, err := s.setPackReach("shared-missing", nil); err == nil {

@@ -50,47 +50,23 @@ func TestPreferencesDeliveryIsGlobalOnly(t *testing.T) {
 	}
 }
 
-func TestPreferencesPackDelivery(t *testing.T) {
-	for _, tc := range []struct{ name, raw, want, wantWarning string }{
-		{name: "pull", raw: `{"preferences_pack_delivery": "pull"}`, want: "pull"},
-		{name: "push", raw: `{"preferences_pack_delivery": "push"}`, want: "push"},
-		{name: "unset", raw: `{}`},
-		{name: "unknown", raw: `{"preferences_pack_delivery": "bm25"}`, wantWarning: `invalid preferences_pack_delivery "bm25"`},
+func TestRuleLearningIsOnlySwitchedOnGlobally(t *testing.T) {
+	for _, tc := range []struct {
+		name, global, project string
+		want                  bool
+	}{
+		{name: "unset", global: `{}`, project: `{}`},
+		{name: "global", global: `{"preferences_rule_learning": true}`, project: `{"preferences_rule_learning": false}`, want: true},
+		{name: "project only", global: `{}`, project: `{"preferences_rule_learning": true}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg, warned := loadCapturingStderr(t, tc.raw)
-			if cfg.PreferencesPackDelivery != tc.want || tc.wantWarning == "" && warned != "" || !strings.Contains(warned, tc.wantWarning) {
-				t.Errorf("preferences_pack_delivery = %q, warning %q", cfg.PreferencesPackDelivery, warned)
+			homeDir, projectDir := t.TempDir(), t.TempDir()
+			testutil.SetHome(t, homeDir)
+			writeAuditConfig(t, filepath.Join(homeDir, ".hunkyard.config.json"), tc.global)
+			writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), tc.project)
+			if got := LoadConfig(projectDir).RuleLearningEnabled(); got != tc.want {
+				t.Fatalf("rule learning = %v, want %v", got, tc.want)
 			}
 		})
-	}
-	homeDir, projectDir := t.TempDir(), t.TempDir()
-	testutil.SetHome(t, homeDir)
-	writeAuditConfig(t, filepath.Join(homeDir, ".hunkyard.config.json"), `{"preferences_pack_delivery": "push"}`)
-	writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"preferences_pack_delivery": "pull"}`)
-	if got := LoadConfig(projectDir).PreferencesPackDelivery; got != "push" {
-		t.Fatalf("project config changed preferences_pack_delivery to %q", got)
-	}
-}
-
-func TestRestatePromptWordsIsGlobalOnly(t *testing.T) {
-	homeDir, projectDir := t.TempDir(), t.TempDir()
-	testutil.SetHome(t, homeDir)
-	writeAuditConfig(t, filepath.Join(homeDir, ".hunkyard.config.json"), `{"restate_prompt_words": 40}`)
-	writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"restate_prompt_words": 1}`)
-	if got := LoadConfig(projectDir).RestatePromptWords; got != 40 {
-		t.Fatalf("restate_prompt_words = %d, want the global 40", got)
-	}
-}
-
-func TestReviewSuggestionsIsGlobalOnly(t *testing.T) {
-	for raw, want := range map[string]string{"show": "show", "record": "record", "always": ""} {
-		homeDir, projectDir := t.TempDir(), t.TempDir()
-		testutil.SetHome(t, homeDir)
-		writeAuditConfig(t, filepath.Join(homeDir, ".hunkyard.config.json"), `{"review_suggestions": "`+raw+`"}`)
-		writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"review_suggestions": "show"}`)
-		if got := LoadConfig(projectDir).ReviewSuggestions; got != want {
-			t.Errorf("review_suggestions %q = %q, want %q", raw, got, want)
-		}
 	}
 }

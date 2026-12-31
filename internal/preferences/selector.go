@@ -54,9 +54,13 @@ const (
 type selectionOptions struct {
 	// Held rules are left out before the budget applies, and still hide pack rules
 	// they duplicate.
-	held   func(rule) bool
-	budget int
-	placed map[string]packPlacement
+	held func(rule) bool
+	// sentApart are rules sent on top of the budget, which take no room in it.
+	sentApart []rule
+	budget    int
+	placed    map[string]packPlacement
+	// repoLanguages are the languages the repository is written in.
+	repoLanguages []string
 }
 
 var personaSurfacePatterns = map[string]*regexp.Regexp{
@@ -200,6 +204,7 @@ func withoutOverruled(rules []rule, repo string) []rule {
 //nolint:gocyclo // Selection preserves the exact six-group precedence and omission order.
 func selectPersona(rules []rule, prompt, repoKey string, options selectionOptions) Selection {
 	surfaces := routedSurfaces(prompt)
+	languages := append(slices.Clone(options.repoLanguages), surfaces...)
 	budget := cmp.Or(options.budget, promptBudgetTokens)
 	packOrder := func(r rule) (string, int) {
 		placement := options.placed[textField(r["id"])]
@@ -212,7 +217,7 @@ func selectPersona(rules []rule, prompt, repoKey string, options selectionOption
 			continue
 		}
 		active = append(active, r)
-		if isCoreRule(r) || overlapCount(stringValues(r["surfaces"]), surfaces) > 0 {
+		if isCoreRule(r) || overlapCount(stringValues(r["surfaces"]), surfaces) > 0 && matchesLanguage(r, languages) {
 			if options.held == nil || !options.held(r) {
 				relevant = append(relevant, r)
 			}
@@ -224,7 +229,7 @@ func selectPersona(rules []rule, prompt, repoKey string, options selectionOption
 	displaced := displacedPackRules(active, personalDirectives)
 	selected := []rule{}
 	for _, r := range relevant {
-		if !displaced[textField(r["id"])] {
+		if !displaced[textField(r["id"])] && !slices.Contains(idsOf(options.sentApart), textField(r["id"])) {
 			selected = append(selected, r)
 		}
 	}
@@ -346,7 +351,7 @@ func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
 		rules = s.deliverableRules(current.Rules.rules, cwd, repoKey)
 	}
 	placed := s.loadPackRegistry().placements()
-	return selectPersona(promptRules(rules, placed), prompt, repoKey, selectionOptions{placed: placed}), nil
+	return selectPersona(promptRules(rules, placed), prompt, repoKey, selectionOptions{placed: placed, repoLanguages: repositoryLanguages(cwd)}), nil
 }
 
 func selectCore(rules []rule, repoKey string) Selection {

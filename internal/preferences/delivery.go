@@ -86,6 +86,9 @@ func compactionStartsEpoch(compactedAt, epochStartedAt string) bool {
 	return err != nil || compacted.After(started.Add(compactionGrace))
 }
 
+// recoverCompaction starts a new epoch when the transcript shows a compaction
+// no hook announced, and returns the rules to send again: the core rules, the
+// standing rules and the working set.
 func (s *Store) recoverCompaction(payload map[string]any, session, repo string) []rule {
 	if session == "" {
 		return nil
@@ -100,32 +103,38 @@ func (s *Store) recoverCompaction(payload map[string]any, session, repo string) 
 	}
 	rules := s.deliverableRules(current.Rules.rules, textField(payload["cwd"]), repo)
 	core := selectCore(rules, repo)
+	standing := s.standingRules(rules, repo, textField(payload["cwd"]))
 	var restored []rule
 	_ = s.updateSession(session, func(state *sessionState) {
 		if !compactionStartsEpoch(compactedAt, state.EpochStartedAt) {
 			return
 		}
 		state.startEpoch(compactedAt)
-		kept := workingSet(rules, *state, repo)
-		state.noteExposures(core.rules, "core")
-		state.noteExposures(kept, "working_set")
-		restored = append(slices.Clone(core.rules), kept...)
+		restored = slices.Concat(core.rules, state.noteContextStart(rules, core.rules, standing, repo, true, sessionStartLimit))
 	})
 	return restored
 }
 
 func restoredSelection(restored []rule, selected Selection) Selection {
-	rules := append(slices.Clone(restored), selected.rules...)
+	combined := prependedSelection(restored, "restored after a compaction", selected)
+	combined.rules, combined.restored = selected.rules, restored
+	return combined
+}
+
+// prependedSelection puts rules, with one reason for all of them, in front
+// of what the prompt selected.
+func prependedSelection(front []rule, reason string, selected Selection) Selection {
+	rules := append(slices.Clone(front), selected.rules...)
 	ids := []string{}
 	reasons := map[string]string{}
-	for _, r := range restored {
+	for _, r := range front {
 		id := textField(r["id"])
 		ids = append(ids, id)
-		reasons[id] = "restored after a compaction"
+		reasons[id] = reason
 	}
 	for id, reason := range selected.Reasons {
 		reasons[id] = reason
 	}
 	text := selectionText(rules)
-	return Selection{Text: text, RuleIDs: append(ids, selected.RuleIDs...), OmittedCount: selected.OmittedCount, EstimatedTokens: estimatedTokens(text), Reasons: reasons, rules: selected.rules, restored: restored}
+	return Selection{Text: text, RuleIDs: append(ids, selected.RuleIDs...), OmittedCount: selected.OmittedCount, EstimatedTokens: estimatedTokens(text), Reasons: reasons, rules: rules}
 }

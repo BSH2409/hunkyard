@@ -220,6 +220,28 @@ bad json
 	}
 }
 
+func TestUsageSummaryTotalsRuleLearning(t *testing.T) {
+	setup(t, "0")
+	fixedClock(t, "2026-12-05")
+	writeDay(t, "events-2026-12-05.jsonl", `{"kind":"prompt_choice","choice":"scored","own_rules":4}
+{"kind":"prompt_choice","choice":"scored","own_rules":4}
+{"kind":"prompt_choice","choice":"no_model","own_rules":4}
+{"kind":"rule_coverage","choice":"scored","layer":"own","prompts":3,"needed":5,"in_context":4}
+{"kind":"rule_coverage","choice":"scored","layer":"own","prompts":1,"needed":2,"in_context":2}
+{"kind":"rule_coverage","choice":"scored","layer":"pack","prompts":2,"needed":2,"in_context":1}
+`)
+	summary, err := Summarize(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(summary.PromptChoices, map[string]int{"scored": 2, "no_model": 1}) {
+		t.Errorf("prompt choices %v", summary.PromptChoices)
+	}
+	if own, pack := summary.RuleCoverage["scored:own"], summary.RuleCoverage["scored:pack"]; own == nil || *own != (ruleCoverageUsage{4, 7, 6}) || pack == nil || *pack != (ruleCoverageUsage{2, 2, 1}) {
+		t.Errorf("rule coverage own %+v, pack %+v", own, pack)
+	}
+}
+
 func TestUsageSummaryLifecycleOutcomes(t *testing.T) {
 	setup(t, "0")
 	fixedClock(t, "2026-12-05")
