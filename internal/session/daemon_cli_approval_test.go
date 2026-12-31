@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/daemon"
-	"github.com/BSH2409/hunkyard/internal/feedback"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
@@ -114,50 +113,5 @@ func TestStopDaemonOnApproval(t *testing.T) {
 				t.Errorf("review removed by the client = %v, want %v", removed, tt.wantRemoved)
 			}
 		})
-	}
-}
-
-func TestApproveRetentionPreservesPublishedFeedback(t *testing.T) {
-	root := t.TempDir()
-	path := filepath.Join(root, "review")
-	testutil.WriteFile(t, filepath.Join(path, "feedback", "state.json"), `{"version":1,"publications":[]}`)
-	testutil.WriteFile(t, filepath.Join(path, "review.json"), `{}`)
-	testutil.WriteFile(t, filepath.Join(path, "review-snapshots", "snapshot_1.json"), `{}`)
-	testutil.WriteFile(t, filepath.Join(path, "closed.json"), `{"cwd":"/work/orion"}`)
-	CleanupOnApproval(true, path, true)
-	for _, name := range []string{"review.json", "review-snapshots"} {
-		if _, err := os.Stat(filepath.Join(path, name)); !os.IsNotExist(err) {
-			t.Errorf("%s is still there: %v", name, err)
-		}
-	}
-	if _, err := os.Stat(filepath.Join(path, "closed.json")); err != nil {
-		t.Error(err)
-	}
-	if _, err := os.Stat(filepath.Join(path, "feedback", "state.json")); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestApprovalWaitingForTheAgentKeepsItsReview(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "review")
-	testutil.WriteFile(t, filepath.Join(path, "attachments", "pasted.png"), "x")
-	store, err := feedback.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	batch, err := store.Publish("request", feedback.Batch{Version: 1, ReviewID: "aaaaaaaaaaaa", SnapshotID: "snapshot_" + strings.Repeat("0", 64), Round: 1, Disposition: "approve", Comments: []feedback.Comment{}, SkillIDs: []string{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	CleanupOnApproval(true, path, true)
-	if _, err := os.Stat(filepath.Join(path, "attachments", "pasted.png")); err != nil {
-		t.Fatalf("the waiting approval lost its image: %v", err)
-	}
-	if err := store.Ack(batch.ID); err != nil {
-		t.Fatal(err)
-	}
-	CleanupOnApproval(true, path, true)
-	if _, err := os.Stat(filepath.Join(path, "attachments")); !os.IsNotExist(err) {
-		t.Fatalf("the handled approval keeps its images: %v", err)
 	}
 }

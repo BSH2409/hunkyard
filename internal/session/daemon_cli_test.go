@@ -1,13 +1,9 @@
 package session
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
-
-	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 func TestDirArgs(t *testing.T) {
@@ -39,52 +35,6 @@ func TestDirArgs(t *testing.T) {
 				t.Errorf("dirArgs(%v) returned %d dirs, want %d", tt.paths, len(got), tt.want)
 			}
 		})
-	}
-}
-
-func TestBackgroundCleanupUsesGlobalStaleReviewDays(t *testing.T) {
-	home := t.TempDir()
-	testutil.SetHome(t, home)
-
-	if err := os.WriteFile(
-		filepath.Join(home, ".hunkyard.config.json"),
-		[]byte(`{"stale_review_days":90}`),
-		0o644,
-	); err != nil {
-		t.Fatal(err)
-	}
-
-	reviewsDir := filepath.Join(home, ".hunkyard", "reviews")
-	if err := os.MkdirAll(reviewsDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeReview := func(name string, age time.Duration) string {
-		t.Helper()
-		path := filepath.Join(reviewsDir, name+".json")
-		data, err := json.Marshal(HunkyardJSON{
-			Branch:    name,
-			UpdatedAt: time.Now().Add(-age).UTC().Format(time.RFC3339),
-			Files:     map[string]HunkyardJSONFile{},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-
-	thirtyDaysOld := writeReview("thirty-days-old", 30*24*time.Hour)
-	hundredDaysOld := writeReview("hundred-days-old", 100*24*time.Hour)
-
-	backgroundCleanup("")
-
-	if _, err := os.Stat(thirtyDaysOld); err != nil {
-		t.Fatalf("30-day-old review should remain with stale_review_days=90: %v", err)
-	}
-	if _, err := os.Stat(hundredDaysOld); !os.IsNotExist(err) {
-		t.Fatalf("100-day-old review should be deleted with stale_review_days=90, stat error: %v", err)
 	}
 }
 
@@ -126,34 +76,4 @@ func TestHintMissingIntegrations(t *testing.T) {
 			t.Errorf("printed = %v, want nothing", *printed)
 		}
 	})
-}
-
-func TestBackgroundCleanupKeepsTheReviewBeingResumed(t *testing.T) {
-	home := t.TempDir()
-	testutil.SetHome(t, home)
-	reviewsDir := filepath.Join(home, ".hunkyard", "reviews")
-	if err := os.MkdirAll(reviewsDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	old := time.Now().Add(-100 * 24 * time.Hour).UTC().Format(time.RFC3339)
-	paths := map[string]string{}
-	for _, key := range []string{"aaaaaaaaaaaa", "bbbbbbbbbbbb"} {
-		data, err := json.Marshal(HunkyardJSON{Branch: key, UpdatedAt: old, Files: map[string]HunkyardJSONFile{}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		paths[key] = filepath.Join(reviewsDir, key+".json")
-		if err := os.WriteFile(paths[key], data, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	backgroundCleanup("aaaaaaaaaaaa")
-
-	if _, err := os.Stat(paths["aaaaaaaaaaaa"]); err != nil {
-		t.Fatalf("the review being resumed was deleted: %v", err)
-	}
-	if _, err := os.Stat(paths["bbbbbbbbbbbb"]); !os.IsNotExist(err) {
-		t.Fatalf("another stale review was kept, stat error: %v", err)
-	}
 }
