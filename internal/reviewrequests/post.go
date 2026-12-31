@@ -1,0 +1,135 @@
+package reviewrequests
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/discussion"
+)
+
+const (
+	postedPartLimit = 1000
+	postedRuleLimit = 400
+)
+
+var (
+	codeSpan   = regexp.MustCompile("(?s)```.*?```|`[^`\n]+`")
+	image      = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
+	link       = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	webAddress = regexp.MustCompile(`(?i)\b(?:https?://|www\.)\S+`)
+	mention    = regexp.MustCompile(`@[A-Za-z0-9][A-Za-z0-9/_-]*`)
+)
+
+type reviewComment struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Side string `json:"side"`
+	Body string `json:"body"`
+}
+
+// requestChanges is the only thing that is ever written to GitHub. It returns the
+// text it posted, or nothing when no finding stops the deployment, and how many
+// findings it kept back because they seem to have a credential in them.
+func (a account) requestChanges(ctx context.Context, repository string, number int, pull pullRequest, copied checkout, findings []Finding) (string, int, error) {
+	withheld := 0
+	findings = slices.DeleteFunc(slices.Clone(findings), func(finding Finding) bool {
+		if !finding.isBlocking() && (finding.Kind != guidanceConflict || !finding.IsConfirmed) {
+			return true
+		}
+		text := strings.Join([]string{finding.Title, finding.Explanation, finding.Suggestion, finding.Rule}, "\n")
+		if discussion.Redact(text) != text {
+			withheld++
+			return true
+		}
+		return false
+	})
+	if !slices.ContainsFunc(findings, Finding.isBlocking) {
+		return "", withheld, nil
+	}
+	address, err := repositoryAddress(repository)
+	if err != nil {
+		return "", withheld, err
+	}
+	address = fmt.Sprintf("%s/pulls/%d/reviews", address, number)
+	mark := "<!-- hunkyard-review " + pull.Head + " -->"
+	body, comments := "This should not be deployed yet.\n", []reviewComment{}
+	for _, finding := range findings {
+		if copied.shown[finding.Path][finding.Line] {
+			comments = append(comments, reviewComment{finding.Path, finding.Line, "RIGHT", finding.comment()})
+		} else {
+			body += fmt.Sprintf("\n`%s`: %s\n", strings.ReplaceAll(finding.Path, "`", ""), finding.comment())
+		}
+	}
+	body += fmt.Sprintf("\nHunkyard reviewed this automatically for @%s. Push a fix and request the review again for another look.\n%s", a.login, mark)
+	text := body
+	for _, comment := range comments {
+		text += fmt.Sprintf("\n\n%s:%d\n%s", comment.Path, comment.Line, comment.Body)
+	}
+
+	// An earlier try can have arrived although GitHub did not answer.
+	reviews, err := everyPage[remark](ctx, a, address+"?per_page=100")
+	if err != nil {
+		return "", withheld, err
+	}
+	if slices.ContainsFunc(reviews, func(review remark) bool {
+		return strings.EqualFold(review.User.Login, a.login) && strings.Contains(review.Body, mark)
+	}) {
+		return text, withheld, nil
+	}
+	payload, err := json.Marshal(map[string]any{"commit_id": pull.Head, "event": "REQUEST_CHANGES", "body": body, "comments": comments})
+	if err != nil {
+		return "", withheld, err
+	}
+	if _, err := runGH(ctx, a.token, payload, "api", "--method", "POST", address, "--input", "-"); err != nil {
+		return "", withheld, err
+	}
+	return text, withheld, nil
+}
+
+func (f Finding) comment() string {
+	explanation, fix := harmless(f.Explanation, postedPartLimit), harmless(f.Suggestion, postedPartLimit)
+	rule := harmless(strings.Join(strings.Fields(f.Rule), " "), postedRuleLimit)
+	if f.Kind == guidanceConflict {
+		return fmt.Sprintf("`%s` suggests this:\n\n> %s\n\nA more reasonable approach here: %s\n\n%s\n\nOptional: this does not hold up the pull request.", f.Source, rule, fix, explanation)
+	}
+	text := "**" + harmless(strings.Join(strings.Fields(f.Title), " "), postedRuleLimit) + "**\n\n" + explanation
+	if fix != "" {
+		text += "\n\n**Suggested fix:** " + fix
+	}
+	switch {
+	case f.Source != "":
+		text += fmt.Sprintf("\n\nThe rule, from `%s`:\n\n> %s", f.Source, rule)
+	case rule != "":
+		text += "\n\nThe rule, from the reviewer's own standards:\n\n> " + rule
+	}
+	return text
+}
+
+// harmless keeps text that a pull request may have shaped from loading, linking or
+// notifying anything. Code stays as it is, since GitHub shows it as plain text.
+func harmless(text string, limit int) string {
+	text = shortened(strings.TrimSpace(text), limit)
+	if strings.Count(text, "```")%2 == 1 {
+		text += "\n```"
+	}
+	plain := func(part string) string {
+		part = image.ReplaceAllString(part, "$1")
+		part = link.ReplaceAllString(part, "$1")
+		part = webAddress.ReplaceAllString(part, "(link removed)")
+		part = strings.ReplaceAll(part, "<", "&lt;")
+		return mention.ReplaceAllString(part, "`$0`")
+	}
+	var safe strings.Builder
+	at := 0
+	for _, code := range codeSpan.FindAllStringIndex(text, -1) {
+		safe.WriteString(plain(text[at:code[0]]))
+		safe.WriteString(text[code[0]:code[1]])
+		at = code[1]
+	}
+	safe.WriteString(plain(text[at:]))
+	return safe.String()
+}

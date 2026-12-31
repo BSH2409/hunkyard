@@ -149,7 +149,7 @@ type integration struct {
 	globalDestKind globalDestKind
 }
 
-var skillReferences = []string{"review-workflow.md", "rules.md", "rule-writing.md", "polish.md", "maintenance.md", "maintenance-proposal.json"}
+var skillReferences = []string{"review-workflow.md", "reviewing.md", "rules.md", "rule-writing.md", "polish.md", "maintenance.md", "maintenance-proposal.json"}
 
 var integrationMap = map[string][]integration{
 	"claude-code": hunkyardSkill("integrations/claude-code/skills", ".claude/skills", "", "Run /hunkyard in Claude Code to start a review loop"),

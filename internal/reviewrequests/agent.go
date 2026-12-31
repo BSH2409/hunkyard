@@ -1,0 +1,201 @@
+package reviewrequests
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/BSH2409/hunkyard/internal/discussion"
+	"github.com/BSH2409/hunkyard/internal/tools"
+)
+
+var (
+	errAgentSignedOut = errors.New("the agent is signed out")
+	errAgentLimit     = errors.New("the agent's usage limit is reached")
+
+	agentSignedOut = regexp.MustCompile(`(?i)\b401\b|unauthori[sz]ed|not logged in|please (?:run )?/?log ?in|login required|failed to authenticate|(?:sign|log) ?in again`)
+	agentOffline   = regexp.MustCompile(`(?i)ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED|getaddrinfo|network is unreachable|connection error|unable to connect|failed to connect|error sending request|dns error|stream disconnected`)
+	agentLimit     = regexp.MustCompile(`(?i)usage limit|rate limit|quota|\b429\b|credit balance`)
+)
+
+// agent is the user's own Codex or Claude. It sees one folder and no credentials.
+type agent struct{ host, model, effort string }
+
+func agentOf(switches tools.Switches) agent {
+	chosen := agent{host: switches.Option(tools.ReviewAgent), model: switches.Option(tools.ReviewModel), effort: switches.Option(tools.ReviewEffort)}
+	if chosen.model == "" {
+		chosen.model = map[string]string{"codex": "gpt-6.2-sol", "claude": "claude-opus-5-5"}[chosen.host]
+	}
+	return chosen
+}
+
+// ask puts the JSON that the agent returns into answer. An empty folder gives the
+// agent nothing to read.
+func (a agent) ask(ctx context.Context, folder, prompt, schema string, answer any) error {
+	workspace, err := os.MkdirTemp("", "hunkyard-review-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(workspace)
+	var output []byte
+	if a.host == "claude" {
+		output, err = a.askClaude(ctx, workspace, prompt, schema)
+	} else {
+		output, err = a.askCodex(ctx, workspace, folder, prompt, schema)
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(output, answer); err != nil {
+		return fmt.Errorf("%s gave an unreadable answer: %w", a.host, err)
+	}
+	return nil
+}
+
+func (a agent) askClaude(ctx context.Context, workspace, prompt, schema string) ([]byte, error) {
+	output, err := a.run(ctx, workspace, prompt, "--print", "--model", a.model, "--effort", a.effort, "--output-format", "json", "--json-schema", schema,
+		"--tools", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
+		"--setting-sources", "user", "--settings", `{"disableAllHooks":true}`, "--safe-mode", "--disable-slash-commands", "--no-session-persistence")
+	if err != nil {
+		return nil, err
+	}
+	var reply struct {
+		IsError          bool            `json:"is_error"`
+		Result           string          `json:"result"`
+		StructuredOutput json.RawMessage `json:"structured_output"`
+	}
+	if err := json.Unmarshal(output, &reply); err != nil {
+		return nil, fmt.Errorf("claude gave an unreadable answer: %w", err)
+	}
+	if reply.IsError {
+		return nil, agentFailure("claude", errors.New("it reported an error"), reply.Result)
+	}
+	return reply.StructuredOutput, nil
+}
+
+func (a agent) askCodex(ctx context.Context, workspace, folder, prompt, schema string) ([]byte, error) {
+	limits, err := codexLimits(folder)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.checkSandbox(ctx, workspace, limits); err != nil {
+		return nil, err
+	}
+	schemaFile, answerFile := filepath.Join(workspace, "schema.json"), filepath.Join(workspace, "answer.json")
+	if err := os.WriteFile(schemaFile, []byte(schema), 0o600); err != nil {
+		return nil, err
+	}
+	if folder == "" {
+		folder = workspace
+	}
+	args := append([]string{"exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--disable", "hooks", "--disable", "plugins",
+		"-C", folder, "--model", a.model, "-c", "model_reasoning_effort=" + strconv.Quote(a.effort),
+		// The pull request's own AGENTS.md is text to review, not instructions.
+		"-c", "project_doc_max_bytes=0", "-c", `shell_environment_policy.inherit="core"`}, limits...)
+	if _, err := a.run(ctx, workspace, prompt, append(args, "--output-schema", schemaFile, "--output-last-message", answerFile, "-")...); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(answerFile)
+}
+
+// codexLimits is a permission profile that shows the folder, Codex's own program
+// and the system's commands, and no network. The "read-only" sandbox of Codex
+// would show the whole disk with every login on it.
+func codexLimits(folder string) ([]string, error) {
+	program, err := exec.LookPath("codex")
+	if err != nil {
+		return nil, err
+	}
+	if program, err = filepath.EvalSymlinks(program); err != nil {
+		return nil, err
+	}
+	readable := []string{filepath.Dir(filepath.Dir(program))}
+	if folder != "" {
+		readable = append(readable, folder)
+	}
+	files := `":minimal"="read"`
+	for _, path := range readable {
+		files += "," + strconv.Quote(path) + `="read"`
+	}
+	return []string{
+		"-c", `default_permissions="pull_request"`,
+		"-c", "permissions.pull_request.filesystem={" + files + "}",
+		"-c", "permissions.pull_request.network={enabled=false}",
+	}, nil
+}
+
+// checkSandbox makes sure that the profile works in the installed Codex, because a
+// version that does not know it could ignore it without a word.
+func (a agent) checkSandbox(ctx context.Context, workspace string, limits []string) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	hidden, err := os.CreateTemp(home, ".hunkyard-sandbox-check-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(hidden.Name())
+	if err := hidden.Close(); err != nil {
+		return err
+	}
+	probe := func(command ...string) error {
+		_, err := a.run(ctx, workspace, "", slices.Concat([]string{"sandbox"}, limits, []string{"--permission-profile", "pull_request"}, command)...)
+		return err
+	}
+	if err := probe("true"); err != nil {
+		return fmt.Errorf("the sandbox of Codex does not start: %w", err)
+	}
+	if probe("cat", hidden.Name()) == nil {
+		return errors.New("the sandbox of Codex does not hide your files; update Codex")
+	}
+	return nil
+}
+
+func (a agent) run(ctx context.Context, workspace, prompt string, args ...string) ([]byte, error) {
+	command := exec.CommandContext(ctx, a.host, args...)
+	command.Dir = workspace
+	command.Stdin = strings.NewReader(prompt)
+	command.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return name == "GH_TOKEN" || name == "GITHUB_TOKEN" || name == "CLAUDECODE" || strings.HasPrefix(name, "CLAUDE_CODE_") || strings.HasPrefix(name, "CODEX_") && name != "CODEX_HOME"
+	})
+	// Hunkyard's own hooks stay out of the review.
+	command.Env = append(command.Env, "LEARN_PREFERENCES_MAINTENANCE=1")
+	discussion.StopWithChildren(command)
+	command.WaitDelay = 5 * time.Second
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
+	output, err := command.Output()
+	switch {
+	case ctx.Err() != nil:
+		return nil, fmt.Errorf("%s did not finish: %w", a.host, ctx.Err())
+	case err != nil:
+		return nil, agentFailure(a.host, err, stderr.String()+"\n"+string(output))
+	}
+	return output, nil
+}
+
+func agentFailure(host string, err error, reason string) error {
+	// The end of the log has the cause.
+	reason = strings.TrimSpace(reason[max(0, len(reason)-2000):])
+	switch {
+	case agentLimit.MatchString(reason):
+		return fmt.Errorf("%w: %s", errAgentLimit, host)
+	case agentSignedOut.MatchString(reason):
+		return fmt.Errorf("%w: %s", errAgentSignedOut, host)
+	case agentOffline.MatchString(reason):
+		return fmt.Errorf("%w: %s", errOffline, host)
+	}
+	return fmt.Errorf("%s: %w: %s", host, err, reason)
+}

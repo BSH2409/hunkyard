@@ -331,4 +331,92 @@ func (state *fakeGitHub) rest(args []string, input []byte) (any, string) {
 	return nil, "gh: Not Found (HTTP 404)"
 }
 
-func answerAsAgent(string, []string) int { return 1 }
+// fakeAgent stands in for Codex and Claude. It answers each kind of question with
+// the JSON in the file of that name.
+type fakeAgent struct {
+	t      *testing.T
+	folder string
+}
+
+func startAgent(t *testing.T, host string) fakeAgent {
+	t.Helper()
+	agent := fakeAgent{t, fakeCommand(t, host)}
+	agent.answer("scope", `{"packs":[],"guides":[]}`)
+	agent.answer("findings", `{"findings":[]}`)
+	agent.answer("intents", `{"intents":["asks"]}`)
+	verdicts := []map[string]any{}
+	for number := range 20 {
+		verdicts = append(verdicts, map[string]any{"number": number + 1, "is_confirmed": true})
+	}
+	all, _ := json.Marshal(map[string]any{"verdicts": verdicts})
+	agent.answer("verdicts", string(all))
+	return agent
+}
+
+func (f fakeAgent) answer(question, text string) {
+	f.t.Helper()
+	if err := os.WriteFile(filepath.Join(f.folder, question), []byte(text), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f fakeAgent) read(name string) string {
+	data, _ := os.ReadFile(filepath.Join(f.folder, name))
+	return string(data)
+}
+
+func (f fakeAgent) questions() []string { return strings.Fields(f.read("asked")) }
+
+func answerAsAgent(folder string, args []string) int {
+	if args[0] == "sandbox" {
+		// The last argument is a file that the profile must hide.
+		if _, err := os.Stat(filepath.Join(folder, "leaky")); err != nil && args[len(args)-2] == "cat" {
+			return 1
+		}
+		return 0
+	}
+	appendTo := func(name, text string) {
+		file, _ := os.OpenFile(filepath.Join(folder, name), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		defer file.Close()
+		fmt.Fprint(file, text)
+	}
+	if failure, err := os.ReadFile(filepath.Join(folder, "failure")); err == nil {
+		appendTo("asked", "failure ")
+		fmt.Fprint(os.Stderr, string(failure))
+		return 1
+	}
+	schema := ""
+	if at := slices.Index(args, "--json-schema"); at >= 0 {
+		schema = args[at+1]
+	} else {
+		data, _ := os.ReadFile(args[slices.Index(args, "--output-schema")+1])
+		schema = string(data)
+	}
+	question := map[bool]string{true: "scope"}[strings.Contains(schema, `"packs"`)]
+	for _, name := range []string{"findings", "verdicts", "intents"} {
+		if strings.Contains(schema, `"`+name+`"`) {
+			question = name
+		}
+	}
+	prompt, _ := io.ReadAll(os.Stdin)
+	appendTo("asked", question+" ")
+	_ = os.WriteFile(filepath.Join(folder, "prompt-"+question), prompt, 0o600)
+	_ = os.WriteFile(filepath.Join(folder, "args-"+question), []byte(strings.Join(args, "\n")), 0o600)
+	_ = os.WriteFile(filepath.Join(folder, "environment"), []byte(strings.Join(os.Environ(), "\n")), 0o600)
+	if question == "findings" && duringReview[os.Getenv("FAKE_DURING_REVIEW")] != nil {
+		if err := duringReview[os.Getenv("FAKE_DURING_REVIEW")](os.Getenv("FAKE_GITHUB"), os.Getenv("FAKE_HOME")); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+	}
+	answer, _ := os.ReadFile(filepath.Join(folder, question))
+	if at := slices.Index(args, "--output-last-message"); at >= 0 {
+		_ = os.WriteFile(args[at+1], answer, 0o600)
+		return 0
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"is_error": false, "structured_output": json.RawMessage(answer)})
+	return 0
+}
+
+// duringReview is what can happen on GitHub while the agent reviews.
+var duringReview = map[string]func(gitHub, home string) error{}

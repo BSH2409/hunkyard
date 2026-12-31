@@ -49,7 +49,7 @@ func Run(ctx context.Context, agent, prompt string) Result {
 	}
 	command := exec.CommandContext(ctx, agent, args...)
 	command.Env = participantEnvironment(os.Environ())
-	stopWholeRequest(command)
+	StopWithChildren(command)
 	command.Dir = directory
 	command.Stdin = strings.NewReader(prompt)
 	command.WaitDelay = 2 * time.Second

@@ -1,6 +1,6 @@
 ---
 name: hunkyard
-description: Opens work for the user to read and comment on in the browser, and saves the user's coding preferences. Use when the user names Hunkyard, wants to look at or comment on changes, a commit range, a plan, a running web app or an HTML file themselves, has published review feedback, has a review open while there is a choice or a list of screens to put to them, corrects the work in a way that applies beyond this task, states a convention, or asks about their rules. A generic review request is not one of these: review the code yourself and never open Hunkyard unasked.
+description: Opens work for the user to read and comment on in the browser, and saves the user's coding preferences. Use when the user names Hunkyard, wants to look at or comment on changes, a commit range, a plan, a running web app or an HTML file themselves, has published review feedback, has a review open while there is a choice or a list of screens to put to them, corrects the work in a way that applies beyond this task, states a convention, or asks about their rules. For a request to review code, read its review method and review the code yourself; never open Hunkyard unasked.
 ---
 
 # Hunkyard
@@ -43,6 +43,7 @@ Never save secrets, customer names or pasted code. Comments from a Hunkyard revi
 
 ## Read when needed
 
+- [reviewing.md](references/reviewing.md): somebody asks you to review code: what to check, whose rule wins, how to prove and write a finding
 - [review-workflow.md](references/review-workflow.md): ranges, offering skills, pinned comments, bulk replies, questions to the reviewer, checklists, test results
 - [rules.md](references/rules.md): surfaces, finding and changing rules, blocked commits, guards, team packs
 - [polish.md](references/polish.md): the user asks to tidy, merge or reword their rules
