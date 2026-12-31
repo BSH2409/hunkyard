@@ -20,8 +20,8 @@ const jobRetryDelay = 30 * time.Minute
 
 var offlineFailure = regexp.MustCompile(`(?i)ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED|getaddrinfo|network is unreachable|could not resolve host|connection error|unable to connect|failed to connect|error sending request|dns error`)
 
-// Costs no network traffic, so it can run before every automatic job.
-var networkUp = func() bool {
+// IsNetworkUp costs no network traffic, so it can run before every automatic job.
+var IsNetworkUp = func() bool {
 	interfaces, err := net.Interfaces()
 	if err != nil {
 		return true
@@ -43,13 +43,14 @@ var networkUp = func() bool {
 	return false
 }
 
-// The wall clock moves on during a suspend, the monotonic clock does not.
-var sleptSince = func(start time.Time) bool {
+// HasSleptSince works because the wall clock moves on during a suspend and the
+// monotonic clock does not.
+var HasSleptSince = func(start time.Time) bool {
 	return time.Now().Round(0).Sub(start.Round(0))-time.Since(start) > time.Minute
 }
 
 func machineFailure(failure string, start time.Time) string {
-	if (failure == "timeout" || failure == "command_failed") && sleptSince(start) {
+	if (failure == "timeout" || failure == "command_failed") && HasSleptSince(start) {
 		return errorSuspended
 	}
 	return failure

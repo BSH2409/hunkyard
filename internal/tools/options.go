@@ -16,6 +16,7 @@ const (
 	NumberOption OptionKind = "number"
 	ListOption   OptionKind = "list"
 	TextOption   OptionKind = "text"
+	ChoiceOption OptionKind = "choice"
 )
 
 const (
@@ -42,6 +43,17 @@ const (
 	GrillMeWords        = "grill-me.words"
 	GrillMeQuestions    = "grill-me.questions"
 
+	ReviewAccounts     = "review-requests.accounts"
+	ReviewRepositories = "review-requests.repositories"
+	ReviewPosts        = "review-requests.post"
+	ReviewAgent        = "review-requests.agent"
+	ReviewModel        = "review-requests.model"
+	ReviewEffort       = "review-requests.effort"
+	ReviewHelperModel  = "review-requests.helper-model"
+	ReviewSearches     = "review-requests.web-search"
+	ReviewLargest      = "review-requests.largest"
+	ReviewDaily        = "review-requests.daily"
+
 	SecretGuardProtect = "secret-guard.protect"
 	SecretGuardAllow   = "secret-guard.allow"
 
@@ -63,6 +75,11 @@ type Option struct {
 	// Unit follows a number.
 	Unit      string
 	Low, High int
+	// Choices are the values a choice can have.
+	Choices []string
+	// IsPicked values come from what the user has, such as their repositories. A list
+	// takes several of them, a text one.
+	IsPicked bool
 	// WhenEmpty is shown in place of an empty value.
 	WhenEmpty string
 	// IsRequired options have no default, and their tool does nothing without them.
@@ -70,6 +87,9 @@ type Option struct {
 	// IsSecret values are never shown.
 	IsSecret bool
 }
+
+// Choice is a value that a picked list can have.
+type Choice struct{ Value, Detail string }
 
 // checked is the text to store.
 func (o Option) checked(text string) (string, error) {
@@ -85,6 +105,11 @@ func (o Option) checked(text string) (string, error) {
 			return "", fmt.Errorf("type a whole number from %d to %d", o.Low, o.High)
 		}
 		return strconv.Itoa(number), nil
+	case ChoiceOption:
+		if !slices.Contains(o.Choices, text) {
+			last := len(o.Choices) - 1
+			return "", fmt.Errorf("choose %s or %s", strings.Join(o.Choices[:last], ", "), o.Choices[last])
+		}
 	case ListOption:
 		items := listItems(text)
 		for _, item := range items {

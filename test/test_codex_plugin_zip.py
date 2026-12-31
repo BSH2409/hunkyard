@@ -50,6 +50,7 @@ class CodexPluginZipTest(unittest.TestCase):
                     "skills/hunkyard/references/polish.md",
                     "skills/hunkyard/references/review-workflow.md",
                     "skills/hunkyard/references/rule-writing.md",
+                    "skills/hunkyard/references/reviewing.md",
                     "skills/hunkyard/references/rules.md",
                 })
                 self.assertNotIn("--author Claude", archive.read("skills/hunkyard/references/review-workflow.md").decode())

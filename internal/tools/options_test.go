@@ -35,6 +35,10 @@ func TestOptionsAreSavedCheckedAndReset(t *testing.T) {
 		{UsageCost, "no", "off", "on or off"},
 		{SecretGuardProtect, "config/prod.yml ,, *.tfvars,", "config/prod.yml, *.tfvars", ""},
 		{SecretGuardProtect, "keys[", "config/prod.yml, *.tfvars", "not a file pattern"},
+		{ReviewAccounts, "octocat,octocat-work", "octocat, octocat-work", ""},
+		{ReviewAgent, "gemini", "codex", "codex or claude"},
+		{ReviewAgent, "claude", "claude", ""},
+		{ReviewEffort, "max", "medium", "low, medium or high"},
 		{"undo.nothing", "1", "", "no option"},
 	} {
 		err := SetOption(path, change.key, change.text)

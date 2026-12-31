@@ -42,6 +42,8 @@ const (
 	GrillMe      = "grill-me"
 	Yard         = "yard"
 	Statusline   = "statusline"
+
+	ReviewRequests = "review-requests"
 )
 
 type Tool struct {
@@ -55,6 +57,8 @@ type Tool struct {
 	IsOptionalInCodex bool
 	// IsInPreferenceHooks tools need no plugin, only Hunkyard's preference hooks.
 	IsInPreferenceHooks bool
+	// IsScheduledJob tools need neither a plugin nor hooks, only their cron job.
+	IsScheduledJob bool
 	// InCodex is what Codex users have instead.
 	InCodex string
 	// Options hold for both hosts.
@@ -113,6 +117,20 @@ var Catalog = []Tool{
 			{Key: GrillMeLongRequests, Label: "Long requests", Kind: SwitchOption, Default: optionOn, Help: "Also start by itself, once in a session, when a long message asks for a change."},
 			{Key: GrillMeWords, Label: "Long from", Kind: NumberOption, Default: "80", Unit: "words", Low: 20, High: 600, Help: "How many words you type make a message long, from 20 to 600."},
 			{Key: GrillMeQuestions, Label: "Questions", Kind: NumberOption, Default: "1", Unit: "at a time", Low: 1, High: 5, Help: "How many questions one message may ask, from 1 to 5."},
+		}},
+	{ID: ReviewRequests, Name: "Review requests", IsOptional: true, IsScheduledJob: true,
+		Summary: "Reviews a pull request when someone asks for your review on GitHub, and messages your chat. It can request changes for you, never approve.",
+		Options: []Option{
+			{Key: ReviewAccounts, Label: "Accounts", Kind: ListOption, IsPicked: true, IsRequired: true, WhenEmpty: "not set", Help: "Your GitHub logins to watch. gh auth login adds another one."},
+			{Key: ReviewRepositories, Label: "Repositories", Kind: ListOption, IsPicked: true, IsRequired: true, WhenEmpty: "not set", Help: "Where a request counts. my-company/* is every repository there, new ones too."},
+			{Key: ReviewPosts, Label: "Request changes", Kind: SwitchOption, Default: optionOff, Help: "Post the review on GitHub when something should stop the branch from being deployed. While off, your chat shows what it would have posted."},
+			{Key: ReviewAgent, Label: "Agent", Kind: ChoiceOption, Default: "codex", Choices: []string{"codex", "claude"}, Help: "Which of your agents reviews: codex or claude."},
+			{Key: ReviewModel, Label: "Model", Kind: TextOption, IsPicked: true, WhenEmpty: "the default for the agent", Help: "The model that reviews. Another agent starts with its own default."},
+			{Key: ReviewEffort, Label: "Effort", Kind: ChoiceOption, Default: "medium", Choices: []string{"low", "medium", "high"}, Help: "How long the model thinks: low, medium or high."},
+			{Key: ReviewHelperModel, Label: "Helper model", Kind: TextOption, IsPicked: true, WhenEmpty: "chosen by the model", Help: "Reads the parts of a large change and checks what a removal leaves behind. The model above still reads the whole change and checks every finding."},
+			{Key: ReviewSearches, Label: "Web search", Kind: SwitchOption, Default: optionOff, Help: "Let the agent search the web for public facts, such as how a library behaves. It opens no address itself and is told to keep your code out of a search, which nothing enforces."},
+			{Key: ReviewLargest, Label: "Largest size", Kind: NumberOption, Default: "100000", Unit: "lines", Low: 100, High: 100_000, Help: "A pull request with more changed lines is not reviewed, and your chat says so. From 100 to 100000. A large one takes many model calls."},
+			{Key: ReviewDaily, Label: "Reviews a day", Kind: NumberOption, Default: "100", Low: 1, High: 1000, Help: "The most reviews in a day, from 1 to 1000. The rest wait until tomorrow."},
 		}},
 	{ID: Yard, Name: "Yard sidebar", InCodex: "hunkyard yard",
 		Summary: "/hunkyard yard opens the Preference Yard beside the chat."},

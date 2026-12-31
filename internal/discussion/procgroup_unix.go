@@ -7,7 +7,8 @@ import (
 	"syscall"
 )
 
-func stopWholeRequest(command *exec.Cmd) {
+// StopWithChildren makes the end of the context also stop what the command started.
+func StopWithChildren(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
 }

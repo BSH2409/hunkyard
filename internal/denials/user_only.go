@@ -28,6 +28,9 @@ func IsUserOnly(commands []shellscript.Command) bool {
 			return false
 		}
 		operands := slices.DeleteFunc(slices.Clone(words[at+1:]), func(word string) bool { return strings.HasPrefix(word, "-") })
+		if slices.Contains(operands, "on") && slices.Contains(operands, tools.ReviewRequests) || slices.Contains(operands, "reviews") && slices.Contains(words, "--clear") {
+			return true
+		}
 		namesGuard := slices.Contains(operands, tools.CommandGuard) || slices.Contains(operands, tools.SecretGuard)
 		if at > 0 && len(words) > at+2 && slices.Contains([]string{"set", tools.TurnTests, tools.Notify}, words[at+1]) {
 			// Only here the name counts: "tools set", "tools tests" and the like are folders in many commands.

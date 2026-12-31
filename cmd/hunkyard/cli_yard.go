@@ -21,6 +21,7 @@ decide, your rules and the installed packs. Needs an interactive terminal on
 Linux or macOS. To review a file named yard, use hunkyard ./yard.`
 
 func runYard(command yardtui.Command, args []string) {
+	config.LoadCodexModels()
 	clicmd.ExitCode(yardtui.Run(command, args, machineReviews{}, doctorOnScreen, os.Stdin, os.Stdout, os.Stderr))
 }
 

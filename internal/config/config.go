@@ -37,6 +37,7 @@ type Config struct {
 	AgentCmd                string                 `json:"agent_cmd,omitempty"`
 	PreferencesMaintenance  PreferencesMaintenance `json:"preferences_maintenance,omitempty"`
 	PreferencesAdviser      PreferencesAdviser     `json:"preferences_adviser,omitzero"`
+	AgentModels             AgentModels            `json:"agent_models,omitzero"`
 	PreferencesDelivery     string                 `json:"preferences_delivery,omitempty"`
 	PreferencesRuleLearning *bool                  `json:"preferences_rule_learning,omitempty"`
 	RestatePromptWords      int                    `json:"restate_prompt_words,omitempty"`
@@ -302,6 +303,7 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		cfg.ReviewSuggestions = ""
 	}
 	cfg.PreferencesAdviser = checkedAdviser(cfg.PreferencesAdviser, path)
+	cfg.AgentModels = checkedAgentModels(cfg.AgentModels, path)
 	cfg.PreferencesMaintenance.Polish = checkedAutoPolish(cfg.PreferencesMaintenance.Polish, path)
 	return cfg, presence, nil
 }
@@ -346,8 +348,8 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// close_on_approve_after_ms so a project repo cannot force the reviewer's
 	// tab to auto-close — that's a personal preference, not a repo policy;
 	// stale_review_days so a project repo cannot shorten the retention of
-	// every other project's reviews; preferences_maintenance and
-	// preferences_adviser so a repo cannot choose which model runs, or at
+	// every other project's reviews; preferences_maintenance,
+	// preferences_adviser and agent_models so a repo cannot choose which model runs, or at
 	// what cost; preferences_delivery, which shapes what every session's agent
 	// is given; preferences_rule_learning, so a repository cannot start sending
 	// the user's prompts to a model; restate_prompt_words and
@@ -592,6 +594,24 @@ func LockFile(lockPath string) (func(), error) {
 			backoff *= 2
 		}
 	}
+}
+
+// TryLockFile returns a nil release when another process holds the lock.
+func TryLockFile(lockPath string) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
+		return nil, fmt.Errorf("creating the lock folder: %w", err)
+	}
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("opening %s: %w", lockPath, err)
+	}
+	if flockExclusiveNB(f) != nil {
+		return nil, f.Close()
+	}
+	return func() {
+		_ = funlock(f)
+		_ = f.Close()
+	}, nil
 }
 
 func gitUserName() string {

@@ -160,7 +160,7 @@ func (s *Store) runLearningJob(ctx context.Context, global config.Config, force 
 		}
 		return map[string]any{"status": "already_complete"}
 	}
-	offline := on && !networkUp()
+	offline := on && !IsNetworkUp()
 	if offline && !s.promptDataExpired() {
 		return map[string]any{"status": "skipped", "reason": errorOffline}
 	}
@@ -242,6 +242,8 @@ func (pass *learningPass) fail(class string) {
 // signs in with a token set there cannot authenticate without them.
 func judgeArgv(host string) []string {
 	model := config.AdviserDefault(config.AdviserResolve, host)
+	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	model.Model = global.AgentModels.RuleLearningOn(host)
 	if host == "codex" {
 		argv := maintenanceArgv(config.PreferencesMaintenance{Host: host, Model: model.Model, Effort: model.Effort})
 		return slices.Insert(argv, len(argv)-1, "--ephemeral")
