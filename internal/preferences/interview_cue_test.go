@@ -10,7 +10,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
-// interviewed is a session with Grill me on and restate from 40 words.
+// interviewed is a session with Dev-il's Advocate on and restate from 40 words.
 func interviewed(t *testing.T, host tools.Host) (say func(prompt string) string, edit func()) {
 	t.Helper()
 	home := t.TempDir()
@@ -19,7 +19,7 @@ func interviewed(t *testing.T, host tools.Host) (say func(prompt string) string,
 	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"restate_prompt_words":40}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := tools.Switch(tools.File(home), host, tools.GrillMe, true); err != nil {
+	if err := tools.Switch(tools.File(home), host, tools.DevilsAdvocate, true); err != nil {
 		t.Fatal(err)
 	}
 	s, cwd := testStore(t), t.TempDir()
@@ -51,19 +51,30 @@ func TestAnInterviewIsAskedForInWords(t *testing.T) {
 	for prompt, want := range map[string]string{
 		"grill me":                    "interview",
 		"Grill me on the export plan": "interview",
-		"Here is the plan for the export. Grill me.":   "interview",
-		"I want a CSV export, so please grill me":      "interview",
-		"can you grill me about this?":                 "interview",
-		"don't grill me, just add the button":          "",
-		"add another tool from grill me":               "",
-		"what does \"grill me\" do?":                   "",
-		"/grill-me the export":                         "",
-		"No need to grill me. Just add a CSV export.":  "",
-		"I want you to grill me":                       "interview",
-		"Go ahead and grill me":                        "interview",
-		"rename the grill menu":                        "",
-		long("Grill me on this plan: add an export"):   "interview",
-		"add a button\n\ngrill me before you start it": "interview",
+		"Here is the plan for the export. Grill me.":              "interview",
+		"I want a CSV export, so please grill me":                 "interview",
+		"can you grill me about this?":                            "interview",
+		"don't grill me, just add the button":                     "",
+		"add another tool from grill me":                          "",
+		"what does \"grill me\" do?":                              "",
+		"/grill-me the export":                                    "",
+		"No need to grill me. Just add a CSV export.":             "",
+		"I want you to grill me":                                  "interview",
+		"Go ahead and grill me":                                   "interview",
+		"rename the grill menu":                                   "",
+		long("Grill me on this plan: add an export"):              "interview",
+		"add a button\n\ngrill me before you start it":            "interview",
+		"dev-il's advocate":                                       "interview",
+		"Dev-il’s Advocate: add a CSV export":                     "interview",
+		"I want a CSV export, so be my dev-il's advocate":         "interview",
+		"I want a CSV export. Please play dev-ils advocate on it": "interview",
+		"add a CSV export\ndevil's advocate":                      "interview",
+		"Devil's advocate: why not skip the cache?":               "",
+		"play devil's advocate on this design":                    "",
+		"don't use dev-il's advocate, just add the button":        "",
+		"Dev-il's advocate is broken in Codex":                    "",
+		"what does \"dev-il's advocate\" do?":                     "",
+		"rename dev-il's advocate":                                "",
 	} {
 		say, _ := interviewed(t, tools.Claude)
 		if got := say(prompt); got != want {
@@ -142,19 +153,19 @@ func TestInterviewOptions(t *testing.T) {
 		}
 	}
 	say, _ := interviewed(t, tools.Claude)
-	set(tools.GrillMeLongRequests, "off")
+	set(tools.DevilsAdvocateLongRequests, "off")
 	if got := say(long("Add an export")); got != "restate" {
 		t.Errorf("with long requests off: %q", got)
 	}
-	set(tools.GrillMeLongRequests, "")
-	set(tools.GrillMeWords, "300")
+	set(tools.DevilsAdvocateLongRequests, "")
+	set(tools.DevilsAdvocateWords, "300")
 	if got := say(long("Add an export")); got != "restate" {
 		t.Errorf("below the length: %q", got)
 	}
 	if one, some := interviewText(1), interviewText(3); !strings.Contains(one, "one per message") || !strings.Contains(some, "up to 3 per message") {
 		t.Errorf("%s\n%s", one, some)
 	}
-	if err := tools.Switch(tools.File(home()), tools.Claude, tools.GrillMe, false); err != nil {
+	if err := tools.Switch(tools.File(home()), tools.Claude, tools.DevilsAdvocate, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := say("grill me"); got != "" {

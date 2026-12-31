@@ -103,7 +103,7 @@ Hunkyard tools are additions to Claude Code and [Codex](#hunkyard-tools-in-codex
 | `secret-guard` | optional | Blocks reading `.env` files, private keys and credential files | optional |
 | `handoff` | optional | `/hunkyard handoff` gives the command that continues the session in Codex | `hunkyard handoff` in a terminal |
 | `tests` | optional | Your test command runs after a turn that edited files, and a failure goes back to the agent once | optional |
-| `grill-me` | optional | The agent [interviews you](#grill-me) before it builds: when you type "grill me", and once in a session when a long message asks for a change | optional |
+| `devils-advocate` | optional | The agent [interviews you](#devils-advocate) before it builds: when you type "dev-il's advocate", and once in a session when a long message asks for a change | optional |
 | `notify` | optional | Claude messages your chat when you are away and it needs you, or long work has finished or failed | |
 
 ```sh
@@ -132,9 +132,9 @@ In the list, `←` and `→` choose the agent, `enter` turns the selected tool o
 | `secret-guard.allow` | | files it may read although they look like secrets |
 | `tests.command` | | the test command of the current repository |
 | `tests.minutes` | `2` | how long the tests may take, 1 to 9 minutes; at most 2 in Codex |
-| `grill-me.long-requests` | `on` | also start by itself when a long message asks for a change |
-| `grill-me.words` | `80` | how many words make a message long, 20 to 600 |
-| `grill-me.questions` | `1` | how many questions one message may ask, 1 to 5 |
+| `devils-advocate.long-requests` | `on` | also start by itself when a long message asks for a change |
+| `devils-advocate.words` | `80` | how many words make a message long, 20 to 600 |
+| `devils-advocate.questions` | `1` | how many questions one message may ask, 1 to 5 |
 | `notify.webhook` | | where the messages go |
 | `notify.quiet-minutes` | `3` | how long you must not have typed before a message is sent, 1 to 120 minutes |
 
@@ -169,9 +169,9 @@ While the tool is on, Claude's instructions tell it to message you when you seem
 
 Claude decides when to send, and a permission prompt sends nothing. If you only watch the session for longer than that, you can get a message. You answer in Claude Code, because a webhook cannot receive replies. The URL lets anyone post to that space, so it stays in `~/.hunkyard/tools.json`, readable only by you: Hunkyard shows only its host, leaves it out of Claude's instructions, and refuses an agent that tries to change it. `hunkyard tools notify --clear` removes it. A folder named `notify` is reviewed with `hunkyard ./notify`.
 
-<a id="grill-me"></a>**Grill me.** Off until you turn it on. The agent then reads the code first and asks you for the decisions that only you can make, one at a time and each with a recommended answer, before it changes anything. At the end it lists the decisions and the defaults it took. Type `go` at any point to skip the rest.
+<a id="devils-advocate"></a>**Dev-il's Advocate.** Off until you turn it on. The agent then reads the code first and asks you for the decisions that only you can make, one at a time and each with a recommended answer, before it changes anything. At the end it lists the decisions and the defaults it took. Type `go` at any point to skip the rest.
 
-An interview starts when you type "grill me", in a message of any length, or by itself when a message of 80 words or more asks for a change. That happens once in a session. Questions, reviews, requests to fix or look into something, messages over 600 words, and those that say "no questions" do not start one. While an interview is open, [long messages](#restate-prompts) are not restated, because a restatement tells the agent to carry on without waiting. The first file the agent edits, or your `go`, ends it.
+An interview starts when you type "dev-il's advocate" or "grill me", in a message of any length, or by itself when a message of 80 words or more asks for a change. That happens once in a session. Questions, reviews, requests to fix or look into something, messages over 600 words, and those that say "no questions" do not start one. "Devil's advocate" without the hyphen starts one only on a line of its own, since it often opens a counterargument. While an interview is open, [long messages](#restate-prompts) are not restated, because a restatement tells the agent to carry on without waiting. The first file the agent edits, or your `go`, ends it.
 
 Hunkyard's [preference hooks](#hooks-and-delivery) add the instruction to your prompt, so the tool needs those and no plugin. Scripted runs such as `claude -p` never get it. The idea comes from Matt Pocock's [`grill-me` skill](https://github.com/mattpocock/skills), which works beside it.
 
@@ -183,7 +183,7 @@ The plugin needs Claude Code 2.1.287 or later. It is installed in the Claude Cod
 
 ### Hunkyard tools in Codex
 
-`undo`, `command-guard`, `secret-guard`, `tests` and `grill-me` work in Codex too, each with its own switch: `hunkyard tools on undo --host codex`, or the Codex column of `hunkyard tools` and `/hunkyard tools`. The first one you switch on, other than `grill-me`, installs a Codex plugin, also named `hunkyard-tools`, which holds only hooks.
+`undo`, `command-guard`, `secret-guard`, `tests` and `devils-advocate` work in Codex too, each with its own switch: `hunkyard tools on undo --host codex`, or the Codex column of `hunkyard tools` and `/hunkyard tools`. The first one you switch on, other than `devils-advocate`, installs a Codex plugin, also named `hunkyard-tools`, which holds only hooks.
 
 **Trust.** Codex runs a plugin's hooks once you trust them. It asks when it next starts, and `/hooks` shows them later. Until then the tools show `needs setup` in a terminal and `needs approval` in Claude Code. Switching tools never asks again; an update asks again only when it changes the plugin itself.
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Grill me is now called Dev-il's Advocate, `devils-advocate` in commands. Type "dev-il's advocate" to be interviewed; "grill me" still works. Your switch and options are kept.
+
 ## v2.5.0 — 2026-12-31
 
 ### Before you update
