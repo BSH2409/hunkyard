@@ -1,7 +1,7 @@
 {
   "name": "hunkyard",
   "displayName": "Hunkyard",
-  "version": "2.4.3",
+  "version": "2.5.0",
   "description": "Review local changes, commit ranges, plans and running apps in your browser, send the feedback back to the Claude Code session that started the review, and save your corrections as coding preferences. Requires the hunkyard CLI.",
   "author": {
     "name": "BSH2409",

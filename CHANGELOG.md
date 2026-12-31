@@ -1,5 +1,33 @@
 # Changelog
 
+## v2.5.0 — 2026-12-31
+
+### Before you update
+
+- `preferences_pack_delivery` and `HUNKYARD_PACK_PROMPT_DELIVERY` are gone, and an old value is ignored. The agent reads pack rules from an index when its work turns to their area, as it already did by default.
+- The binary is about 8 MB larger, for the word vectors that rule learning uses on your machine.
+
+### Rule learning
+
+- `hunkyard preferences learning on` sends the agent the rules you needed on similar earlier prompts, up to 8 with a prompt, and starts every context with the 25 needed most often. It is off until you turn it on; `hunkyard preferences install-hook` asks once in a terminal, and `hunkyard doctor` has it under Preferences.
+- While it is on, your prompts and the end of the agent's previous reply stay on your machine for 30 days, without those that look like they hold a secret. Twice a day your own `claude` or `codex` judges which rules each prompt needed, with at most 200 model calls a day. It starts choosing rules after 60 judged prompts. `hunkyard preferences learning off --forget` deletes what was kept.
+
+### Hunkyard tools
+
+- `hunkyard tools` says what each tool does, shows **needs setup** on one that lacks something, and marks the agent that enter switches. The first click selects a tool and the second switches it.
+- Tools have options, which `e` edits on the screen: how long and how much undo keeps, the losses the command guard blocks, files the secret guard protects or allows, the test command and its time limit, when Notify counts you as away, and the usage figures shown. `hunkyard tools set` does the same without the screen. An agent cannot change them.
+- `hunkyard tools on grill-me` has the agent interview you before it builds, in Claude Code and Codex: it reads the code first, then asks for the decisions only you can make, one at a time with a recommended answer. It starts when you type "grill me", and once in a session on a long message that asks for a change. `go` skips the rest.
+- In Claude Code, the command guard and the secret guard ask you about a call for up to two minutes before they block it. **Allow once** runs it in the same turn.
+
+### The Yard
+
+- On terminals that give some emoji one cell, such as macOS Terminal, pack names keep the space after their emoji and the columns stay straight. In the `/yard` sidebar of Claude Code, a row with an emoji is no longer a cell too wide.
+
+### Rules and guards
+
+- A global rule about Ruby, Rails or WordPress is sent only when the prompt mentions the language or the repository is written in it.
+- Auto polish that failed because the agent's login had expired tries again after 30 minutes, so signing in is enough.
+
 ## v2.4.3 — 2026-12-29
 
 ### Before you update
