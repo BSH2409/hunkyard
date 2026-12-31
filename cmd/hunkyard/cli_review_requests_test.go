@@ -146,7 +146,7 @@ func TestAPollStartsTheWorkerWhichSendsOneMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	// More lines than the limit, so that the answer needs neither Git nor an agent.
-	pull := fmt.Sprintf(`{"id": "PR_7", "number": 7, "title": "Add a cart", "url": "https://github.com/example/shop/pull/7", "headRefOid": "b", "baseRefOid": "a", "state": "OPEN", "additions": 6000,
+	pull := fmt.Sprintf(`{"id": "PR_7", "number": 7, "title": "Add a cart", "url": "https://github.com/example/shop/pull/7", "headRefOid": "b", "baseRefOid": "a", "state": "OPEN", "additions": 100001,
 "author": {"login": "hubot"}, "repository": {"nameWithOwner": "example/shop"},
 "timelineItems": {"nodes": [{"id": "E1", "createdAt": %q, "actor": {"login": "hubot"}, "requestedReviewer": {"login": "octocat"}}]}}`, time.Now().Add(time.Second).UTC().Format(time.RFC3339))
 	script := `#!/bin/sh
@@ -166,7 +166,7 @@ esac`
 	runReviewRequestsPoll(nil)
 	select {
 	case message := <-messages:
-		if !strings.Contains(message, "Add a cart") || !strings.Contains(message, "6000 lines") {
+		if !strings.Contains(message, "Add a cart") || !strings.Contains(message, "100001 lines") {
 			t.Errorf("message %s", message)
 		}
 	case <-time.After(20 * time.Second):

@@ -36,7 +36,10 @@ type guide struct {
 	isAlways bool
 }
 
-const guideLimit = 60_000
+const (
+	guideLimit      = 60_000
+	checkoutTimeout = 20 * time.Minute
+)
 
 var (
 	objectID         = regexp.MustCompile(`^[0-9a-f]{40,64}$`)
@@ -78,6 +81,8 @@ func clonePath(home, repository string) string {
 }
 
 func (a account) checkOut(ctx context.Context, home, repository string, pull pullRequest) (copied checkout, err error) {
+	ctx, cancel := context.WithTimeout(ctx, checkoutTimeout)
+	defer cancel()
 	if !repositoryName.MatchString(repository) || !objectID.MatchString(pull.MergeBase) || !objectID.MatchString(pull.Head) {
 		return checkout{}, fmt.Errorf("%s has no commits to compare", repository)
 	}

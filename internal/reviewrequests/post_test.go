@@ -132,3 +132,18 @@ func TestOnlyARequestForChangesIsEverWritten(t *testing.T) {
 		t.Errorf("%d writes", found)
 	}
 }
+
+func TestAReviewStaysBelowTheLimitOfGitHub(t *testing.T) {
+	github := startGitHub(t, fakeGitHub{Pulls: []*fakePull{requestedPull(101)}})
+	optional := Finding{Path: "cart.go", Line: 900, Kind: guidanceConflict, Explanation: strings.Repeat("x", 900), Suggestion: "Optional.", Rule: "Wrap.", Source: "AGENTS.md", IsConfirmed: true}
+	findings := []Finding{optional}
+	for i := range 80 {
+		finding := blocking(1000+i, "A problem")
+		finding.Explanation = strings.Repeat("x", 900)
+		findings = append(findings, finding)
+	}
+	sent, _ := posted(t, github, findings...)
+	if len(sent.Body) > 65_536 || !strings.Contains(sent.Body, "more findings are not listed here") || !strings.Contains(sent.Body, reviewMark("b")) || strings.Contains(sent.Body, "Optional.") {
+		t.Errorf("%d bytes, %.300q", len(sent.Body), sent.Body)
+	}
+}

@@ -1,6 +1,7 @@
 package reviewrequests
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,8 @@ import (
 const (
 	postedPartLimit = 1000
 	postedRuleLimit = 400
+	// GitHub refuses a text of more than 65,536 characters.
+	bodyLimit = 60_000
 )
 
 var (
@@ -50,6 +53,10 @@ func (a account) requestChanges(ctx context.Context, repository string, number i
 	if !slices.ContainsFunc(findings, Finding.isBlocking) {
 		return "", withheld, nil
 	}
+	isOptional := map[bool]int{true: 0, false: 1}
+	slices.SortStableFunc(findings, func(a, b Finding) int {
+		return cmp.Compare(isOptional[a.isBlocking()], isOptional[b.isBlocking()])
+	})
 	address, err := repositoryAddress(repository)
 	if err != nil {
 		return "", withheld, err
@@ -71,6 +78,7 @@ func (a account) post(ctx context.Context, address, head string, findings []Find
 	var body, posted strings.Builder
 	body.WriteString("This should not be deployed yet.\n")
 	comments := []reviewComment{}
+	leftOut := 0
 	for _, finding := range findings {
 		if shown[finding.Path][finding.Line] {
 			comments = append(comments, reviewComment{finding.Path, finding.Line, "RIGHT", finding.comment()})
@@ -79,8 +87,16 @@ func (a account) post(ctx context.Context, address, head string, findings []Find
 			if finding.Line > 0 {
 				place = fmt.Sprintf("%s:%d", place, finding.Line)
 			}
-			fmt.Fprintf(&body, "\n`%s`: %s\n", place, finding.comment())
+			entry := fmt.Sprintf("\n`%s`: %s\n", place, finding.comment())
+			if body.Len()+len(entry) > bodyLimit {
+				leftOut++
+				continue
+			}
+			body.WriteString(entry)
 		}
+	}
+	if leftOut > 0 {
+		fmt.Fprintf(&body, "\n%d more findings are not listed here.\n", leftOut)
 	}
 	fmt.Fprintf(&body, "\nHunkyard reviewed this automatically for @%s. Push a fix and request the review again for another look.\n%s", a.login, reviewMark(head))
 	posted.WriteString(body.String())

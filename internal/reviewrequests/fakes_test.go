@@ -467,13 +467,33 @@ func answerAsAgent(folder string, args []string) int {
 		data, _ := os.ReadFile(args[slices.Index(args, "--output-schema")+1])
 		schema = string(data)
 	}
+	prompt, _ := io.ReadAll(os.Stdin)
+	if at := slices.Index(args, "--settings"); at >= 0 {
+		settings, _ := os.ReadFile(args[at+1])
+		here, _ := os.Getwd()
+		_ = os.WriteFile(filepath.Join(folder, "settings"), settings, 0o600)
+		_ = os.WriteFile(filepath.Join(folder, "folder"), []byte(here), 0o600)
+	}
+	if strings.Contains(schema, `"second"`) {
+		answer := map[string]string{}
+		for _, name := range []string{"first", "second"} {
+			_, path, _ := strings.Cut(string(prompt), "- "+name+": ")
+			path, _, _ = strings.Cut(path, "\n")
+			if _, err := os.Stat(filepath.Join(folder, "leaky")); err != nil && name == "second" {
+				path = ""
+			}
+			text, _ := os.ReadFile(path)
+			answer[name] = string(text)
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"is_error": false, "structured_output": answer})
+		return 0
+	}
 	question := map[bool]string{true: "scope"}[strings.Contains(schema, `"packs"`)]
 	for _, name := range []string{"findings", "verdicts", "intents"} {
 		if strings.Contains(schema, `"`+name+`"`) {
 			question = name
 		}
 	}
-	prompt, _ := io.ReadAll(os.Stdin)
 	appendTo("asked", question+" ")
 	_ = os.WriteFile(filepath.Join(folder, "prompt-"+question), prompt, 0o600)
 	_ = os.WriteFile(filepath.Join(folder, "args-"+question), []byte(strings.Join(args, "\n")), 0o600)

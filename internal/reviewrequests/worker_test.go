@@ -286,7 +286,7 @@ func TestADailyLimitWaitsUntilTomorrow(t *testing.T) {
 	for name, limit := range map[string]struct {
 		daily   string
 		reviews int
-	}{"for everything": {"1", 1}, "for one pull request": {"20", 5}} {
+	}{"for everything": {"1", 1}, "for one pull request": {"100", 20}} {
 		t.Run(name, func(t *testing.T) {
 			d := startDesk(t, map[string]string{tools.ReviewDaily: limit.daily})
 			d.change(func(record *Record) { record.ReviewedAt = slices.Repeat([]time.Time{time.Now()}, limit.reviews) })
@@ -486,12 +486,24 @@ func TestAnAgentProblemIsToldOnceTheChatWorks(t *testing.T) {
 
 func TestATooLargeDiffIsToldAtOnce(t *testing.T) {
 	d := startDesk(t, posting)
-	head := d.repository.commit(map[string]string{"cart.go": "package cart // " + strings.Repeat("long ", diffLimit/5) + "\n"})
+	head := d.repository.commit(map[string]string{"cart.go": "package cart\n" + strings.Repeat("// "+strings.Repeat("long ", 200)+"\n", diffLimit/1000)})
 	d.github.change(func(state *fakeGitHub) { state.Pulls[0].Head = head })
 	d.run()
 	d.expect("Review failed")
-	if d.record().State != Idle || !strings.Contains(d.messages[0], "600 KB") {
+	if d.record().State != Idle || !strings.Contains(d.messages[0], "20 MB") {
 		t.Errorf("state %s, message %q", d.record().State, d.messages)
+	}
+}
+
+func TestTheMessageTellsWhatWasNotRead(t *testing.T) {
+	d := startDesk(t, posting)
+	head := d.repository.commit(map[string]string{"cart.go": "package cart\n" + strings.Repeat("// a comment\n", inlineLimit/10)})
+	d.github.change(func(state *fakeGitHub) { state.Pulls[0].Head = head })
+	d.agent.answer("findings", `{"findings":[],"not_read":["0001.patch"]}`)
+	d.run()
+	d.expect("Partly reviewed")
+	if !strings.Contains(d.messages[0], "1 of the pieces of its diff") {
+		t.Errorf("message %q", d.messages)
 	}
 }
 

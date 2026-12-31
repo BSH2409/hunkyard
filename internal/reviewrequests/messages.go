@@ -9,6 +9,7 @@ import (
 )
 
 var (
+	partlyReviewed   = webhook.Status{Label: "Partly reviewed", Color: "#b06000", Icon: "rate_review"}
 	readyToApprove   = webhook.Status{Label: "Ready to approve", Color: "#188038", Icon: "check_circle"}
 	changesRequested = webhook.Status{Label: "Changes requested", Color: "#b06000", Icon: "rate_review"}
 	trial            = webhook.Status{Label: "Trial, nothing posted", Color: "#1a73e8", Icon: "science"}
@@ -51,6 +52,9 @@ func (r *Record) resultMessage(status webhook.Status, asked Request, head string
 		}
 	}
 	review := webhook.Section{Heading: "Review", Text: "Nothing stops a deployment. Approve it on GitHub if you agree."}
+	if status == partlyReviewed {
+		review.Text = "Nothing in what I read stops a deployment."
+	}
 	if pull.Head != head {
 		notes = append([]string{fmt.Sprintf("This is about commit %.7s. There are newer commits, which I have not reviewed.", head)}, notes...)
 		if status == readyToApprove {

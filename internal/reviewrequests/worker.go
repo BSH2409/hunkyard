@@ -18,9 +18,11 @@ import (
 
 const (
 	reviewTimeout   = 20 * time.Minute
+	timePerLine     = 60 * time.Millisecond // 100,000 lines get two hours
+	costlyRun       = 5 * time.Minute
 	retryDelay      = 30 * time.Minute
 	triesPerRequest = 3
-	reviewsPerPull  = 5 // in a day
+	reviewsPerPull  = 20 // in a day
 	spaceNeeded     = 2 << 30
 	// Google Chat refuses more than about one message in a second.
 	messageGap = 2 * time.Second
@@ -165,7 +167,8 @@ func (w *worker) answer(ctx context.Context, record Record) error {
 	case errors.Is(err, errAgentSignedOut):
 		login := map[string]string{"codex": "codex login", "claude": "claude auth login"}[w.agent.host]
 		return w.waitForAgent(record, signInAgain, "Run `"+login+"` on your computer. Your review requests wait until then.")
-	case errors.Is(err, errAgentLimit):
+	// A review that itself uses up the limit would do so every time.
+	case errors.Is(err, errAgentLimit) && time.Since(started) < costlyRun:
 		return w.waitForAgent(record, usageLimit, "Your review requests are tried again every 30 minutes.")
 	case errors.Is(err, errTooLarge):
 		return w.change(record, func(record *Record) {
@@ -229,8 +232,6 @@ func (w *worker) fail(record Record, cause error, tryAgainAt time.Time) error {
 //
 //nolint:gocyclo // The steps of a run, each of which can end it.
 func (w *worker) review(ctx context.Context, record Record) error {
-	ctx, cancel := context.WithTimeout(ctx, reviewTimeout)
-	defer cancel()
 	asked := record.first()
 	latest, err := w.latestIntent(ctx, record.Waiting)
 	if err != nil {
@@ -296,14 +297,14 @@ func (w *worker) review(ctx context.Context, record Record) error {
 	if err != nil {
 		return err
 	}
-	findings, err := w.agent.review(ctx, pull, copied, wanted)
+	findings, unread, err := w.agent.review(ctx, pull, copied, wanted)
 	if err != nil {
 		return err
 	}
 	if err := stored(changePollState(w.home, func(state *pollState) { state.AgentProblem = "" })); err != nil {
 		return err
 	}
-	return w.deliver(ctx, signedIn, record, pull, copied, findings)
+	return w.deliver(ctx, signedIn, record, pull, copied, findings, unread)
 }
 
 // latestIntent is what the newest request wants. A reviewer request always asks.
@@ -387,7 +388,7 @@ func guidanceFor(repository string, files []string) (guidance, error) {
 }
 
 // deliver looks again at what happened during the review before it posts.
-func (w *worker) deliver(ctx context.Context, signedIn account, record Record, reviewed pullRequest, copied checkout, findings []Finding) error {
+func (w *worker) deliver(ctx context.Context, signedIn account, record Record, reviewed pullRequest, copied checkout, findings []Finding, unread []string) error {
 	records, err := w.store.all()
 	if err != nil {
 		return stored(err)
@@ -424,16 +425,22 @@ func (w *worker) deliver(ctx context.Context, signedIn account, record Record, r
 			record.retry(time.Time{})
 		}))
 	}
-	return w.conclude(ctx, signedIn, record, reviewed, pull, copied, findings, switches.IsOptionOn(tools.ReviewPosts))
+	return w.conclude(ctx, signedIn, record, reviewed, pull, copied, findings, unread, switches.IsOptionOn(tools.ReviewPosts))
 }
 
 // conclude posts the review when posts is on, and leaves the message to send.
-func (w *worker) conclude(ctx context.Context, signedIn account, record Record, reviewed, pull pullRequest, copied checkout, findings []Finding, posts bool) error {
+func (w *worker) conclude(ctx context.Context, signedIn account, record Record, reviewed, pull pullRequest, copied checkout, findings []Finding, unread []string, posts bool) error {
+	var notes []string
+	status := readyToApprove
+	if len(unread) > 0 {
+		status = partlyReviewed
+		notes = append(notes, fmt.Sprintf("I did not get through all of it: %d of the pieces of its diff are not reviewed. Look at the rest yourself.", len(unread)))
+	}
 	if !slices.ContainsFunc(findings, Finding.isBlocking) {
-		return w.finish(record, readyToApprove, reviewed.Head, pull, findings, "", nil)
+		return w.finish(record, status, reviewed.Head, pull, findings, "", notes)
 	}
 	if !posts {
-		return w.finish(record, trial, reviewed.Head, pull, findings, "", nil)
+		return w.finish(record, trial, reviewed.Head, pull, findings, "", notes)
 	}
 	if err := stored(w.change(record, func(record *Record) {
 		record.Findings, record.Posting = findings, &Posting{Account: signedIn.login, Head: reviewed.Head}
@@ -444,11 +451,10 @@ func (w *worker) conclude(ctx context.Context, signedIn account, record Record, 
 	if err != nil {
 		return err
 	}
-	status := changesRequested
+	status = changesRequested
 	if posted == "" {
 		status = reviewFailed
 	}
-	var notes []string
 	if withheld > 0 {
 		notes = append(notes, fmt.Sprintf("I kept %d findings off GitHub, because they seem to have a credential in them. See `hunkyard tools reviews`.", withheld))
 	}

@@ -57,7 +57,10 @@ type pullRequest struct {
 
 type account struct{ login, token string }
 
-const mentionLimit = 500
+const (
+	mentionLimit  = 500
+	gitHubTimeout = 2 * time.Minute
+)
 
 var (
 	signedOutFailure = regexp.MustCompile(`(?i)no oauth token|HTTP 401|bad credentials|gh auth login`)
@@ -77,6 +80,8 @@ func signIn(ctx context.Context, login string) (account, error) {
 }
 
 func runGH(ctx context.Context, token string, input []byte, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, gitHubTimeout)
+	defer cancel()
 	command := exec.CommandContext(ctx, "gh", args...)
 	command.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		return strings.HasPrefix(entry, "GH_TOKEN=") || strings.HasPrefix(entry, "GITHUB_TOKEN=")

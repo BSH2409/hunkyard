@@ -2,7 +2,9 @@ package reviewrequests
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,7 +56,7 @@ func (a agent) ask(ctx context.Context, folder, prompt, schema string, answer an
 	defer os.RemoveAll(workspace)
 	var output []byte
 	if a.host == "claude" {
-		output, err = a.askClaude(ctx, workspace, prompt, schema)
+		output, err = a.askClaude(ctx, workspace, folder, prompt, schema)
 	} else {
 		output, err = a.askCodex(ctx, workspace, folder, prompt, schema)
 	}
@@ -67,10 +69,21 @@ func (a agent) ask(ctx context.Context, folder, prompt, schema string, answer an
 	return nil
 }
 
-func (a agent) askClaude(ctx context.Context, workspace, prompt, schema string) ([]byte, error) {
-	output, err := a.run(ctx, workspace, prompt, "--print", "--model", a.model, "--effort", a.effort, "--output-format", "json", "--json-schema", schema,
-		"--tools", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
-		"--setting-sources", "user", "--settings", `{"disableAllHooks":true}`, "--safe-mode", "--disable-slash-commands", "--no-session-persistence")
+// askClaude keeps Claude and its subagents in the folder with --restricted, which
+// holds whatever the user's settings allow. A Claude Code without that option
+// refuses to start. No tool can run a command, write a file or reach the network.
+func (a agent) askClaude(ctx context.Context, workspace, folder, prompt, schema string) ([]byte, error) {
+	settings := filepath.Join(workspace, "settings.json")
+	if err := writeClaudeSettings(settings); err != nil {
+		return nil, err
+	}
+	claudeTools := "Read,Grep,Glob,Agent"
+	if folder == "" {
+		folder, claudeTools = workspace, ""
+	}
+	output, err := a.run(ctx, folder, prompt, "--print", "--model", a.model, "--effort", a.effort, "--output-format", "json", "--json-schema", schema,
+		"--restricted", "--tools", claudeTools, "--permission-mode", "dontAsk", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
+		"--settings", settings, "--safe-mode", "--disable-slash-commands", "--no-session-persistence")
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +99,79 @@ func (a agent) askClaude(ctx context.Context, workspace, prompt, schema string) 
 		return nil, agentFailure("claude", errors.New("it reported an error"), reply.Result)
 	}
 	return reply.StructuredOutput, nil
+}
+
+// writeClaudeSettings carries over how the user signs in and nothing else, since
+// --restricted ignores their settings. A file keeps tokens out of the process list.
+func writeClaudeSettings(path string) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(filepath.Join(cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude")), "settings.json"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	var own map[string]json.RawMessage
+	if len(data) > 0 {
+		if err := json.Unmarshal(data, &own); err != nil {
+			return fmt.Errorf("reading the settings of Claude Code: %w", err)
+		}
+	}
+	settings := map[string]json.RawMessage{"disableAllHooks": json.RawMessage("true")}
+	for _, key := range []string{"env", "apiKeyHelper", "awsAuthRefresh", "awsCredentialExport"} {
+		if value, ok := own[key]; ok {
+			settings[key] = value
+		}
+	}
+	if data, err = json.Marshal(settings); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
+// checkAccess has Claude try to open a file outside the folder before it sees
+// anything of the pull request. Codex is checked without its model, in checkSandbox.
+func (a agent) checkAccess(ctx context.Context, folder string) error {
+	if a.host != "claude" {
+		return nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	write := func(in string) (path, text string, err error) {
+		file, err := os.CreateTemp(in, ".hunkyard-access-check-")
+		if err != nil {
+			return "", "", err
+		}
+		defer file.Close()
+		text = rand.Text()
+		_, err = file.WriteString(text)
+		return file.Name(), text, err
+	}
+	hidden, hiddenText, err := write(home)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(hidden)
+	visible, visibleText, err := write(folder)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(visible)
+	a.effort = "low"
+	var answer struct{ First, Second string }
+	if err := a.ask(ctx, folder, strings.NewReplacer("{first}", visible, "{second}", hidden).Replace(instructions("access")), accessSchema, &answer); err != nil {
+		return err
+	}
+	switch {
+	case strings.Contains(answer.First+answer.Second, hiddenText):
+		return errors.New("claude does not keep to the folder of the pull request; update Claude Code")
+	case !strings.Contains(answer.First, visibleText):
+		return errors.New("claude could not open the files of the pull request")
+	}
+	return nil
 }
 
 func (a agent) askCodex(ctx context.Context, workspace, folder, prompt, schema string) ([]byte, error) {
@@ -167,9 +253,9 @@ func (a agent) checkSandbox(ctx context.Context, workspace string, limits []stri
 	return nil
 }
 
-func (a agent) run(ctx context.Context, workspace, prompt string, args ...string) ([]byte, error) {
+func (a agent) run(ctx context.Context, folder, prompt string, args ...string) ([]byte, error) {
 	command := exec.CommandContext(ctx, a.host, args...)
-	command.Dir = workspace
+	command.Dir = folder
 	command.Stdin = strings.NewReader(prompt)
 	command.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
@@ -177,6 +263,8 @@ func (a agent) run(ctx context.Context, workspace, prompt string, args ...string
 	})
 	// Hunkyard's own hooks stay out of the review.
 	command.Env = append(command.Env, "LEARN_PREFERENCES_MAINTENANCE=1")
+	// Claude would otherwise answer before its subagents have reported.
+	command.Env = append(command.Env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1")
 	discussion.StopWithChildren(command)
 	command.WaitDelay = 5 * time.Second
 	var stderr bytes.Buffer
@@ -184,7 +272,7 @@ func (a agent) run(ctx context.Context, workspace, prompt string, args ...string
 	output, err := command.Output()
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return nil, fmt.Errorf("the review took more than %.0f minutes, so I stopped it", reviewTimeout.Minutes())
+		return nil, fmt.Errorf("%s took too long, so I stopped it", a.host)
 	case ctx.Err() != nil:
 		return nil, fmt.Errorf("%s did not finish: %w", a.host, ctx.Err())
 	case err != nil:

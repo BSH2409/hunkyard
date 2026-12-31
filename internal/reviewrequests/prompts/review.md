@@ -4,7 +4,7 @@ Work in this order:
 
 1. Read the review method, the repository's guidance, the preferences and the rule packs below.
 2. Look at the pull request as a whole and find what it is for.
-3. Review it by the method. Read the unchanged code around a change when you can open files. You can only read; you cannot run anything and you have no network.
+3. Review it by the method. Open the changed files and the unchanged code around them, such as callers and tests. You can only read; you cannot run anything and you have no network.
 4. Try to disprove each finding before you report it.
 
 Give each finding one kind:
@@ -16,4 +16,4 @@ Give each finding one kind:
 
 `path` is a changed file. `line` is a line of its new version that the diff shows, or 0 when no line fits. `title` is one sentence with what goes wrong. `explanation` has at most four short sentences. `suggestion` is the smallest change that fixes it. Leave `rule` and `quote` empty when no rule is meant. Write plain English, without links, images or mentions.
 
-Report at most 20 findings, the most important first. An empty list is a good result.
+Report at most 50 findings, the most important first. An empty list is a good result.
