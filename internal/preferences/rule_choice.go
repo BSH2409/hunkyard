@@ -1,6 +1,17 @@
 package preferences
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/BSH2409/hunkyard/internal/telemetry"
+)
+
+// What chose the rules sent with a prompt.
+const (
+	choiceScored     = "scored"     // by the learned model
+	choiceNoModel    = "no_model"   // too few judged prompts to have a model
+	choiceUnscorable = "unscorable" // the model could not score this prompt
+)
 
 // learnedChoice is the rules sent with a prompt besides the matching ones,
 // and why.
@@ -34,10 +45,19 @@ func (s *Store) chooseRules(request promptRequest) learnedChoice {
 	return choice
 }
 
-func (request promptRequest) isHeld(r rule) bool {
-	return request.options.held != nil && request.options.held(r)
-}
-
-func (request promptRequest) heldIDs() []string {
-	return idsOf(slices.DeleteFunc(slices.Clone(request.rules), func(r rule) bool { return !request.isHeld(r) }))
+// record logs how a prompt's rules were chosen, and from how many.
+func (choice learnedChoice) record(rules []rule) {
+	if !telemetry.Enabled() {
+		return
+	}
+	own := 0
+	for _, r := range rules {
+		if !importedDefault(r) {
+			own++
+		}
+	}
+	telemetry.Record("prompt_choice", map[string]any{
+		"choice": choice.how, "judged_prompts": choice.judgedPrompts,
+		"own_rules": own, "pack_rules": len(rules) - own,
+	})
 }

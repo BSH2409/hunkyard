@@ -29,6 +29,13 @@ type loggedPrompt struct {
 	Delivery promptDelivery      `json:"delivery"`
 }
 
+// promptDelivery is how a prompt's rules were chosen and which the agent had.
+type promptDelivery struct {
+	Choice string `json:"choice"`
+	// InContext are the offered rules the agent then had.
+	InContext []string `json:"in_context,omitempty"`
+}
+
 type promptLabel struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"`

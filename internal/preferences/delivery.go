@@ -114,27 +114,3 @@ func (s *Store) recoverCompaction(payload map[string]any, session, repo string) 
 	})
 	return restored
 }
-
-func restoredSelection(restored []rule, selected Selection) Selection {
-	combined := prependedSelection(restored, "restored after a compaction", selected)
-	combined.rules, combined.restored = selected.rules, restored
-	return combined
-}
-
-// prependedSelection puts rules, with one reason for all of them, in front
-// of what the prompt selected.
-func prependedSelection(front []rule, reason string, selected Selection) Selection {
-	rules := append(slices.Clone(front), selected.rules...)
-	ids := []string{}
-	reasons := map[string]string{}
-	for _, r := range front {
-		id := textField(r["id"])
-		ids = append(ids, id)
-		reasons[id] = reason
-	}
-	for id, reason := range selected.Reasons {
-		reasons[id] = reason
-	}
-	text := selectionText(rules)
-	return Selection{Text: text, RuleIDs: append(ids, selected.RuleIDs...), OmittedCount: selected.OmittedCount, EstimatedTokens: estimatedTokens(text), Reasons: reasons, rules: rules}
-}

@@ -4,9 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 )
@@ -167,23 +165,4 @@ func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []promptVerdict {
 		}
 	}
 	return judgements
-}
-
-// answerItemIndex finds the item an answer names: P001 is the first.
-func answerItemIndex(id string, items int) (int, bool) {
-	for i := range items {
-		if id == fmt.Sprintf("P%03d", i+1) {
-			return i, true
-		}
-	}
-	return 0, false
-}
-
-// ask sends one input to the host's model, away from the user's session and
-// files.
-func (pass *learningPass) ask(ctx context.Context, host string, input []byte) (output []byte, errorClass string) {
-	ctx, cancel := context.WithTimeout(ctx, learningCallTimeout)
-	defer cancel()
-	output, err := pass.runner(ctx, learningArgv(host), isolatedModelEnv(os.Environ()), pass.emptyDir, input)
-	return output, modelCallFailure(errors.Is(ctx.Err(), context.DeadlineExceeded), err, output)
 }

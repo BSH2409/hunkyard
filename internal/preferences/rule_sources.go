@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"math"
+	"slices"
 
 	"github.com/BSH2409/hunkyard/internal/vectors"
 )
@@ -34,6 +35,14 @@ type promptRequest struct {
 	options  selectionOptions
 	rules    []rule
 	restored []rule
+}
+
+func (request promptRequest) isHeld(r rule) bool {
+	return request.options.held != nil && request.options.held(r)
+}
+
+func (request promptRequest) heldIDs() []string {
+	return idsOf(slices.DeleteFunc(slices.Clone(request.rules), func(r rule) bool { return !request.isHeld(r) }))
 }
 
 // offerRules asks every source for the rules it would send with the prompt,

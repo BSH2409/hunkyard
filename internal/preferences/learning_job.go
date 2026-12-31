@@ -3,27 +3,11 @@ package preferences
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"math"
 	"os"
-	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
-)
-
-// Each prompt is labelled by its own host's model family; prompts from other
-// hosts wait. Two runs a day let the rule judge keep up with a busy day.
-const (
-	labelBatchSize          = 60
-	labelMaxBatches         = 10 // one budget for the whole run, every host and project
-	learningCallTimeout     = 10 * time.Minute
-	projectLayerMinExamples = 40
-	projectLayerL2          = 0.03
-	projectLayerEpochs      = 150
 )
 
 type learningRun struct {
@@ -57,18 +41,6 @@ type learningCounts struct {
 	JudgeCalls  int `json:"judge_calls"`
 	JudgedPairs int `json:"judged_pairs"`
 }
-
-var answerObject = regexp.MustCompile(`\{[^{}]*\}`)
-
-const labelInstructions = `You label developer requests to a coding agent. For each item you get the agent's previous reply (its end) and the developer's next prompt. Name the prompt's request type, one of:
-
-steering (short go-ahead, acknowledgement, choice, continue, meta), question (asks for information or explanation, no change), investigate (debug, diagnose, analyse), implement (write or change code or config), review (review code or a PR), operate (run, deploy, delete, push, remote or data operations), plan (design or plan), write (docs, issues, PR text).
-
-Judge what the developer asks for, not what the agent might do first. When the prompt is only a go-ahead to something the previous reply offered, name the type of the offered action. Output one JSON object per line and nothing else:
-{"id":"P001","intent":"operate"}
-
-# Items
-`
 
 func (s *Store) lastLearningRun() learningRun {
 	var run learningRun
@@ -218,8 +190,6 @@ func (r learningRun) callsOn(day time.Time) int {
 	return r.CallsToday
 }
 
-var learningHosts = []string{"claude", "codex"}
-
 // fail keeps the run's first failure unless a later one is likelier to be
 // the machine going offline or asleep, so the run still retries.
 func (pass *learningPass) fail(class string) {
@@ -236,19 +206,6 @@ func (pass *learningPass) fail(class string) {
 		return
 	}
 	pass.run.Outcome, pass.run.ErrorClass = "failed", class
-}
-
-// Claude keeps user settings loaded, as maintenance does: a profile that
-// signs in with a token set there cannot authenticate without them.
-func learningArgv(host string) []string {
-	model := config.AdviserDefault(config.AdviserResolve, host)
-	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	model.Model = global.AgentModels.RuleLearningOn(host)
-	if host == "codex" {
-		argv := maintenanceArgv(config.PreferencesMaintenance{Host: host, Model: model.Model, Effort: model.Effort})
-		return slices.Insert(argv, len(argv)-1, "--ephemeral")
-	}
-	return []string{"claude", "-p", "--model", model.Model, "--effort", model.Effort, "--output-format", "text", "--tools", "", "--no-session-persistence"}
 }
 
 func (pass *learningPass) askInstalledHosts() {
@@ -354,68 +311,6 @@ func (s *Store) pruneLearningProject(key string, now time.Time) (prompts []logge
 	return prompts, labels, pruned
 }
 
-func (pass *learningPass) labelPrompts(ctx context.Context, prompts []loggedPrompt, labels []promptLabel) []promptLabel {
-	done := map[string]bool{}
-	for _, label := range labels {
-		done[label.ID] = true
-	}
-	waiting := map[string][]loggedPrompt{}
-	for _, prompt := range prompts {
-		if done[prompt.ID] {
-			continue
-		}
-		if !slices.Contains(learningHosts, prompt.Host) {
-			pass.unlabellable = true
-			continue
-		}
-		waiting[prompt.Host] = append(waiting[prompt.Host], prompt)
-	}
-	var labelled []promptLabel
-	for _, host := range learningHosts {
-		if len(waiting[host]) > 0 && !pass.labellers[host] {
-			pass.unlabellable = true
-		}
-		for start := 0; start < len(waiting[host]) && pass.labellers[host] && pass.labelCallsLeft > 0 && pass.mayAsk(); start += labelBatchSize {
-			batch := waiting[host][start:min(start+labelBatchSize, len(waiting[host]))]
-			got, class := pass.labelBatch(ctx, host, batch, done)
-			labelled = append(labelled, got...)
-			if class != "" {
-				pass.labellers[host] = false
-				pass.fail(class)
-			}
-		}
-	}
-	return labelled
-}
-
-func (pass *learningPass) labelBatch(ctx context.Context, host string, batch []loggedPrompt, done map[string]bool) ([]promptLabel, string) {
-	pass.labelCallsLeft--
-	pass.run.Counts.LabelCalls++
-	output, class := pass.ask(ctx, host, labellingPrompt(batch))
-	if class != "" {
-		return nil, class
-	}
-	got := parseLabels(output, batch, done)
-	if len(got) == 0 {
-		return nil, "invalid_output"
-	}
-	pass.run.Counts.Labelled += len(got)
-	return got, ""
-}
-
-func labellingPrompt(batch []loggedPrompt) []byte {
-	var text strings.Builder
-	text.WriteString(labelInstructions)
-	for i, prompt := range batch {
-		reply := prompt.Reply
-		if reply == "" {
-			reply = "(none)"
-		}
-		fmt.Fprintf(&text, "\n=== P%03d\nPrevious reply (end): %s\nPrompt: %s\n", i+1, reply, prompt.Prompt)
-	}
-	return []byte(text.String())
-}
-
 func modelCallFailure(timedOut bool, err error, output []byte) string {
 	switch {
 	case timedOut:
@@ -428,144 +323,4 @@ func modelCallFailure(timedOut bool, err error, output []byte) string {
 		return "command_failed"
 	}
 	return ""
-}
-
-func parseLabels(output []byte, batch []loggedPrompt, done map[string]bool) []promptLabel {
-	var labels []promptLabel
-	for _, match := range answerObject.FindAll(output, -1) {
-		var item struct {
-			ID     string `json:"id"`
-			Intent string `json:"intent"`
-		}
-		if json.Unmarshal(match, &item) != nil || !slices.Contains(requestTypes, item.Intent) {
-			continue
-		}
-		index, ok := answerItemIndex(item.ID, len(batch))
-		if !ok || done[batch[index].ID] {
-			continue
-		}
-		done[batch[index].ID] = true
-		labels = append(labels, promptLabel{ID: batch[index].ID, Kind: item.Intent})
-	}
-	return labels
-}
-
-// retrainProjectLayer keeps a layer trained on the project's labels only while,
-// on held-out prompts neither layer saw, it scores at least as well as the
-// global layer alone.
-func (pass *learningPass) retrainProjectLayer(key string, prompts []loggedPrompt, labels []promptLabel) error {
-	if pass.globalLayer == nil {
-		return nil
-	}
-	kinds := kindsByPrompt(labels)
-	var examples []requestTypeExample
-	slices.SortStableFunc(prompts, func(a, b loggedPrompt) int { return strings.Compare(a.At, b.At) })
-	for _, prompt := range prompts {
-		if labelled, ok := kinds[prompt.ID]; ok {
-			keyword, _ := classifyRequest(prompt.Prompt, prompt.Reply)
-			examples = append(examples, requestTypeExample{prompt: prompt.Prompt, reply: prompt.Reply, patternType: keyword, class: slices.Index(requestTypes, labelled)})
-		}
-	}
-	path := pass.store.learningProjectPath(key, "layer.bin")
-	drop := func() error {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
-	if len(examples) < projectLayerMinExamples {
-		return drop()
-	}
-	pass.run.Counts.Trained++
-	held := max(10, len(examples)/5)
-	train, test := examples[:len(examples)-held], examples[len(examples)-held:]
-	encoded, err := pass.trainProjectLayer(train)
-	if err != nil {
-		return err
-	}
-	candidate, err := decodeRequestTypeLayer(encoded)
-	if err != nil {
-		return err
-	}
-	if requestTypeRuleF1(pass.globalLayer, candidate, test) < requestTypeRuleF1(pass.globalLayer, nil, test) {
-		return drop()
-	}
-	pass.run.Counts.Adopted++
-	if encoded, err = pass.trainProjectLayer(examples); err != nil {
-		return err
-	}
-	return atomicReplace(path, encoded)
-}
-
-func (pass *learningPass) trainProjectLayer(examples []requestTypeExample) ([]byte, error) {
-	header := requestTypeLayerHeader{Version: "project", TrainedAt: pass.now.UTC().Format(time.RFC3339)}
-	return trainRequestTypeLayer(header, examples,
-		func(example requestTypeExample) map[string]float64 { return requestTypeFeatures(example, nil, true) },
-		func(example requestTypeExample) []float64 { return requestTypeLogits(pass.globalLayer, nil, example) },
-		projectLayerL2, projectLayerEpochs)
-}
-
-func (s *Store) loadProjectLayer(key string) (*requestTypeLayer, error) {
-	data, err := regularFile(s.learningProjectPath(key, "layer.bin"))
-	if err != nil {
-		return nil, err
-	}
-	return decodeRequestTypeLayer(data)
-}
-
-// saveModel writes a trained model, or removes the last one when there was
-// nothing to train on. A model it cannot save fails the run.
-func (pass *learningPass) saveModel(name string, model any, trained bool) {
-	path := pass.store.dataPath("rule-learning", name)
-	var err error
-	if !trained {
-		if err = os.Remove(path); errors.Is(err, os.ErrNotExist) {
-			err = nil
-		}
-	} else {
-		var encoded []byte
-		if encoded, err = json.Marshal(model); err == nil {
-			err = atomicReplace(path, append(encoded, '\n'))
-		}
-	}
-	if err != nil {
-		pass.fail("store_error")
-	}
-}
-
-// trainRuleModels trains the learned model and the rates the standing rules
-// are ranked by.
-func (pass *learningPass) trainRuleModels() {
-	prompts, judgements := pass.store.judgedPrompts()
-	rates := countRelevance(prompts, judgements, pass.now)
-	pass.run.Counts.JudgedPairs = rates.Pairs
-	pass.saveModel("relevance.json", rates, rates.Pairs > 0)
-	personal := map[string]bool{}
-	for id, r := range pass.rulesByID() {
-		personal[id] = !importedDefault(r)
-	}
-	pass.saveLearnedModel(trainLearnedModel(prompts, judgements, personal, pass.now))
-}
-
-// Scored by the rules each prediction would send rather than type accuracy:
-// confusing two types that share rules costs nothing.
-func requestTypeRuleF1(global, project *requestTypeLayer, examples []requestTypeExample) float64 {
-	var sent, needed, right float64
-	for _, example := range examples {
-		predicted, _ := predictRequestType(global, project, example.prompt, example.reply)
-		want := requestTypeRules[requestTypes[example.class]]
-		got := requestTypeRules[predicted]
-		sent += float64(len(got))
-		needed += float64(len(want))
-		for _, rule := range got {
-			if slices.Contains(want, rule) {
-				right++
-			}
-		}
-	}
-	if sent == 0 || needed == 0 || right == 0 {
-		return 0
-	}
-	precision, recall := right/sent, right/needed
-	return math.Round(2*precision*recall/(precision+recall)*1000) / 1000
 }
