@@ -69,7 +69,7 @@ func TestTheAgentLearnsTheRulesBeforeItReviews(t *testing.T) {
 		if _, err := reviewWith(t, host); err != nil {
 			t.Fatal(err)
 		}
-		if asked := fake.questions(); !slices.Equal(asked, []string{"scope", "findings"}) {
+		if asked := fake.questions(); !slices.Equal(asked, []string{"scope", "findings", "findings"}) {
 			t.Errorf("%s was asked %q", host, asked)
 		}
 		scope, review := fake.read("prompt-scope"), fake.read("prompt-findings")
@@ -120,6 +120,7 @@ func TestOnlyProvenRulesCount(t *testing.T) {
 		reported{Path: "cart.go", Line: 3, Kind: "bug", Title: "a bare claim"},
 		elsewhere,
 	))
+	fake.answer("verdicts", `{"verdicts":[{"number":1,"is_confirmed":true,"stops_deployment":true},{"number":2,"is_confirmed":true},{"number":3,"is_confirmed":true},{"number":4,"is_confirmed":true},{"number":5,"is_confirmed":true},{"number":6,"is_confirmed":true}]}`)
 	findings, err := reviewWith(t, "codex")
 	if err != nil {
 		t.Fatal(err)
@@ -150,30 +151,46 @@ func TestOnlyProvenRulesCount(t *testing.T) {
 func TestAnUnconfirmedFindingDoesNotBlock(t *testing.T) {
 	fake := startAgent(t, "codex")
 	fake.answer("findings", findingsJSON(t, reported{Path: "cart.go", Line: 3, Kind: "bug", Title: "one", Explanation: "It breaks."}, reported{Path: "cart.go", Line: 3, Kind: "bug", Title: "two", Explanation: "It breaks."}))
-	fake.answer("verdicts", `{"verdicts":[{"number":2,"is_confirmed":true},{"number":7,"is_confirmed":true}]}`)
+	fake.answer("verdicts", `{"verdicts":[{"number":2,"is_confirmed":true,"stops_deployment":true},{"number":7,"is_confirmed":true,"stops_deployment":true}]}`)
 	findings, err := reviewWith(t, "codex")
 	if err != nil || len(findings) != 2 || findings[0].isBlocking() || !findings[1].isBlocking() {
 		t.Errorf("%+v, %v", findings, err)
 	}
 }
 
-func TestASuggestionThatBreaksProductionIsABug(t *testing.T) {
+func TestTheSecondLookWeighsAFinding(t *testing.T) {
 	fake := startAgent(t, "codex")
-	suggested := func(title string) reported {
-		return reported{Path: "cart.go", Line: 3, Kind: suggestion, Title: title, Explanation: "It counts twice."}
+	finding := func(kind, title string) reported {
+		return reported{Path: "cart.go", Line: 3, Kind: kind, Title: title, Explanation: "It counts twice."}
 	}
-	fake.answer("findings", findingsJSON(t, suggested("confirmed"), suggested("unconfirmed"), suggested("cleaner")))
-	fake.answer("verdicts", `{"verdicts":[{"number":1,"is_confirmed":true,"breaks_production":true},{"number":2,"is_confirmed":false,"breaks_production":true},{"number":3,"is_confirmed":true,"breaks_production":false}]}`)
+	fake.answer("findings", findingsJSON(t, finding(suggestion, "confirmed"), finding(suggestion, "unconfirmed"), finding(suggestion, "cleaner"),
+		finding(bug, "a small one"), finding("security", "a leak"), finding(bug, "the first again")))
+	fake.answer("verdicts", `{"verdicts":[{"number":1,"is_confirmed":true,"stops_deployment":true},{"number":2,"is_confirmed":false,"stops_deployment":true},{"number":3,"is_confirmed":true,"stops_deployment":false},
+		{"number":4,"is_confirmed":true,"stops_deployment":false},{"number":5,"is_confirmed":true,"stops_deployment":false},{"number":6,"is_confirmed":true,"stops_deployment":true,"duplicate_of":1}]}`)
 	findings, err := reviewWith(t, "codex")
-	if err != nil || len(findings) != 3 {
+	if err != nil || len(findings) != 5 {
 		t.Fatalf("%+v, %v", findings, err)
 	}
 	for i, want := range []struct {
 		kind       string
 		isBlocking bool
-	}{{bug, true}, {bug, false}, {suggestion, false}} {
+	}{{bug, true}, {bug, false}, {suggestion, false}, {suggestion, false}, {"security", true}} {
 		if findings[i].Kind != want.kind || findings[i].isBlocking() != want.isBlocking {
 			t.Errorf("%s: %s, blocks %v", findings[i].Title, findings[i].Kind, findings[i].isBlocking())
+		}
+	}
+}
+
+func TestTwoReadersWithTheirOwnFocusReadAPullRequest(t *testing.T) {
+	fake := startAgent(t, "codex")
+	fake.answer("findings", findingsJSON(t, reported{Path: "cart.go", Line: 3, Kind: bug, Title: "one", Explanation: "It breaks."}))
+	findings, err := reviewWith(t, "codex")
+	if err != nil || len(findings) != 1 {
+		t.Errorf("%+v, %v", findings, err)
+	}
+	for _, focus := range []string{"look-input", "look-state"} {
+		if count := strings.Count(fake.read("prompts"), instructions(focus)); count != 1 {
+			t.Errorf("%s was given %d times", focus, count)
 		}
 	}
 }
@@ -327,6 +344,9 @@ func TestALargeDiffGoesIntoFiles(t *testing.T) {
 		t.Errorf("unread %q, %v", unread, err)
 	}
 	prompt := fake.read("prompt-findings")
+	if asked := fake.questions(); !slices.Equal(asked, []string{"scope", "findings"}) || strings.Contains(prompt, "Another reviewer reads") {
+		t.Errorf("asked %q", asked)
+	}
 	if strings.Contains(prompt, "// a comment") || !strings.Contains(prompt, "subagents") || strings.Contains(prompt, "{folder}") {
 		t.Errorf("prompt %.3000q", prompt)
 	}

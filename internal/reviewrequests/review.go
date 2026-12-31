@@ -1,6 +1,7 @@
 package reviewrequests
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"embed"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	integrationassets "github.com/BSH2409/hunkyard/integrations"
@@ -27,7 +29,7 @@ const (
 	scopeSchema    = `{"type":"object","additionalProperties":false,"required":["packs","guides"],"properties":{"packs":{"type":"array","items":{"type":"string"}},"guides":{"type":"array","items":{"type":"string"}}}}`
 	accessSchema   = `{"type":"object","additionalProperties":false,"required":["first","second"],"properties":{"first":{"type":"string"},"second":{"type":"string"}}}`
 	findingsSchema = `{"type":"object","additionalProperties":false,"required":["findings","not_read"],"properties":{"not_read":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","kind","title","explanation","suggestion","rule","quote"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"kind":{"type":"string","enum":["bug","security","data_loss","missing_behaviour","convention","guidance_conflict","suggestion"]},"title":{"type":"string"},"explanation":{"type":"string"},"suggestion":{"type":"string"},"rule":{"type":"string"},"quote":{"type":"string"}}}}}}`
-	verdictsSchema = `{"type":"object","additionalProperties":false,"required":["verdicts"],"properties":{"verdicts":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["number","is_confirmed","breaks_production"],"properties":{"number":{"type":"integer"},"is_confirmed":{"type":"boolean"},"breaks_production":{"type":"boolean"}}}}}}`
+	verdictsSchema = `{"type":"object","additionalProperties":false,"required":["verdicts"],"properties":{"verdicts":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["number","is_confirmed","stops_deployment","duplicate_of"],"properties":{"number":{"type":"integer"},"is_confirmed":{"type":"boolean"},"stops_deployment":{"type":"boolean"},"duplicate_of":{"type":"integer"}}}}}}`
 	intentsSchema  = `{"type":"object","additionalProperties":false,"required":["intents"],"properties":{"intents":{"type":"array","items":{"type":"string","enum":["asks","hold","other"]}}}}`
 
 	findingLimit = 50
@@ -59,6 +61,7 @@ type Finding struct {
 
 const (
 	bug              = "bug"
+	missingBehaviour = "missing_behaviour"
 	convention       = "convention"
 	guidanceConflict = "guidance_conflict"
 	suggestion       = "suggestion"
@@ -109,6 +112,8 @@ func (a agent) review(ctx context.Context, pull pullRequest, copied checkout, wa
 		return nil, nil, err
 	}
 	task, diff := a.instructions("review"), copied.diff
+	// One reader misses what another finds. A large pull request has its subagents.
+	focuses := []string{instructions("look-input"), instructions("look-state")}
 	var written patches
 	if len(diff) > inlineLimit {
 		if written, err = copied.writePatches(); err != nil {
@@ -117,24 +122,48 @@ func (a agent) review(ctx context.Context, pull pullRequest, copied checkout, wa
 		if err := os.WriteFile(filepath.Join(copied.folder, written.folder, "standards.md"), []byte(task+"\n"+standards), 0o600); err != nil {
 			return nil, nil, err
 		}
-		task += "\n" + strings.NewReplacer("{folder}", written.folder, "{count}", strconv.Itoa(len(written.names)), "{last}", written.names[len(written.names)-1]).Replace(instructions("large"))
+		focuses = []string{strings.NewReplacer("{folder}", written.folder, "{count}", strconv.Itoa(len(written.names)), "{last}", written.names[len(written.names)-1]).Replace(instructions("large"))}
 		diff = fmt.Sprintf("It is in the folder %s. Its index.txt says which patch has which file.", written.folder)
 	}
 	subject := describe(pull, copied, diff)
-	var answer struct {
-		Findings []reported
-		NotRead  []string `json:"not_read"`
-	}
-	if err := a.ask(ctx, copied.folder, task+"\n"+standards+"\n"+subject, findingsSchema, &answer); err != nil {
+	reports, unread, err := a.read(ctx, copied.folder, task+"\n"+standards, subject, focuses, written.names)
+	if err != nil {
 		return nil, nil, err
 	}
-	for _, name := range written.names {
-		if slices.ContainsFunc(answer.NotRead, func(unread string) bool { return strings.HasSuffix(unread, name) }) {
-			unread = append(unread, name)
+	findings, err = a.confirm(ctx, rules.proven(reports, copied), copied, standards, subject)
+	return findings, unread, err
+}
+
+// read has one agent for each focus read the pull request, all at the same time.
+func (a agent) read(ctx context.Context, folder, task, subject string, focuses, patches []string) (reports []reported, unread []string, err error) {
+	answers := make([]struct {
+		Findings []reported
+		NotRead  []string `json:"not_read"`
+	}, len(focuses))
+	failures := make([]error, len(focuses))
+	var readers sync.WaitGroup
+	for i, focus := range focuses {
+		readers.Go(func() {
+			failures[i] = a.ask(ctx, folder, task+"\n"+focus+"\n"+subject, findingsSchema, &answers[i])
+		})
+	}
+	readers.Wait()
+	if err := cmp.Or(failures...); err != nil {
+		return nil, nil, err
+	}
+	for _, answer := range answers {
+		for _, report := range answer.Findings[:min(len(answer.Findings), findingLimit)] {
+			if !slices.Contains(reports, report) {
+				reports = append(reports, report)
+			}
+		}
+		for _, name := range patches {
+			if slices.ContainsFunc(answer.NotRead, func(unread string) bool { return strings.HasSuffix(unread, name) }) {
+				unread = append(unread, name)
+			}
 		}
 	}
-	findings = rules.proven(answer.Findings, copied)
-	return findings, unread, a.confirm(ctx, findings, copied, standards, subject)
+	return reports, unread, nil
 }
 
 // standards are everything that the review follows, chosen by a first look at the
@@ -262,7 +291,7 @@ type ruleBook struct {
 // no rule or a real one.
 func (b ruleBook) proven(reports []reported, copied checkout) []Finding {
 	var findings []Finding
-	for _, report := range reports[:min(len(reports), findingLimit)] {
+	for _, report := range reports {
 		if !slices.Contains(copied.files, report.Path) || report.Kind != suggestion && strings.TrimSpace(report.Explanation) == "" {
 			continue
 		}
@@ -290,11 +319,11 @@ func contains(text, quote string) bool {
 	return len(quote) >= 12 && strings.Contains(strings.Join(strings.Fields(text), " "), quote)
 }
 
-// confirm has a second look, which tries to disprove the findings. A suggestion about
-// something that breaks is a bug that the first look was too careful about.
-func (a agent) confirm(ctx context.Context, findings []Finding, copied checkout, standards, subject string) error {
+// confirm has a second look, which tries to disprove the findings, drops duplicates
+// and weighs whether a finding is worth holding a release for.
+func (a agent) confirm(ctx context.Context, findings []Finding, copied checkout, standards, subject string) ([]Finding, error) {
 	if len(findings) == 0 {
-		return nil
+		return nil, nil
 	}
 	var claims []map[string]any
 	for i, finding := range findings {
@@ -302,29 +331,49 @@ func (a agent) confirm(ctx context.Context, findings []Finding, copied checkout,
 	}
 	encoded, err := json.MarshalIndent(claims, "", "  ")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var answer struct {
 		Verdicts []struct {
-			Number           int
-			IsConfirmed      bool `json:"is_confirmed"`
-			BreaksProduction bool `json:"breaks_production"`
+			Number          int
+			IsConfirmed     bool `json:"is_confirmed"`
+			StopsDeployment bool `json:"stops_deployment"`
+			DuplicateOf     int  `json:"duplicate_of"`
 		}
 	}
 	prompt := a.instructions("check") + "\n" + standards + "\n# The findings\n\n" + string(encoded) + "\n\n" + subject
 	if err := a.ask(ctx, copied.folder, prompt, verdictsSchema, &answer); err != nil {
-		return err
+		return nil, err
 	}
+	isDuplicate := make([]bool, len(findings))
 	for _, verdict := range answer.Verdicts {
-		if verdict.Number >= 1 && verdict.Number <= len(findings) {
-			finding := &findings[verdict.Number-1]
-			finding.IsConfirmed = verdict.IsConfirmed
-			if finding.Kind == suggestion && verdict.BreaksProduction {
-				finding.Kind = bug
-			}
+		if verdict.Number < 1 || verdict.Number > len(findings) {
+			continue
+		}
+		finding := &findings[verdict.Number-1]
+		finding.Kind, finding.IsConfirmed = weighed(finding.Kind, verdict.StopsDeployment), verdict.IsConfirmed
+		// Only an earlier finding can stand for a later one, so that one is always left.
+		isDuplicate[verdict.Number-1] = verdict.DuplicateOf >= 1 && verdict.DuplicateOf < verdict.Number
+	}
+	var kept []Finding
+	for i, finding := range findings {
+		if !isDuplicate[i] {
+			kept = append(kept, finding)
 		}
 	}
-	return nil
+	return kept, nil
+}
+
+// weighed corrects a reader who made too little or too much of a finding. Security,
+// lost data and broken rules always count.
+func weighed(kind string, stopsDeployment bool) string {
+	switch {
+	case kind == suggestion && stopsDeployment:
+		return bug
+	case (kind == bug || kind == missingBehaviour) && !stopsDeployment:
+		return suggestion
+	}
+	return kind
 }
 
 // intentsOf tells what each mention wants, with little effort: they are short.

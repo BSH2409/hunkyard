@@ -413,7 +413,7 @@ func startAgent(t *testing.T, host string) fakeAgent {
 	agent.answer("intents", `{"intents":["asks"]}`)
 	verdicts := []map[string]any{}
 	for number := range 20 {
-		verdicts = append(verdicts, map[string]any{"number": number + 1, "is_confirmed": true})
+		verdicts = append(verdicts, map[string]any{"number": number + 1, "is_confirmed": true, "stops_deployment": true})
 	}
 	all, _ := json.Marshal(map[string]any{"verdicts": verdicts})
 	agent.answer("verdicts", string(all))
@@ -495,6 +495,7 @@ func answerAsAgent(folder string, args []string) int {
 		}
 	}
 	appendTo("asked", question+" ")
+	appendTo("prompts", string(prompt))
 	_ = os.WriteFile(filepath.Join(folder, "prompt-"+question), prompt, 0o600)
 	_ = os.WriteFile(filepath.Join(folder, "args-"+question), []byte(strings.Join(args, "\n")), 0o600)
 	_ = os.WriteFile(filepath.Join(folder, "environment"), []byte(strings.Join(os.Environ(), "\n")), 0o600)

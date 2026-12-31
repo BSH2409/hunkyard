@@ -95,7 +95,7 @@ func (d *desk) expect(starts ...string) {
 	}
 }
 
-func (d *desk) reviews() int { return strings.Count(d.agent.read("asked"), "findings") }
+func (d *desk) reviews() int { return strings.Count(d.agent.read("asked"), "scope") }
 
 func (d *desk) record() Record {
 	d.t.Helper()
@@ -140,6 +140,7 @@ func TestAReviewWithoutProblemsAsksTheUserToApprove(t *testing.T) {
 	d := startDesk(t, posting)
 	d.github.change(func(state *fakeGitHub) { state.Pulls[0].FailingChecks = []string{"test (linux)"} })
 	d.agent.answer("findings", findingsJSON(t, reported{Path: "cart.go", Line: 3, Kind: suggestion, Title: "A clearer name"}))
+	d.agent.answer("verdicts", `{"verdicts":[{"number":1,"is_confirmed":true,"stops_deployment":false,"duplicate_of":0}]}`)
 	d.run()
 	d.run()
 	d.expect("Ready to approve")
@@ -239,7 +240,7 @@ func TestAnEarlierReviewOfTheCommitDoesNotHideALostOne(t *testing.T) {
 func TestAnUnconfirmedProblemIsLookedAtBeforeApproving(t *testing.T) {
 	d := startDesk(t, posting)
 	d.findsABug()
-	d.agent.answer("verdicts", `{"verdicts":[{"number":1,"is_confirmed":false,"breaks_production":true}]}`)
+	d.agent.answer("verdicts", `{"verdicts":[{"number":1,"is_confirmed":false,"stops_deployment":true}]}`)
 	d.run()
 	d.expect("Look before you approve")
 	if len(d.github.reviews()) != 0 || !strings.Contains(d.messages[0], "The total is wrong") {

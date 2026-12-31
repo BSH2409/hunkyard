@@ -4,6 +4,8 @@ For each finding, follow the code from a real entry point to the claimed failure
 
 Nobody can run the code here, so a path that you followed to its end is enough, and "not reproduced" is no reason against a finding. A suggestion for cleaner code is confirmed when it is right.
 
-`breaks_production` is true when the finding, if it is right, means that something goes wrong for users or for whoever runs the software: a wrong result, a refused request, an error, lost data or a security hole. It is false for style, naming, clearer code or missing tests. Decide it by what the finding says and not by its kind, also when you do not confirm it.
+`stops_deployment` says whether a careful team would hold the release for the finding, if it is right. It is true when users, or the code and data that exist today, really run into it: a wrong result, a refused valid request, an error, lost data or a security hole. It is false for style, naming, clearer code and missing tests, and for something that only happens when a colleague first writes something that makes no sense, or that only gives a less helpful message. Decide it by what the finding says and not by its kind, also when you do not confirm it.
+
+`duplicate_of` is the number of an earlier finding with the same cause, also when it stands on another line, and otherwise 0. Different causes in the same place are no duplicates.
 
 When you cannot tell, it is not confirmed. Answer with one verdict for every number.
