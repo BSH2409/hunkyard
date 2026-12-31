@@ -15,9 +15,10 @@ const (
 // standingRules are the rules judged relevant to the most earlier prompts,
 // most often first, which every new context gets with the core rules. An
 // agent then holds them before the action they govern, whichever prompt
-// leads to it. There are none without rule learning, before the judge's first
+// leads to it. A rule for a language stays out of a repository in another.
+// There are none without rule learning, before the judge's first
 // verdicts, or in classic delivery.
-func (s *Store) standingRules(rules []rule, repo string) []rule {
+func (s *Store) standingRules(rules []rule, repo, cwd string) []rule {
 	if !ruleLearningOn() || s.deliveryMode() != deliveryRanked {
 		return nil
 	}
@@ -25,10 +26,11 @@ func (s *Store) standingRules(rules []rule, repo string) []rule {
 	if model == nil {
 		return nil
 	}
+	languages := repositoryLanguages(cwd)
 	timesRelevant := func(r rule) int { return model.Rules[textField(r["id"])][0] }
 	var standing []rule
 	for _, r := range rules {
-		if inScope(r, repo) && r["status"] == "active" && !isCoreRule(r) && timesRelevant(r) > 0 {
+		if inScope(r, repo) && matchesLanguage(r, languages) && r["status"] == "active" && !isCoreRule(r) && timesRelevant(r) > 0 {
 			standing = append(standing, r)
 		}
 	}

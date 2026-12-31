@@ -133,7 +133,7 @@ func decodeRequestTypeLayer(data []byte) (*requestTypeLayer, error) {
 	if len(data) != 2*len(layer.names)*len(requestTypes) {
 		return nil, invalid
 	}
-	layer.weights = make([]int16, len(layer.names)*len(requestTypes))
+	layer.weights = make([]int16, len(data)/2)
 	for i := range layer.weights {
 		layer.weights[i] = int16(binary.LittleEndian.Uint16(data[2*i:]))
 	}

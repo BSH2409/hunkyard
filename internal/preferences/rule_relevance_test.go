@@ -6,8 +6,6 @@ import (
 	"os"
 	"testing"
 	"time"
-
-	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 // Three judged prompts: rule a was relevant both times the request
@@ -63,7 +61,7 @@ func TestRelevanceRatesFollowVerdictsAndSources(t *testing.T) {
 }
 
 func TestLearningJobCountsRelevance(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	fakeLookPath(t)
 	s := testStore(t)
 	key := learningProjectKey("/work/shop")

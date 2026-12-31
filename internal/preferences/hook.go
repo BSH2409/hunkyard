@@ -153,7 +153,7 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 		after += "\n" + health
 	}
 	room := sessionStartLimit - utf8.RuneCountInString(before+after) - len("\n\n")
-	kept := s.recordSessionStart(session, textField(payload["source"]), selection, rules, repo, room)
+	kept := s.recordSessionStart(session, textField(payload["source"]), selection, rules, repo, cwd, room)
 	if len(kept) > 0 {
 		selection.rules = append(slices.Clone(selection.rules), kept...)
 		selection.Text = selectionText(selection.rules)
@@ -173,9 +173,9 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 // recordSessionStart notes the core rules as shown and returns the rules to
 // send with them, as many as fit in room characters. In ranked delivery a
 // compacted or cleared context also starts a new epoch.
-func (s *Store) recordSessionStart(session, source string, core Selection, rules []rule, repo string, room int) []rule {
+func (s *Store) recordSessionStart(session, source string, core Selection, rules []rule, repo, cwd string, room int) []rule {
 	startsEpoch := s.deliveryMode() == deliveryRanked && (source == "compact" || source == "clear")
-	standing := s.standingRules(rules, repo)
+	standing := s.standingRules(rules, repo, cwd)
 	if session == "" || len(core.rules) == 0 && len(standing) == 0 && !startsEpoch {
 		return nil
 	}

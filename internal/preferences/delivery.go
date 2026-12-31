@@ -103,7 +103,7 @@ func (s *Store) recoverCompaction(payload map[string]any, session, repo string) 
 	}
 	rules := s.deliverableRules(current.Rules.rules, textField(payload["cwd"]), repo)
 	core := selectCore(rules, repo)
-	standing := s.standingRules(rules, repo)
+	standing := s.standingRules(rules, repo, textField(payload["cwd"]))
 	var restored []rule
 	_ = s.updateSession(session, func(state *sessionState) {
 		if !compactionStartsEpoch(compactedAt, state.EpochStartedAt) {

@@ -7,13 +7,12 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
-	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 var halfDayStart = time.Date(2026, 12, 18, 9, 0, 0, 0, time.Local)
 
 func TestLearningJobRetriesWithinItsHalfDayAfterGoingOfflineOrSleeping(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	global := learningConfig
 	for _, tc := range []struct {
 		name      string

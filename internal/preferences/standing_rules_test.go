@@ -68,7 +68,7 @@ func TestStandingRulesThatDoNotFitAreNotRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	rules := current.Rules.rules
-	standing := s.standingRules(rules, "")
+	standing := s.standingRules(rules, "", "")
 	state := &sessionState{}
 	room := len(selectionText(standing[:1]))
 	sent := state.noteContextStart(rules, nil, standing, "", false, room)
@@ -200,5 +200,23 @@ func TestStandingRulesReachSubagents(t *testing.T) {
 				t.Errorf("exposure = %+v, %v", exposure, sent)
 			}
 		})
+	}
+}
+
+func TestStandingRulesStayWithTheirLanguage(t *testing.T) {
+	turnLearningOn(t)
+	s := testStore(t)
+	const directive = "Start predicate methods with a verb."
+	captureRule(t, s, directive, "ruby")
+	saveRates(t, s, &relevanceRates{Pairs: 1, Rules: map[string][2]int{textField(storedRule(t, s, directive)["id"]): {9, 10}}})
+	ruby := t.TempDir()
+	if err := os.WriteFile(filepath.Join(ruby, "Gemfile"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for cwd, want := range map[string]bool{ruby: true, t.TempDir(): false} {
+		started := hookResponse(t, s, "SessionStart", map[string]any{"session_id": cwd, "cwd": cwd, "source": "startup"})
+		if got := strings.Contains(textField(record(started["hookSpecificOutput"])["additionalContext"]), directive); got != want {
+			t.Errorf("Ruby repository %v: sent %v", want, got)
+		}
 	}
 }

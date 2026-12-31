@@ -150,7 +150,10 @@ func (s *Store) learningTiming() jobTiming {
 // rule learning off or no network, a run only drops what is past retention and
 // retrains on the rest, without asking a model.
 func (s *Store) runLearningJob(ctx context.Context, global config.Config, force bool, runner maintenanceRunner) map[string]any {
-	on := global.RuleLearningEnabled() || force
+	on := global.RuleLearningEnabled()
+	if force && !on && !s.promptDataExpired() {
+		return map[string]any{"status": "disabled"}
+	}
 	if !force && !s.learningJobDue(global) {
 		if !on {
 			return nil
@@ -192,8 +195,6 @@ type learningPass struct {
 	rules        map[string]rule
 	// earlierCalls were made by the day's runs before this one.
 	earlierCalls int
-	// wasOn is whether the user had rule learning on as the run began.
-	wasOn bool
 }
 
 // modelCallsPerDay stops repeated or retried runs from spending more: the
@@ -207,7 +208,7 @@ func (pass *learningPass) callsToday() int {
 // mayAsk is asked before every model call: the user can turn judging off
 // during a run.
 func (pass *learningPass) mayAsk() bool {
-	return pass.callsToday() < modelCallsPerDay && (!pass.wasOn || ruleLearningOn())
+	return pass.callsToday() < modelCallsPerDay && ruleLearningOn()
 }
 
 func (r learningRun) callsOn(day time.Time) int {
@@ -259,7 +260,6 @@ func (s *Store) runLearningJobLocked(ctx context.Context, runner maintenanceRunn
 	now := s.config.Clock()
 	pass := &learningPass{store: s, runner: runner, global: loadGlobalLayer(), now: now, labellers: map[string]bool{}, callsLeft: labelMaxBatches, judges: map[string]bool{}, judgeLeft: ruleJudgeRunLimit,
 		run: learningRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Slot: halfDaySlot(now), Outcome: "success"}}
-	pass.wasOn = ruleLearningOn()
 	pass.earlierCalls = s.lastLearningRun().callsOn(now)
 	if asksModels {
 		pass.askInstalledHosts()

@@ -50,7 +50,7 @@ func (s *Store) subagentStartHook(input io.Reader, output io.Writer) {
 	hint := s.subagentPackTopics(agentType, repo, cwd)
 	var standing []rule
 	if !readOnlyAgents[strings.ToLower(agentType)] {
-		standing = s.standingRules(rules, repo)
+		standing = s.standingRules(rules, repo, cwd)
 	}
 	if len(selection.rules)+len(standing) > 0 {
 		room := sessionStartLimit - utf8.RuneCountInString(hint) - len("\n\n")

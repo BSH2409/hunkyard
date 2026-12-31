@@ -119,7 +119,7 @@ func TestJudgingStopsAtTheDaysModelCalls(t *testing.T) {
 		{"spent yesterday", "2026-08-17", modelCallsPerDay, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			testutil.SetHome(t, t.TempDir())
+			turnLearningOn(t)
 			fakeLookPath(t, "claude")
 			s := testStore(t)
 			s.hostKind = "claude"
@@ -244,5 +244,38 @@ func TestOnlyTheUserSwitchesLearning(t *testing.T) {
 		if got := runsPreferenceOverride(command); got != want {
 			t.Errorf("%s: refused = %v", command, got)
 		}
+	}
+}
+
+func TestNoPromptIsJudgedOnceLearningIsOff(t *testing.T) {
+	turnLearningOn(t)
+	fakeLookPath(t, "claude")
+	s := testStore(t)
+	s.hostKind = "claude"
+	keepPrompt(s, "/work/ops", "check the nightly backup", nil)
+	setLearning(t, `{"preferences_rule_learning": false}`)
+	asked := func(context.Context, []string, []string, string, []byte) ([]byte, error) {
+		t.Error("a model was asked")
+		return nil, nil
+	}
+	off, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	if report := s.runLearningJob(context.Background(), off, true, asked); report["status"] != "disabled" {
+		t.Errorf("run by name: %v", report)
+	}
+	s.runLearningJob(context.Background(), learningConfig, false, asked) // read before the user turned it off
+}
+
+func TestCronPreparesAProposalAndLearnsWithoutAMaintenanceHost(t *testing.T) {
+	s := storeWithPending(t)
+	turnLearningOn(t)
+	fakeLookPath(t)
+	setNetwork(t, true)
+	var out, errs bytes.Buffer
+	if exit := Run([]string{"maintain", "--auto", "--root", s.config.Root, "--json"}, strings.NewReader(""), &out, &errs); exit != 0 {
+		t.Fatalf("exit %d: %s%s", exit, out.String(), errs.String())
+	}
+	var result map[string]any
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil || result["status"] == "disabled" || result["proposal_request"] == nil || record(result["rule_learning"])["status"] != "success" {
+		t.Fatalf("result %v, %v", result, err)
 	}
 }

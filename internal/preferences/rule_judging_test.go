@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 func storeRuleIDs(t *testing.T, s *Store) map[string]string {
@@ -50,7 +48,7 @@ func judgeRunner(t *testing.T, seen *[]string) maintenanceRunner {
 }
 
 func TestTheJudgeScoresEveryOfferedRuleWithoutItsSource(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	fakeLookPath(t, "claude", "codex")
 	s := testStore(t)
 	captureRule(t, s, predicateRule, "naming")
@@ -114,7 +112,7 @@ func sortedIDs(ids ...string) []string {
 }
 
 func TestRuleJudgeStopsAtTheRunLimit(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	fakeLookPath(t, "claude")
 	s := testStore(t)
 	s.hostKind = "claude"
@@ -164,7 +162,7 @@ func TestParseRuleJudgements(t *testing.T) {
 }
 
 func TestRuleJudgementsFollowThePromptPrune(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	fakeLookPath(t, "claude")
 	s := testStore(t)
 	s.hostKind = "claude"
@@ -182,7 +180,7 @@ func TestRuleJudgementsFollowThePromptPrune(t *testing.T) {
 }
 
 func TestLearningJobRunsOncePerHalfDay(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	fakeLookPath(t, "claude")
 	t.Setenv("TZ", "Asia/Kolkata")
 	zone, err := time.LoadLocation("Asia/Kolkata")

@@ -3,12 +3,10 @@ package preferences
 import (
 	"context"
 	"testing"
-
-	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 func TestJudgeRunRecordsHowManyNeededRulesWereInContext(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	fakeLookPath(t, "claude")
 	s := testStore(t)
 	s.hostKind = "claude"

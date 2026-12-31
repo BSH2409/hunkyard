@@ -280,7 +280,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			if value["status"] == "failed" {
 				exit = 4
 			}
-		case err == nil && (global.PreferencesMaintenance.Host != "" || global.RuleLearningEnabled() || s.promptDataExpired()):
+		case err == nil && (global.PreferencesMaintenance.Host != "" || onlyJob != ""):
 			var value map[string]any
 			value, err = s.runAutoJobs(context.Background(), autoJobRequest{global: global, force: force, polish: autoPolishRequest{now: polishNow, all: polishAll}, only: onlyJob, runner: execMaintenanceRunner})
 			result = value
@@ -299,6 +299,11 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			value, err = s.maintain(mode, proposal)
 			if value != nil && (polishNow || polishAll) {
 				value["polish"] = map[string]any{"status": "skipped", "reason": "maintenance_off"}
+			}
+			if err == nil && auto && proposal == nil {
+				if learning := s.runLearningJob(context.Background(), global, false, execMaintenanceRunner); learning != nil {
+					value["rule_learning"] = learning
+				}
 			}
 			result = value
 		}

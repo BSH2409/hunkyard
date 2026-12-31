@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
-	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 var learningIsOn = true
@@ -152,7 +151,7 @@ func TestRunAutoJobsRunsInOrderAndHonoursPrerequisites(t *testing.T) {
 }
 
 func TestLearningJobLabelsAndTrains(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	fakeLookPath(t, "claude")
 	s := testStore(t)
 	s.hostKind = "claude"
@@ -208,7 +207,7 @@ func TestLearningJobLabelsAndTrains(t *testing.T) {
 }
 
 func TestLearningJobReportsLabellerFailures(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	global := learningConfig
 	cases := []struct {
 		name      string
@@ -249,7 +248,7 @@ func TestSessionStartStartsTheLearningJobWithoutAMaintenanceHost(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			testutil.SetHome(t, t.TempDir())
+			turnLearningOn(t)
 			s := testStore(t)
 			if err := os.WriteFile(config.GlobalConfigPath(), []byte(tc.config), 0o600); err != nil {
 				t.Fatal(err)
@@ -297,7 +296,7 @@ func TestTrainRequestTypeLayerIsDeterministic(t *testing.T) {
 }
 
 func TestLearningJobNeverHoldsUpThePromptHook(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	fakeLookPath(t, "claude")
 	s := testStore(t)
 	s.hostKind = "claude"
@@ -325,7 +324,7 @@ func TestLearningJobNeverHoldsUpThePromptHook(t *testing.T) {
 }
 
 func TestLearningJobLabelsEachHostWithItsOwnFamily(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	fakeLookPath(t, "claude", "codex")
 	s := testStore(t)
 	for _, host := range []string{"claude", "codex", "other"} {
@@ -359,7 +358,7 @@ func TestLearningJobLabelsEachHostWithItsOwnFamily(t *testing.T) {
 }
 
 func TestLearningJobKeepsOneCallBudgetForTheWholeRun(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
+	turnLearningOn(t)
 	fakeLookPath(t, "claude")
 	s := testStore(t)
 	s.hostKind = "claude"
