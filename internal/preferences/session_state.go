@@ -23,7 +23,10 @@ type sessionState struct {
 	PendingEdits      map[string]gradingSample `json:"pending_edits,omitempty"`
 	PushedBranch      *pushedBranch            `json:"pushed_branch,omitempty"`
 	ReviewSuggestions int                      `json:"review_suggestions,omitempty"`
-	UpdatedAt         string                   `json:"updated_at"`
+	// IsInterviewing lasts until the user says go or the agent edits a file.
+	IsInterviewing bool   `json:"is_interviewing,omitempty"`
+	HasInterviewed bool   `json:"has_interviewed,omitempty"`
+	UpdatedAt      string `json:"updated_at"`
 }
 
 func (s *Store) sessionPath(sessionID string) string {

@@ -155,3 +155,50 @@ func TestTheJSONForAgentsLeavesOptionsOut(t *testing.T) {
 		t.Errorf("%s", out.String())
 	}
 }
+
+func TestGrillMeNeedsTheHooksAndNoPlugin(t *testing.T) {
+	home := claudeHome(t)
+	codexHome := filepath.Join(home, ".codex")
+	t.Setenv("CODEX_HOME", codexHome)
+	testutil.WriteFile(t, filepath.Join(home, "bin", "codex"), "#!/bin/sh\nexit 1\n")
+	if err := os.Chmod(filepath.Join(home, "bin", "codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	states := func() [2]toolstui.HostState {
+		rows, err := hostTools{home}.Tools()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			if row.ID == tools.GrillMe {
+				return [2]toolstui.HostState{row.Claude, row.Codex}
+			}
+		}
+		t.Fatal("no row")
+		return [2]toolstui.HostState{}
+	}
+	for _, host := range []tools.Host{tools.Claude, tools.Codex} {
+		if err := (hostTools{home}).Switch(host, tools.GrillMe, true); err == nil || !strings.Contains(err.Error(), "install-hook --host "+string(host)) {
+			t.Errorf("%s without the hooks: %v", host, err)
+		}
+	}
+	if switches, err := tools.Read(tools.File(home)); err != nil || switches.IsOn(tools.Claude, tools.GrillMe) || switches.IsOn(tools.Codex, tools.GrillMe) {
+		t.Errorf("switched on without the hooks: %+v, %v", switches, err)
+	}
+	const hooks = `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"'/bin/hunkyard' preferences hook --event UserPromptSubmit --host x --root '/r'"}]}]}}`
+	testutil.WriteFile(t, filepath.Join(home, ".claude", "settings.json"), hooks)
+	testutil.WriteFile(t, filepath.Join(codexHome, "hooks.json"), hooks)
+	for _, host := range []tools.Host{tools.Claude, tools.Codex} {
+		if err := (hostTools{home}).Switch(host, tools.GrillMe, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, state := range states() {
+		if state.State != toolstui.On || state.Detail != "" {
+			t.Errorf("with the hooks: %+v", state)
+		}
+	}
+	if calls := claudeCalls(t, home); len(calls) != 0 {
+		t.Errorf("a plugin was installed: %q", calls)
+	}
+}

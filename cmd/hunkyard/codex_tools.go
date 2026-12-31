@@ -39,12 +39,11 @@ func codexMarketplaceDir(home string) string {
 }
 
 func switchCodexTool(home, id string, on bool) error {
-	for _, tool := range tools.Catalog {
-		if tool.ID == id && !tool.IsOptionalInCodex {
-			return fmt.Errorf("%s has no switch in Codex", tool.Name)
-		}
+	tool := tools.Find(id)
+	if !tool.IsOptionalInCodex {
+		return fmt.Errorf("%s has no switch in Codex", tool.Name)
 	}
-	if on {
+	if on && !tool.IsInPreferenceHooks {
 		if err := installCodexTools(home); err != nil {
 			return err
 		}
@@ -52,9 +51,10 @@ func switchCodexTool(home, id string, on bool) error {
 	return tools.Switch(tools.File(home), tools.Codex, id, on)
 }
 
+// hasCodexToolOn is about the tools of the plugin.
 func hasCodexToolOn(switches tools.Switches) bool {
 	return slices.ContainsFunc(tools.Catalog, func(tool tools.Tool) bool {
-		return tool.IsOptionalInCodex && switches.IsOn(tools.Codex, tool.ID)
+		return tool.IsOptionalInCodex && !tool.IsInPreferenceHooks && switches.IsOn(tools.Codex, tool.ID)
 	})
 }
 
