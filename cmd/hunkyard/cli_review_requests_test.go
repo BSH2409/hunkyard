@@ -186,23 +186,27 @@ esac`
 	}
 }
 
-func TestAnotherAgentStartsWithItsOwnModel(t *testing.T) {
+func TestAnotherAgentStartsWithItsOwnModels(t *testing.T) {
 	home := claudeHome(t)
 	commandsOnly(t, nil)
 	setup := hostTools{home}
-	for _, step := range []struct{ key, value, model string }{
-		{tools.ReviewModel, "gpt-new", "gpt-new"},
-		{tools.ReviewAgent, "codex", "gpt-new"},
-		{tools.ReviewAgent, "claude", ""},
-		{tools.ReviewModel, "claude-sonnet-5-5", "claude-sonnet-5-5"},
-		{tools.ReviewModel, "claude-opus-5-5", ""},
+	for _, step := range []struct{ key, value, model, helper string }{
+		{tools.ReviewModel, "gpt-new", "gpt-new", ""},
+		{tools.ReviewHelperModel, "gpt-small", "gpt-new", "gpt-small"},
+		{tools.ReviewAgent, "codex", "gpt-new", "gpt-small"},
+		{tools.ReviewAgent, "claude", "", ""},
+		{tools.ReviewHelperModel, "claude-sonnet-5-6", "", ""},
+		{tools.ReviewHelperModel, "claude-opus-5-5", "", "claude-opus-5-5"},
+		{tools.ReviewModel, "claude-sonnet-5-5", "claude-sonnet-5-5", "claude-opus-5-5"},
+		{tools.ReviewHelperModel, "claude-sonnet-5-5", "claude-sonnet-5-5", ""},
+		{tools.ReviewModel, "claude-opus-5-5", "", ""},
 	} {
 		if err := setup.SetOption(step.key, step.value); err != nil {
 			t.Fatal(err)
 		}
 		switches, err := tools.Read(tools.File(home))
-		if model := switches.Option(tools.ReviewModel); err != nil || model != step.model {
-			t.Errorf("after %s %s: model %q, %v", step.key, step.value, model, err)
+		if model, helper := switches.Option(tools.ReviewModel), switches.Option(tools.ReviewHelperModel); err != nil || model != step.model || helper != step.helper {
+			t.Errorf("after %s %s: model %q, helper %q, %v", step.key, step.value, model, helper, err)
 		}
 	}
 }

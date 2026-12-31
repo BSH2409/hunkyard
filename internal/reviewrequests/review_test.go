@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
 var (
@@ -218,7 +219,7 @@ func TestCodexRunsInsideItsLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := fake.read("args-findings")
-	for _, want := range []string{"--ignore-user-config", "--ephemeral", "--ignore-rules", `default_permissions="pull_request"`, "permissions.pull_request.network={enabled=false}", copied.folder, "project_doc_max_bytes=0", `shell_environment_policy.inherit="core"`, `model_reasoning_effort="high"`, "a-model"} {
+	for _, want := range []string{"--ignore-user-config", "--ephemeral", "--ignore-rules", `default_permissions="pull_request"`, "permissions.pull_request.network={enabled=false}", copied.folder, "project_doc_max_bytes=0", "skills.include_instructions=false", `shell_environment_policy.inherit="core"`, `model_reasoning_effort="high"`, "a-model"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("%q is not in %q", want, args)
 		}
@@ -338,24 +339,143 @@ func TestALargeDiffGoesIntoFiles(t *testing.T) {
 	fake := startAgent(t, "claude")
 	copied := exampleCheckout(t)
 	copied.diff += "@@ -1 +1,30000 @@\n" + strings.Repeat("+// a comment\n", inlineLimit/10)
-	fake.answer("findings", `{"findings":[],"not_read":["0002.patch","9999.patch"]}`)
-	_, unread, err := agent{host: "claude", model: "a-model", effort: "medium"}.review(context.Background(), examplePull, copied, exampleRules)
-	if err != nil || !slices.Equal(unread, []string{"0002.patch"}) {
+	_, read, err := agent{host: "claude", model: "a-model", effort: "medium"}.review(context.Background(), examplePull, copied, exampleRules)
+	if err != nil || len(read.unread)+len(read.data) != 0 {
+		t.Errorf("left out %+v, %v", read, err)
+	}
+	prompts := fake.read("prompts")
+	shown := strings.Count(prompts, "+// a comment\n")
+	if parts := strings.Count(prompts, instructions("part")); parts < 4 || shown < inlineLimit/10 || shown > inlineLimit/10+1000 {
+		t.Errorf("%d parts with %d lines", parts, shown)
+	}
+	if strings.Count(prompts, "as a whole:") != 2 || strings.Contains(prompts, "{folder}") {
+		t.Errorf("prompts %.3000q", prompts)
+	}
+}
+
+func TestAReaderThatFailsLeavesItsFilesUnread(t *testing.T) {
+	fake := startAgent(t, "codex")
+	fake.answer("failure", "it crashed")
+	part := reading{by: agent{host: "codex", model: "a-model", effort: "low"}, prompt: "read", files: []string{"cart.go"}}
+	if _, unread, err := readAll(context.Background(), "", []reading{part, part}); err != nil || !slices.Equal(unread, []string{"cart.go"}) {
 		t.Errorf("unread %q, %v", unread, err)
 	}
-	prompt := fake.read("prompt-findings")
-	if asked := fake.questions(); !slices.Equal(asked, []string{"scope", "findings"}) || strings.Contains(prompt, "Another reviewer reads") {
+	whole := part
+	whole.files = nil
+	if _, _, err := readAll(context.Background(), "", []reading{part, whole}); err == nil {
+		t.Error("a review without its main reader passed")
+	}
+	fake.answer("failure", "usage limit reached")
+	if _, _, err := readAll(context.Background(), "", []reading{part}); !errors.Is(err, errAgentLimit) {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestDataDoesNotMakeAPullRequestLarge(t *testing.T) {
+	fake := startAgent(t, "codex")
+	copied := exampleCheckout(t)
+	copied.files = append(copied.files, "corpus.json")
+	copied.diff += "diff --git a/corpus.json b/corpus.json\n--- /dev/null\n+++ b/corpus.json\n@@ -0,0 +1,900 @@\n" + strings.Repeat("+"+strings.Repeat("A", 1000)+"\n", 900)
+	_, read, err := agent{host: "codex", model: "a-model", effort: "medium"}.review(context.Background(), examplePull, copied, exampleRules)
+	if err != nil || !slices.Equal(read.data, []string{"corpus.json"}) || len(read.unread) != 0 {
+		t.Fatalf("%+v, %v", read, err)
+	}
+	if asked := fake.questions(); !slices.Equal(asked, []string{"scope", "findings", "findings"}) {
 		t.Errorf("asked %q", asked)
 	}
-	if strings.Contains(prompt, "// a comment") || !strings.Contains(prompt, "subagents") || strings.Contains(prompt, "{folder}") {
-		t.Errorf("prompt %.3000q", prompt)
+	if prompt := fake.read("prompt-findings"); !strings.Contains(prompt, "+total := 1") || len(prompt) > inlineLimit {
+		t.Errorf("a prompt of %d bytes", len(prompt))
 	}
-	standards, _ := filepath.Glob(filepath.Join(copied.folder, "pull-request-diff-*", "standards.md"))
-	if len(standards) != 1 {
-		t.Fatalf("standards %q", standards)
+}
+
+func TestRemovedNamesThatAreStillUsed(t *testing.T) {
+	copied := checkout{folder: t.TempDir(), files: []string{"lib/images.rb", "app/_row.erb", "lib/kept.rb"}}
+	for name, text := range map[string]string{
+		"lib/images.rb":  "def analyze\n  create_temp_folder\nend\n",
+		"lib/admin.rb":   "link_to admin_board_enable_logs_path\nrender 'row'\nmoved_name\n",
+		"docs/images.md": "create_temp_folder\n",
+	} {
+		file := filepath.Join(copied.folder, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if text, _ := os.ReadFile(standards[0]); !strings.Contains(string(text), "Name predicates with a verb.") {
-		t.Errorf("standards %q", text)
+	copied.diff = "diff --git a/lib/images.rb b/lib/images.rb\n--- a/lib/images.rb\n+++ b/lib/images.rb\n@@ -3,4 +3,1 @@ def analyze\n-def create_temp_folder\n-def moved_name\n-def unused_name\n-page_action :enable_logs, :method => :post do\n" +
+		"diff --git a/app/_row.erb b/app/_row.erb\ndeleted file mode 100644\n--- a/app/_row.erb\n+++ /dev/null\n@@ -1 +0,0 @@\n-<td>\n" +
+		"diff --git a/lib/kept.rb b/lib/kept.rb\n--- a/lib/kept.rb\n+++ b/lib/kept.rb\n@@ -1 +1 @@\n+def moved_name\n"
+	sections, _ := copied.sections()
+	left, err := copied.leftovers(sections)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := listOf(left); len(left) != 2 || !strings.Contains(text, "- `create_temp_folder`, removed from lib/images.rb, still in:\n  - lib/images.rb:2: create_temp_folder\n") || !strings.Contains(text, "- `enable_logs`, removed from lib/images.rb, still in:\n  - lib/admin.rb:1: link_to admin_board_enable_logs_path") {
+		t.Errorf("%s", text)
+	}
+}
+
+func TestRemovedNamesInOtherLanguages(t *testing.T) {
+	for line, name := range map[string]string{
+		"  public static List<Order> findOrders(String id) {": "findOrders",
+		"  private async Task<int> CountRows()":               "CountRows",
+		"fun loadCart(id: Int): Cart {":                       "loadCart",
+		"func (c *Cart) totalPrice() int {":                   "totalPrice",
+		"export const sendReceipt = async () => {":            "sendReceipt",
+		"    def total_price(self):":                          "total_price",
+		"MAX_RETRIES = 3":                                     "MAX_RETRIES",
+	} {
+		names := removedNames(map[string]string{"cart": "@@ -1 +0,0 @@\n-" + line + "\n"}, []string{"cart"})
+		if names[name] == "" {
+			t.Errorf("%q gives %v", line, names)
+		}
+	}
+}
+
+func TestTheMostImportantGuidanceFits(t *testing.T) {
+	fake := startAgent(t, "codex")
+	fake.answer("scope", `{"packs":[],"guides":["docs/second.md","docs/first.md","docs/third.md"]}`)
+	copied := exampleCheckout(t)
+	for _, name := range []string{"first", "second", "third"} {
+		copied.guides = append(copied.guides, guide{"docs/" + name + ".md", "The " + name + " standard. " + strings.Repeat("x", guidesLimit*2/5), false})
+	}
+	if _, _, err := (agent{host: "codex", model: "a-model", effort: "medium"}).review(context.Background(), examplePull, copied, exampleRules); err != nil {
+		t.Fatal(err)
+	}
+	prompt := fake.read("prompt-findings")
+	if !strings.Contains(prompt, "The second standard.") || !strings.Contains(prompt, "The first standard.") || strings.Contains(prompt, "The third standard.") || !strings.Contains(prompt, "Wrap every error") {
+		t.Error("the guidance is not in the order of its importance")
+	}
+}
+
+func TestLeftoversGoToAHelper(t *testing.T) {
+	fake := startAgent(t, "codex")
+	copied := exampleCheckout(t)
+	copied.diff = "diff --git a/cart.go b/cart.go\n--- a/cart.go\n+++ b/cart.go\n@@ -1 +1 @@\n-func whole() {}\n"
+	if _, _, err := (agent{host: "codex", model: "a-model", effort: "high"}).review(context.Background(), examplePull, copied, exampleRules); err != nil {
+		t.Fatal(err)
+	}
+	if asked := fake.questions(); !slices.Equal(asked, []string{"scope", "findings", "findings", "findings"}) || !strings.Contains(fake.read("prompts"), "- `whole`, removed from cart.go") {
+		t.Errorf("asked %q", asked)
+	}
+	for effort, want := range map[string]string{"low": "low", "medium": "low", "high": "medium", "max": "xhigh"} {
+		if got := (agent{effort: effort, searches: true}).helper(); got.effort != want || got.searches {
+			t.Errorf("%s gives %+v", effort, got)
+		}
+	}
+	for _, test := range []struct{ host, model, helper, wantModel, wantEffort string }{
+		{"claude", "claude-opus-5-6", "", "claude-sonnet-5-6", "medium"},
+		{"claude", "", "", "claude-sonnet-5-6", "medium"},
+		{"claude", "claude-opus-5-6", "claude-opus-5-6", "claude-opus-5-6", "low"},
+		{"claude", "claude-sonnet-5-6", "", "claude-sonnet-5-6", "low"},
+		{"codex", "", "", "gpt-6.2-sol", "low"},
+		{"codex", "", "gpt-small", "gpt-small", "medium"},
+	} {
+		chosen := tools.Switches{Options: map[string]string{tools.ReviewAgent: test.host, tools.ReviewModel: test.model, tools.ReviewHelperModel: test.helper}}
+		if got := agentOf(chosen).helper(); got.model != test.wantModel || got.effort != test.wantEffort {
+			t.Errorf("%+v gives %s on %s", test, got.model, got.effort)
+		}
 	}
 }
 
@@ -368,7 +488,8 @@ func TestPatchesHaveEveryLineAndItsNumber(t *testing.T) {
 	fmt.Fprintf(&diff, "diff --git a/long.go b/long.go\n--- /dev/null\n+++ b/long.go\n@@ -0,0 +1,20000 @@\n%s", long.String())
 	fmt.Fprintf(&diff, "diff --git a/min.js b/min.js\n--- a/min.js\n+++ b/min.js\n@@ -1 +1 @@\n-old\n+%s\n", strings.Repeat("x", 2*patchLimit))
 	copied := checkout{folder: t.TempDir(), diff: diff.String(), files: []string{"a.go", "long.go", "min.js"}}
-	written, err := copied.writePatches()
+	sections, _ := copied.sections()
+	written, err := copied.writePatches(sections)
 	if err != nil {
 		t.Fatal(err)
 	}

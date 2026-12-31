@@ -101,13 +101,13 @@ func (h hostTools) SetOption(key, text string) error {
 		return setWebhook(h.home, text)
 	case key == tools.NotifyWebhook:
 		return tools.SetWebhook(tools.File(h.home), "")
-	case key == tools.ReviewAgent || key == tools.ReviewModel:
+	case key == tools.ReviewAgent || key == tools.ReviewModel || key == tools.ReviewHelperModel:
 		return h.setReviewer(key, text)
 	}
 	return tools.SetOption(tools.File(h.home), key, text)
 }
 
-// setReviewer keeps the model fitting the agent: each has its own, and its default
+// setReviewer keeps the models fitting the agent: each has its own, and a default
 // is not stored, so that a later Hunkyard can choose a better one.
 func (h hostTools) setReviewer(key, text string) error {
 	path := tools.File(h.home)
@@ -116,16 +116,24 @@ func (h hostTools) setReviewer(key, text string) error {
 		return err
 	}
 	host := switches.Option(tools.ReviewAgent)
-	if key == tools.ReviewModel && strings.TrimSpace(text) == reviewrequests.DefaultModel(host) {
+	if key != tools.ReviewAgent && strings.TrimSpace(text) == defaultReviewModel(key, switches) {
 		text = ""
 	}
-	if err := tools.SetOption(path, key, text); err != nil || key == tools.ReviewModel {
+	if err := tools.SetOption(path, key, text); err != nil || key != tools.ReviewAgent {
 		return err
 	}
 	if switches, err = tools.Read(path); err != nil || switches.Option(tools.ReviewAgent) == host {
 		return err
 	}
-	return tools.SetOption(path, tools.ReviewModel, "")
+	return errors.Join(tools.SetOption(path, tools.ReviewModel, ""), tools.SetOption(path, tools.ReviewHelperModel, ""))
+}
+
+func defaultReviewModel(key string, switches tools.Switches) string {
+	host := switches.Option(tools.ReviewAgent)
+	if key == tools.ReviewHelperModel {
+		return reviewrequests.DefaultHelperModel(host, reviewrequests.ReviewModel(switches))
+	}
+	return reviewrequests.DefaultModel(host)
 }
 
 func (h hostTools) Choices(key string) ([]tools.Choice, error) {
@@ -138,8 +146,8 @@ func (h hostTools) Choices(key string) ([]tools.Choice, error) {
 	if err != nil {
 		return nil, err
 	}
-	if key == tools.ReviewModel {
-		return reviewrequests.ModelChoices(switches.Option(tools.ReviewAgent)), nil
+	if key == tools.ReviewModel || key == tools.ReviewHelperModel {
+		return reviewrequests.ModelChoices(switches.Option(tools.ReviewAgent), defaultReviewModel(key, switches)), nil
 	}
 	return reviewrequests.RepositoryChoices(ctx, switches.List(tools.ReviewAccounts))
 }
@@ -154,8 +162,8 @@ func (h hostTools) options(tool tools.Tool, switches tools.Switches) []toolstui.
 			cwd, _ := os.Getwd()
 			value.Value, _ = turntests.Command(h.home, cwd)
 			value.IsSet = value.Value != ""
-		case tools.ReviewModel:
-			value.WhenEmpty = reviewrequests.DefaultModel(switches.Option(tools.ReviewAgent)) + " (default)"
+		case tools.ReviewModel, tools.ReviewHelperModel:
+			value.WhenEmpty = defaultReviewModel(option.Key, switches) + " (default)"
 		case tools.NotifyWebhook:
 			value.IsSet = switches.Webhook != ""
 			if value.IsSet {

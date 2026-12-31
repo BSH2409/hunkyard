@@ -133,12 +133,12 @@ func distinct(names []string) []string {
 	return kept
 }
 
-// ModelChoices are the models of the agent, its default first.
-func ModelChoices(host string) []tools.Choice {
+// ModelChoices are the models of the agent, the default first.
+func ModelChoices(host, standard string) []tools.Choice {
 	if host == "codex" {
 		config.LoadCodexModels()
 	}
-	first := tools.Choice{Value: DefaultModel(host), Detail: "default"}
+	first := tools.Choice{Value: standard, Detail: "default"}
 	if note := config.ModelNotes[first.Value]; note != "" {
 		first.Detail += ". " + note
 	}

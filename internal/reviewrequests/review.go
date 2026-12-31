@@ -6,9 +6,8 @@ import (
 	"crypto/rand"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,16 +27,18 @@ const reviewMethod = "integrations/claude-code/skills/hunkyard/references/review
 const (
 	scopeSchema    = `{"type":"object","additionalProperties":false,"required":["packs","guides"],"properties":{"packs":{"type":"array","items":{"type":"string"}},"guides":{"type":"array","items":{"type":"string"}}}}`
 	accessSchema   = `{"type":"object","additionalProperties":false,"required":["first","second"],"properties":{"first":{"type":"string"},"second":{"type":"string"}}}`
-	findingsSchema = `{"type":"object","additionalProperties":false,"required":["findings","not_read"],"properties":{"not_read":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","kind","title","explanation","suggestion","rule","quote"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"kind":{"type":"string","enum":["bug","security","data_loss","missing_behaviour","convention","guidance_conflict","suggestion"]},"title":{"type":"string"},"explanation":{"type":"string"},"suggestion":{"type":"string"},"rule":{"type":"string"},"quote":{"type":"string"}}}}}}`
+	findingsSchema = `{"type":"object","additionalProperties":false,"required":["findings"],"properties":{"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line","kind","title","explanation","suggestion","rule","quote"],"properties":{"path":{"type":"string"},"line":{"type":"integer"},"kind":{"type":"string","enum":["bug","security","data_loss","missing_behaviour","convention","guidance_conflict","suggestion"]},"title":{"type":"string"},"explanation":{"type":"string"},"suggestion":{"type":"string"},"rule":{"type":"string"},"quote":{"type":"string"}}}}}}`
 	verdictsSchema = `{"type":"object","additionalProperties":false,"required":["verdicts"],"properties":{"verdicts":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["number","is_confirmed","stops_deployment","duplicate_of","raised_in"],"properties":{"number":{"type":"integer"},"is_confirmed":{"type":"boolean"},"stops_deployment":{"type":"boolean"},"duplicate_of":{"type":"integer"},"raised_in":{"type":"integer"}}}}}}`
 	intentsSchema  = `{"type":"object","additionalProperties":false,"required":["intents"],"properties":{"intents":{"type":"array","items":{"type":"string","enum":["asks","hold","other"]}}}}`
 
 	findingLimit = 50
-	guidesLimit  = 120_000
-	firstLook    = 12_000
-	namesLimit   = 60_000
-	commentLimit = 1500
-	commentCount = 100
+	// Each reader is a process of its own on the user's computer.
+	readersAtOnce = 3
+	guidesLimit   = 120_000
+	firstLook     = 12_000
+	namesLimit    = 60_000
+	commentLimit  = 1500
+	commentCount  = 100
 )
 
 // guidance is what the user wants a review to follow, besides the repository's own.
@@ -101,73 +102,119 @@ const (
 	other intent = "other"
 )
 
-// review also returns the patches of a large pull request that the agent did not read.
-func (a agent) review(ctx context.Context, pull pullRequest, copied checkout, wanted guidance) (findings []Finding, unread []string, err error) {
+// coverage is what a review left out: files that no reader finished, and data of which
+// only the start was shown.
+type coverage struct{ unread, data []string }
+
+func (a agent) review(ctx context.Context, pull pullRequest, copied checkout, wanted guidance) (findings []Finding, read coverage, err error) {
 	if len(copied.diff) > diffLimit {
-		return nil, nil, errTooLarge
+		return nil, read, errTooLarge
 	}
 	ctx, cancel := context.WithTimeout(ctx, reviewTimeout+time.Duration(pull.ChangedLines)*timePerLine)
 	defer cancel()
 	if err := a.checkAccess(ctx, copied.folder); err != nil {
-		return nil, nil, err
+		return nil, read, err
 	}
 	standards, rules, err := a.standards(ctx, pull, copied, wanted)
 	if err != nil {
-		return nil, nil, err
+		return nil, read, err
 	}
-	task, diff := a.instructions("review"), copied.diff
-	// One reader misses what another finds. A large pull request has its subagents.
-	focuses := []string{instructions("look-input"), instructions("look-state")}
+	task := a.instructions("review") + "\n" + standards
+	sections, data := copied.sections()
+	read.data = data
+	diff := copied.joined(sections)
+	left, err := copied.leftovers(sections)
+	if err != nil {
+		return nil, read, err
+	}
 	var written patches
+	if len(diff) > partLimit {
+		// After the search, which would find the removed lines in them.
+		if written, err = copied.writePatches(sections); err != nil {
+			return nil, read, err
+		}
+	}
+	overview := ""
 	if len(diff) > inlineLimit {
-		if written, err = copied.writePatches(); err != nil {
-			return nil, nil, err
-		}
-		if err := os.WriteFile(filepath.Join(copied.folder, written.folder, "standards.md"), []byte(task+"\n"+standards), 0o600); err != nil {
-			return nil, nil, err
-		}
-		focuses = []string{strings.NewReplacer("{folder}", written.folder, "{count}", strconv.Itoa(len(written.names)), "{last}", written.names[len(written.names)-1]).Replace(instructions("large"))}
+		overview = strings.NewReplacer("{folder}", written.folder, "{count}", strconv.Itoa(len(written.names)), "{last}", written.names[len(written.names)-1]).Replace(instructions("large")) + "\n"
 		diff = fmt.Sprintf("It is in the folder %s. Its index.txt says which patch has which file.", written.folder)
 	}
 	subject := describe(pull, copied, diff)
-	reports, unread, err := a.read(ctx, copied.folder, task+"\n"+standards, subject, focuses, written.names)
-	if err != nil {
-		return nil, nil, err
+	// One reader misses what another finds.
+	readings := []reading{
+		{by: a, prompt: task + "\n" + overview + instructions("look-input") + "\n" + subject},
+		{by: a, prompt: task + "\n" + overview + instructions("look-state") + "\n" + subject},
 	}
+	helper := a.helper()
+	helperTask := helper.instructions("review") + "\n" + standards
+	for _, part := range written.parts {
+		readings = append(readings, reading{by: helper, files: part.files, prompt: helperTask + "\n" + instructions("part") + "\n" + describe(pull, copied, part.diff)})
+	}
+	if len(left) > 0 {
+		readings = append(readings, reading{by: helper, prompt: helperTask + "\n" + instructions("leftovers") + "\n" + listOf(left) + "\n" + describe(pull, copied, shortened(diff, firstLook))})
+	}
+	reports, unread, err := readAll(ctx, copied.folder, readings)
+	if err != nil {
+		return nil, read, err
+	}
+	read.unread = unread
 	findings, err = a.confirm(ctx, rules.proven(reports, copied), copied, standards, subject, pull.Comments)
-	return findings, unread, err
+	return findings, read, err
 }
 
-// read has one agent for each focus read the pull request, all at the same time.
-func (a agent) read(ctx context.Context, folder, task, subject string, focuses, patches []string) (reports []reported, unread []string, err error) {
-	answers := make([]struct {
-		Findings []reported
-		NotRead  []string `json:"not_read"`
-	}, len(focuses))
-	failures := make([]error, len(focuses))
+// reading is one reader's share of a review. The files are those that nobody else
+// is sure to read.
+type reading struct {
+	by     agent
+	prompt string
+	files  []string
+}
+
+// helper does the work that needs care more than thought. The reviewer's own model does
+// it one effort step lower, another model with the effort that the user chose. Whatever
+// it reports is checked by the reviewer.
+func (a agent) helper() agent {
+	efforts := []string{"low", "medium", "high", "xhigh", "max"}
+	if a.helperModel != "" && a.helperModel != a.model {
+		a.model = a.helperModel
+	} else if at := slices.Index(efforts, a.effort); at > 0 {
+		a.effort = efforts[at-1]
+	}
+	a.searches = false
+	return a
+}
+
+// readAll runs a few readers at a time. One that fails by itself leaves its files
+// unread, while a limit, a missing login or a lost connection ends the review.
+func readAll(ctx context.Context, folder string, readings []reading) (reports []reported, unread []string, err error) {
+	answers := make([]struct{ Findings []reported }, len(readings))
+	failures := make([]error, len(readings))
+	free := make(chan struct{}, readersAtOnce)
 	var readers sync.WaitGroup
-	for i, focus := range focuses {
+	for i, one := range readings {
 		readers.Go(func() {
-			failures[i] = a.ask(ctx, folder, task+"\n"+focus+"\n"+subject, findingsSchema, &answers[i])
+			free <- struct{}{}
+			defer func() { <-free }()
+			failures[i] = one.by.ask(ctx, folder, one.prompt, findingsSchema, &answers[i])
 		})
 	}
 	readers.Wait()
-	if err := cmp.Or(failures...); err != nil {
-		return nil, nil, err
-	}
-	for _, answer := range answers {
-		for _, report := range answer.Findings[:min(len(answer.Findings), findingLimit)] {
+	for i, failure := range failures {
+		switch {
+		case failure == nil:
+		case len(readings[i].files) == 0 || ctx.Err() != nil || errors.Is(failure, errAgentLimit) || errors.Is(failure, errAgentSignedOut) || errors.Is(failure, errOffline):
+			return nil, nil, failure
+		default:
+			unread = append(unread, readings[i].files...)
+		}
+		for _, report := range answers[i].Findings[:min(len(answers[i].Findings), findingLimit)] {
 			if !slices.Contains(reports, report) {
 				reports = append(reports, report)
 			}
 		}
-		for _, name := range patches {
-			if slices.ContainsFunc(answer.NotRead, func(unread string) bool { return strings.HasSuffix(unread, name) }) {
-				unread = append(unread, name)
-			}
-		}
 	}
-	return reports, unread, nil
+	slices.Sort(unread)
+	return reports, slices.Compact(unread), nil
 }
 
 // standards are everything that the review follows, chosen by a first look at the
@@ -244,7 +291,7 @@ func (a agent) scope(ctx context.Context, pull pullRequest, copied checkout, wan
 	for _, guide := range copied.guides {
 		if !guide.isAlways {
 			beginning, _, _ := strings.Cut(strings.TrimSpace(guide.text), "\n\n")
-			fmt.Fprintf(&offer, "- %s: %s\n", guide.path, shortened(strings.Join(strings.Fields(beginning), " "), 200))
+			fmt.Fprintf(&offer, "- %s (%d KB): %s\n", guide.path, len(guide.text)/1000+1, shortened(strings.Join(strings.Fields(beginning), " "), 200))
 		}
 	}
 	offer.WriteString("\n# What the person you review for cares about\n\n")
@@ -260,6 +307,14 @@ func (a agent) scope(ctx context.Context, pull pullRequest, copied checkout, wan
 	topics := slices.DeleteFunc(slices.Clone(wanted.Topics), func(topic preferences.ReviewTopic) bool {
 		return !slices.Contains(picked.Packs, topic.Pack+"/"+topic.Topic)
 	})
+	// What does not fit falls off the end, so the order is by importance.
+	place := func(guide guide) int {
+		if guide.isAlways {
+			return -1
+		}
+		return slices.Index(picked.Guides, guide.path)
+	}
+	slices.SortStableFunc(copied.guides, func(a, b guide) int { return cmp.Compare(place(a), place(b)) })
 	size := 0
 	guides := slices.DeleteFunc(slices.Clone(copied.guides), func(guide guide) bool {
 		if !guide.isAlways && !slices.Contains(picked.Guides, guide.path) || size+len(guide.text) > guidesLimit {

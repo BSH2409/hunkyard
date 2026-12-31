@@ -111,6 +111,18 @@ func listed(findings []Finding) string {
 	return strings.Join(lines, "\n")
 }
 
+func namesOf(files []string) string {
+	var names []string
+	for _, file := range files[:min(len(files), listedFindings)] {
+		names = append(names, "`"+strings.ReplaceAll(file, "`", "")+"`")
+	}
+	text := strings.Join(names, ", ")
+	if more := len(files) - len(names); more > 0 {
+		text += fmt.Sprintf(" and %d more", more)
+	}
+	return text
+}
+
 func (f Finding) isRaised() bool { return f.RaisedIn != "" }
 
 func (f Finding) place() string {

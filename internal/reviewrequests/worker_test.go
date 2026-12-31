@@ -595,13 +595,15 @@ func TestATooLargeDiffIsToldAtOnce(t *testing.T) {
 
 func TestTheMessageTellsWhatWasNotRead(t *testing.T) {
 	d := startDesk(t, posting)
-	head := d.repository.commit(map[string]string{"cart.go": "package cart\n" + strings.Repeat("// a comment\n", inlineLimit/10)})
+	head := d.repository.commit(map[string]string{"corpus.json": strings.Repeat(strings.Repeat("A", 1000)+"\n", 100)})
 	d.github.change(func(state *fakeGitHub) { state.Pulls[0].Head = head })
-	d.agent.answer("findings", `{"findings":[],"not_read":["0001.patch"]}`)
 	d.run()
-	d.expect("Partly reviewed")
-	if !strings.Contains(d.messages[0], "1 of the pieces of its diff") {
+	d.expect("Ready to approve")
+	if !strings.Contains(d.messages[0], "only looked at the start of `corpus.json`") {
 		t.Errorf("message %q", d.messages)
+	}
+	if text := namesOf([]string{"a", "b", "c", "d", "e", "f", "g"}); text != "`a`, `b`, `c`, `d`, `e` and 2 more" {
+		t.Errorf("%q", text)
 	}
 }
 

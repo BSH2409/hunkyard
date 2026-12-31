@@ -51,15 +51,15 @@ func TestTheModelsOfAnAgentStartWithItsDefault(t *testing.T) {
 	t.Cleanup(func() { config.AdviserModels["codex"] = builtIn; clear(config.ModelNotes) })
 	codex := startAgent(t, "codex")
 	codex.answer("models", "an older Codex has no such command")
-	if choices := ModelChoices("codex"); len(choices) != len(builtIn) || choices[0] != (tools.Choice{Value: "gpt-6.2-sol", Detail: "default"}) {
+	if choices := ModelChoices("codex", "gpt-6.2-sol"); len(choices) != len(builtIn) || choices[0] != (tools.Choice{Value: "gpt-6.2-sol", Detail: "default"}) {
 		t.Errorf("without an answer: %+v", choices)
 	}
 	codex.answer("models", `{"models":[{"slug":"gpt-new","description":"The newest.","visibility":"list"},{"slug":"gpt-internal","visibility":"hide"},{"slug":"gpt-6.2-sol","description":"Everyday work.","visibility":"list"}]}`)
 	want := []tools.Choice{{Value: "gpt-6.2-sol", Detail: "default. Everyday work."}, {Value: "gpt-new", Detail: "The newest."}}
-	if choices := ModelChoices("codex"); !slices.Equal(choices, want) {
+	if choices := ModelChoices("codex", "gpt-6.2-sol"); !slices.Equal(choices, want) {
 		t.Errorf("codex: %+v", choices)
 	}
-	if choices := ModelChoices("claude"); len(choices) < 2 || choices[0] != (tools.Choice{Value: "claude-opus-5-5", Detail: "default"}) {
+	if choices := ModelChoices("claude", "claude-opus-5-5"); len(choices) < 2 || choices[0] != (tools.Choice{Value: "claude-opus-5-5", Detail: "default"}) {
 		t.Errorf("claude: %+v", choices)
 	}
 }

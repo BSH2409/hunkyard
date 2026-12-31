@@ -302,7 +302,7 @@ func (m Model) progress() string {
 		return "Sending a test message…"
 	case m.running.lists == tools.ReviewRepositories:
 		return "Reading your repositories from GitHub…"
-	case m.running.lists == tools.ReviewModel:
+	case m.running.lists == tools.ReviewModel || m.running.lists == tools.ReviewHelperModel:
 		return "Reading the models of the agent…"
 	case m.running.lists != "":
 		return "Reading your accounts from gh…"

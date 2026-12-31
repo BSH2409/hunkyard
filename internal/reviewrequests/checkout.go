@@ -38,15 +38,17 @@ type guide struct {
 
 const (
 	guideLimit      = 60_000
+	linkedGuides    = 150
 	checkoutTimeout = 20 * time.Minute
 )
 
 var (
 	objectID         = regexp.MustCompile(`^[0-9a-f]{40,64}$`)
 	gitLoginFailure  = regexp.MustCompile(`(?i)authentication failed|could not read username|invalid username or token`)
-	rootGuides       = []string{".github/copilot-instructions.md", ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md"}
+	rootGuides       = []string{".github/copilot-instructions.md", ".github/CONTRIBUTING.md", "docs/CONTRIBUTING.md", ".cursorrules", "STYLEGUIDE.md", "STYLE_GUIDE.md", "CODE_REVIEW.md"}
 	folderGuides     = []string{"AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "REVIEW.md"}
-	selectableGuides = regexp.MustCompile(`^\.(?:agents|claude)/skills/[^/]+/SKILL\.md$|^\.claude/rules/.+\.md$|^\.github/instructions/.+\.md$`)
+	selectableGuides = regexp.MustCompile(`^\.(?:agents|claude)/skills/[^/]+/SKILL\.md$|^\.claude/rules/.+\.md$|^\.github/instructions/.+\.md$|^\.cursor/rules/.+\.mdc?$`)
+	guideLink        = regexp.MustCompile(`[\w.-]+(?:/[\w.-]+)*\.mdc?\b`)
 )
 
 // gitCopy runs Git on a private clone. The user's own Git settings stay out, so
@@ -162,26 +164,60 @@ func (g gitCopy) guides(ctx context.Context, commit string, files []string) ([]g
 	if err != nil {
 		return nil, err
 	}
-	near := map[string]bool{".": true}
-	for _, file := range files {
-		for folder := path.Dir(file); !near[folder]; folder = path.Dir(folder) {
-			near[folder] = true
-		}
-	}
+	near := foldersAbove(files)
 	var guides []guide
+	unread := map[string]bool{}
+	take := func(name string, isAlways bool) error {
+		text, err := g.run(ctx, "cat-file", "blob", commit+":"+name)
+		delete(unread, name)
+		guides = append(guides, guide{path: name, text: shortened(string(text), guideLimit), isAlways: isAlways})
+		return err
+	}
 	for entry := range strings.SplitSeq(string(tree), "\x00") {
 		details, name, _ := strings.Cut(entry, "\t")
-		isFolderGuide := slices.Contains(folderGuides, path.Base(name))
 		// A link has mode 120000.
-		if !strings.HasPrefix(details, "100") || !isFolderGuide && !slices.Contains(rootGuides, name) && !selectableGuides.MatchString(name) {
+		if !strings.HasPrefix(details, "100") {
 			continue
 		}
-		text, err := g.run(ctx, "cat-file", "blob", commit+":"+name)
-		if err != nil {
-			return nil, err
+		unread[name] = true
+		isAlways := slices.Contains(rootGuides, name) || slices.Contains(folderGuides, path.Base(name)) && near[path.Dir(name)]
+		if isAlways || slices.Contains(folderGuides, path.Base(name)) || selectableGuides.MatchString(name) {
+			if err := take(name, isAlways); err != nil {
+				return nil, err
+			}
 		}
-		isAlways := slices.Contains(rootGuides, name) || isFolderGuide && near[path.Dir(name)]
-		guides = append(guides, guide{path: name, text: shortened(string(text), guideLimit), isAlways: isAlways})
+	}
+	// Guidance is often split up, so that one file only names the others. The loop
+	// also reaches the guides that it adds itself.
+	limit := len(guides) + linkedGuides
+	for at := 0; at < len(guides); at++ {
+		for _, name := range guides[at].links() {
+			if !unread[name] || len(guides) == limit {
+				continue
+			}
+			if err := take(name, false); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return guides, nil
+}
+
+func foldersAbove(files []string) map[string]bool {
+	above := map[string]bool{".": true}
+	for _, file := range files {
+		for folder := path.Dir(file); !above[folder]; folder = path.Dir(folder) {
+			above[folder] = true
+		}
+	}
+	return above
+}
+
+// links are the Markdown files that the guide names, from the root or from its own folder.
+func (g guide) links() []string {
+	var names []string
+	for _, link := range guideLink.FindAllString(g.text, -1) {
+		names = append(names, path.Clean(link), path.Join(path.Dir(g.path), link))
+	}
+	return names
 }

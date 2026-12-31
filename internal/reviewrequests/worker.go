@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	reviewTimeout   = 20 * time.Minute
+	reviewTimeout   = 30 * time.Minute
 	timePerLine     = 60 * time.Millisecond // 100,000 lines get two hours
 	costlyRun       = 5 * time.Minute
 	retryDelay      = 30 * time.Minute
@@ -302,14 +302,14 @@ func (w *worker) review(ctx context.Context, record Record) error {
 	if pull.Comments, err = signedIn.comments(ctx, record.Repository, record.Number); err != nil {
 		return err
 	}
-	findings, unread, err := w.agent.review(ctx, pull, copied, wanted)
+	findings, read, err := w.agent.review(ctx, pull, copied, wanted)
 	if err != nil {
 		return err
 	}
 	if err := stored(changePollState(w.home, func(state *pollState) { state.AgentProblem = "" })); err != nil {
 		return err
 	}
-	return w.deliver(ctx, signedIn, record, pull, copied, findings, unread)
+	return w.deliver(ctx, signedIn, record, pull, copied, findings, read)
 }
 
 // latestIntent is what the newest request wants. A reviewer request always asks.
@@ -393,7 +393,7 @@ func guidanceFor(repository string, files []string) (guidance, error) {
 }
 
 // deliver looks again at what happened during the review before it posts.
-func (w *worker) deliver(ctx context.Context, signedIn account, record Record, reviewed pullRequest, copied checkout, findings []Finding, unread []string) error {
+func (w *worker) deliver(ctx context.Context, signedIn account, record Record, reviewed pullRequest, copied checkout, findings []Finding, read coverage) error {
 	records, err := w.store.all()
 	if err != nil {
 		return stored(err)
@@ -430,16 +430,19 @@ func (w *worker) deliver(ctx context.Context, signedIn account, record Record, r
 			record.retry(time.Time{})
 		}))
 	}
-	return w.conclude(ctx, signedIn, record, reviewed, pull, copied, findings, unread, switches.IsOptionOn(tools.ReviewPosts))
+	return w.conclude(ctx, signedIn, record, reviewed, pull, copied, findings, read, switches.IsOptionOn(tools.ReviewPosts))
 }
 
 // conclude posts the review when posts is on, and leaves the message to send.
-func (w *worker) conclude(ctx context.Context, signedIn account, record Record, reviewed, pull pullRequest, copied checkout, findings []Finding, unread []string, posts bool) error {
+func (w *worker) conclude(ctx context.Context, signedIn account, record Record, reviewed, pull pullRequest, copied checkout, findings []Finding, read coverage, posts bool) error {
 	var notes []string
 	status := readyToApprove
-	if len(unread) > 0 {
+	if len(read.unread) > 0 {
 		status = partlyReviewed
-		notes = append(notes, fmt.Sprintf("I did not get through all of it: %d of the pieces of its diff are not reviewed. Look at the rest yourself.", len(unread)))
+		notes = append(notes, fmt.Sprintf("I did not get through all of it. Look at %s yourself.", namesOf(read.unread)))
+	}
+	if len(read.data) > 0 {
+		notes = append(notes, fmt.Sprintf("I only looked at the start of %s, which seems to be recorded data or generated code.", namesOf(read.data)))
 	}
 	if !slices.ContainsFunc(findings, Finding.isBlocking) {
 		if status == readyToApprove && slices.ContainsFunc(findings, Finding.isDoubtfulProblem) {

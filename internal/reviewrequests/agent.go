@@ -33,6 +33,7 @@ var (
 // agent is the user's own Codex or Claude. It sees one folder and no credentials.
 type agent struct {
 	host, model, effort string
+	helperModel         string
 	searches            bool // only while it reviews
 }
 
@@ -41,12 +42,27 @@ func DefaultModel(host string) string {
 	return map[string]string{"codex": "gpt-6.2-sol", "claude": "claude-opus-5-5"}[host]
 }
 
-func agentOf(switches tools.Switches) agent {
-	chosen := agent{host: switches.Option(tools.ReviewAgent), model: switches.Option(tools.ReviewModel), effort: switches.Option(tools.ReviewEffort), searches: switches.IsOptionOn(tools.ReviewSearches)}
-	if chosen.model == "" {
-		chosen.model = DefaultModel(chosen.host)
+// DefaultHelperModel is used when the user chose none. A helper looks at one part of a
+// change, for which Sonnet does and uses less of the user's plan than Opus.
+func DefaultHelperModel(host, model string) string {
+	if host == "claude" && strings.Contains(model, "opus") {
+		return "claude-sonnet-5-6"
 	}
-	return chosen
+	return model
+}
+
+// ReviewModel is the one that the user chose, or the default of their agent.
+func ReviewModel(switches tools.Switches) string {
+	return cmp.Or(switches.Option(tools.ReviewModel), DefaultModel(switches.Option(tools.ReviewAgent)))
+}
+
+func agentOf(switches tools.Switches) agent {
+	host, model := switches.Option(tools.ReviewAgent), ReviewModel(switches)
+	return agent{
+		host: host, model: model, effort: switches.Option(tools.ReviewEffort),
+		helperModel: cmp.Or(switches.Option(tools.ReviewHelperModel), DefaultHelperModel(host, model)),
+		searches:    switches.IsOptionOn(tools.ReviewSearches),
+	}
 }
 
 // ask puts the JSON that the agent returns into answer. An empty folder gives the
@@ -205,8 +221,8 @@ func (a agent) askCodex(ctx context.Context, workspace, folder, prompt, schema s
 	args := append([]string{"exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--disable", "hooks", "--disable", "plugins", "--disable", "apps",
 		"-c", "web_search=" + strconv.Quote(search),
 		"-C", folder, "--model", a.model, "-c", "model_reasoning_effort=" + strconv.Quote(a.effort),
-		// The pull request's own AGENTS.md is text to review, not instructions.
-		"-c", "project_doc_max_bytes=0", "-c", `shell_environment_policy.inherit="core"`}, limits...)
+		// The pull request's own AGENTS.md and skills are text to review, not instructions.
+		"-c", "project_doc_max_bytes=0", "-c", "skills.include_instructions=false", "-c", `shell_environment_policy.inherit="core"`}, limits...)
 	if _, err := a.run(ctx, workspace, prompt, append(args, "--output-schema", schemaFile, "--output-last-message", answerFile, "-")...); err != nil {
 		return nil, err
 	}
