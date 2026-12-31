@@ -19,7 +19,7 @@ func Handle(home string, call toolhooks.Call) (toolhooks.Reply, error) {
 	if err != nil {
 		return toolhooks.Reply{}, err
 	}
-	user := userFiles{protected: switches.List(tools.SecretGuardProtect), allowed: switches.List(tools.SecretGuardAllow)}
+	user := userPatterns{protected: switches.List(tools.SecretGuardProtect), allowed: switches.List(tools.SecretGuardAllow)}
 	subject, files := call.Command(), []namedFile(nil)
 	if subject != "" {
 		commands := shellscript.Read(subject)
@@ -32,7 +32,7 @@ func Handle(home string, call toolhooks.Call) (toolhooks.Reply, error) {
 	}
 	for _, file := range files {
 		if secret := user.secretOf(file); secret != "" {
-			return denials.Deny(home, call, subject, fmt.Sprintf("%s holds %s", file.name, secret))
+			return denials.DenyUnlessAllowed(home, call, subject, fmt.Sprintf("%s holds %s", file.name, secret))
 		}
 	}
 	return toolhooks.Reply{}, nil
@@ -40,7 +40,7 @@ func Handle(home string, call toolhooks.Call) (toolhooks.Reply, error) {
 
 // filesOfTool reads the input of Claude Code's Read and Grep. A Grep that only
 // lists or counts files shows no line of them.
-func (u userFiles) filesOfTool(call toolhooks.Call) (subject string, files []namedFile) {
+func (u userPatterns) filesOfTool(call toolhooks.Call) (subject string, files []namedFile) {
 	var input struct {
 		FilePath   string `json:"file_path"`
 		Path       string `json:"path"`

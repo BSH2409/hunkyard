@@ -156,7 +156,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if command == "maintain" && (auto && (dry || modeCount > 1) || !auto && (modeCount != 1 || polishNow || polishAll || background) || background && (due || polishAll || proposalPath != "")) {
 		return usage("LearnPreferences::CLIUsageError")
 	}
-	if command == "maintain" && onlyJob != "" && (!auto || background || !slices.Contains(autoJobNames(), onlyJob)) {
+	if command == "maintain" && onlyJob != "" && (!auto || background || !slices.Contains(jobsRunnableAlone(), onlyJob)) {
 		return usage("LearnPreferences::CLIUsageError")
 	}
 	if command == "capture" {
@@ -569,7 +569,7 @@ func runGuardCheck(args []string, stdout io.Writer) int {
 		text = strings.Join(quoted, " ")
 	}
 	result := map[string]any{"status": "success", "blocked": false}
-	if runsPreferenceOverride(text) {
+	if runsUserOnlyCommand(text) {
 		result["blocked"], result["reason"] = true, "only the user can grant preference overrides"
 	} else if actions := gitActions(text); len(actions) > 0 {
 		if verdict := s.evaluateCommand(s.loadGuards(), actions, text, *cwd, sessionState{}, "", false); verdict.blocked {

@@ -31,9 +31,9 @@ func runReviewRequestsPoll([]string) {
 	if err != nil {
 		failReviewRequests(err)
 	}
-	second := time.Now().Add(reviewrequests.PollInterval)
+	secondPollAt := time.Now().Add(reviewrequests.PollInterval)
 	err = pollReviewRequests(home)
-	time.Sleep(time.Until(second))
+	time.Sleep(time.Until(secondPollAt))
 	if err = errors.Join(err, pollReviewRequests(home)); err != nil {
 		failReviewRequests(err)
 	}
@@ -100,7 +100,7 @@ func switchReviewRequests(home string, on bool) error {
 	}
 	// Switching on what is on already must not skip the requests of today.
 	if !switches.IsOn(tools.Claude, tools.ReviewRequests) {
-		if err := reviewrequests.Begin(home, switches.List(tools.ReviewAccounts), time.Now()); err != nil {
+		if err := reviewrequests.CountFrom(home, switches.List(tools.ReviewAccounts), time.Now()); err != nil {
 			return err
 		}
 	}

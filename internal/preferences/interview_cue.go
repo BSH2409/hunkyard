@@ -23,10 +23,10 @@ var (
 	declinesInterview = regexp.MustCompile(`(?i)\b(?:no need|don'?t|do not|not|never|without|stop)\b[^.!?\n]{0,20}\b` + interviewWords +
 		`|\bbrainstorm (?:[\w'’-]+ ){0,3}(?:names?|titles?)\b|\bdiscuss why\b`)
 	changeRequest = regexp.MustCompile(`(?i)\b(?:add|build|change|convert|create|design|develop|extend|implement|improve|integrate|introduce|make|migrate|move|redesign|refactor|remove|rename|replace|rework|rewrite|split|support|write)\b`)
-	// otherRequest opens a prompt that an interview would only delay.
-	otherRequest     = regexp.MustCompile(`(?i)^(?:(?:please|can you|could you|will you|would you)\s+)*(?:why|what|how|when|where|who|which|is|are|does|did|was|were|should|explain|tell me|review|check|look|investigate|debug|fix)\b`)
-	refusesQuestions = regexp.MustCompile(`(?i)\b(?:no|without|don'?t ask|do not ask)\b[^.\n]{0,20}\bquestions?\b`)
-	endsInterview    = regexp.MustCompile(`(?i)^(?:(?:ok|okay|yes|great)[,.]?\s+)?(?:(?:go ahead|proceed|stop asking|(?:just )?(?:build|do) it)\b|(?:go|start|stop|enough|that'?s enough)\s*(?:$|[.,!;:\n]))`)
+	// questionOrReviewOpening opens a prompt that an interview would only delay.
+	questionOrReviewOpening = regexp.MustCompile(`(?i)^(?:(?:please|can you|could you|will you|would you)\s+)*(?:why|what|how|when|where|who|which|is|are|does|did|was|were|should|explain|tell me|review|check|look|investigate|debug|fix)\b`)
+	refusesQuestions        = regexp.MustCompile(`(?i)\b(?:no|without|don'?t ask|do not ask)\b[^.\n]{0,20}\bquestions?\b`)
+	endsInterview           = regexp.MustCompile(`(?i)^(?:(?:ok|okay|yes|great)[,.]?\s+)?(?:(?:go ahead|proceed|stop asking|(?:just )?(?:build|do) it)\b|(?:go|start|stop|enough|that'?s enough)\s*(?:$|[.,!;:\n]))`)
 )
 
 // interviewCue also notes in state whether an interview is open, which the caller
@@ -41,8 +41,8 @@ func (s *Store) interviewCue(authored string, payload map[string]any, state *ses
 	}
 	words := len(strings.Fields(authored))
 	isLongChange := !state.HasInterviewed && switches.IsOptionOn(tools.DevilsAdvocateLongRequests) &&
-		words >= switches.Number(tools.DevilsAdvocateWords) && words <= longestRestatedPrompt &&
-		changeRequest.MatchString(authored) && !otherRequest.MatchString(authored) && !refusesQuestions.MatchString(authored)
+		words >= switches.Number(tools.DevilsAdvocateWords) && words <= longestRestatedWords &&
+		changeRequest.MatchString(authored) && !questionOrReviewOpening.MatchString(authored) && !refusesQuestions.MatchString(authored)
 	if !isAsked && !isLongChange || s.isScriptedPrompt(payload) {
 		return ""
 	}

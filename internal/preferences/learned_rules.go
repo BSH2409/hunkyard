@@ -16,10 +16,10 @@ import (
 // before it, a lower threshold gained about 0.02 F1 and lost precision, and
 // a lower limit lost F1.
 const (
-	learnedThreshold = 0.40
-	learnedLimit     = 8
-	learnedNearest   = 3
-	learnedMinimum   = 60
+	learnedThreshold  = 0.40
+	learnedLimit      = 8
+	learnedNearest    = 3
+	learnedMinPrompts = 60
 )
 
 // Weights are fitted on rates and similarities taken from the other folds'
@@ -55,11 +55,11 @@ type ruleVerdicts struct {
 	Irrelevant []string `json:"irrelevant,omitempty"`
 }
 
-func gatherEvidence(prompts []loggedPrompt, judgements map[string]ruleJudgement, encoded map[string][]float32, now time.Time) judgedEvidence {
+func gatherEvidence(prompts []loggedPrompt, judgements map[string]promptVerdict, encoded map[string][]float32, now time.Time) judgedEvidence {
 	evidence := judgedEvidence{Rates: countRelevance(prompts, judgements, now), Verdicts: map[string]ruleVerdicts{}, vectors: encoded}
 	for _, prompt := range prompts {
 		judgement := judgements[prompt.ID]
-		for _, id := range judgedPicks(prompt, judgement) {
+		for _, id := range judgedOffers(prompt, judgement) {
 			verdicts := evidence.Verdicts[id]
 			if slices.Contains(judgement.Relevant, id) {
 				verdicts.Relevant = append(verdicts.Relevant, prompt.ID)
@@ -150,12 +150,12 @@ func (m *learnedModel) pick(offered map[string][]string, kind, prompt string, ru
 
 // trainLearnedModel returns nil until there are enough judged prompts.
 // personal holds the current rules; one retired since is left out.
-func trainLearnedModel(prompts []loggedPrompt, judgements map[string]ruleJudgement, personal map[string]bool, now time.Time) *learnedModel {
+func trainLearnedModel(prompts []loggedPrompt, judgements map[string]promptVerdict, personal map[string]bool, now time.Time) *learnedModel {
 	prompts = slices.DeleteFunc(slices.Clone(prompts), func(prompt loggedPrompt) bool {
 		_, judged := judgements[prompt.ID]
 		return !judged
 	})
-	if len(prompts) < learnedMinimum {
+	if len(prompts) < learnedMinPrompts {
 		return nil
 	}
 	encoded := map[string][]float32{}
@@ -176,9 +176,9 @@ func trainLearnedModel(prompts []loggedPrompt, judgements map[string]ruleJudgeme
 		evidence := gatherEvidence(others, judgements, encoded, now)
 		for _, prompt := range folds[held] {
 			judgement := judgements[prompt.ID]
-			for _, id := range judgedPicks(prompt, judgement) {
+			for _, id := range judgedOffers(prompt, judgement) {
 				if own, current := personal[id]; current {
-					examples = append(examples, evidence.features(prompt.Picks, id, prompt.Kind, own, encoded[prompt.ID]))
+					examples = append(examples, evidence.features(prompt.Offered, id, prompt.Kind, own, encoded[prompt.ID]))
 					relevant = append(relevant, slices.Contains(judgement.Relevant, id))
 				}
 			}
@@ -194,9 +194,9 @@ func trainLearnedModel(prompts []loggedPrompt, judgements map[string]ruleJudgeme
 	}
 }
 
-// spread returns each feature's mean and standard deviation, or 1 for a
+// meansAndScales returns each feature's mean and standard deviation, or 1 for a
 // feature that never varies.
-func spread(examples [][]float64) (means, scales []float64) {
+func meansAndScales(examples [][]float64) (means, scales []float64) {
 	width, count := len(examples[0]), float64(len(examples))
 	means, scales = make([]float64, width), make([]float64, width)
 	for _, x := range examples {
@@ -220,7 +220,7 @@ func spread(examples [][]float64) (means, scales []float64) {
 // fitLogistic fits ridge logistic regression by Newton's method. The ridge
 // applies to standardized features and leaves the intercept free.
 func fitLogistic(examples [][]float64, positive []bool, ridge float64, steps int) (weights []float64, intercept float64) {
-	means, scales := spread(examples)
+	means, scales := meansAndScales(examples)
 	width := len(means)
 	fitted := make([]float64, width+1)
 	row := make([]float64, width+1)
@@ -307,7 +307,7 @@ func (s *Store) loadLearnedModel() *learnedModel {
 		return nil
 	}
 	var model learnedModel
-	if json.Unmarshal(data, &model) != nil || len(model.Weights) != learnedFeatures() {
+	if json.Unmarshal(data, &model) != nil || len(model.Weights) != learnedFeatureCount() {
 		return nil
 	}
 	data, err = regularFile(s.dataPath("rule-learning", "learned.bin"))
@@ -326,6 +326,6 @@ func (s *Store) loadLearnedModel() *learnedModel {
 }
 
 // A model trained by a build with other features is not read.
-func learnedFeatures() int {
+func learnedFeatureCount() int {
 	return len((&judgedEvidence{}).features(nil, "", "", false, nil))
 }

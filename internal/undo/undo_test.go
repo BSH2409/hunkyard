@@ -273,7 +273,7 @@ func TestACommandWithoutChangesKeepsNothing(t *testing.T) {
 	if ids := a.entryIDs(); len(ids) != 0 {
 		t.Errorf("entries = %v", ids)
 	}
-	if left, _ := filepath.Glob(filepath.Join(folder(a.home), "*", "running", "*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(undoFolder(a.home), "*", "running", "*")); len(left) != 0 {
 		t.Errorf("still running: %v", left)
 	}
 }
@@ -521,8 +521,8 @@ func TestLargeAndUnreadableFilesAreNamed(t *testing.T) {
 	}
 	id := a.mustRun("rm -f a large locked", 1)
 	summary, err := Find(a.home, id)
-	if err != nil || !slices.Equal(summary.NotRecorded, []Path{"large", "locked"}) {
-		t.Errorf("not recorded = %v, %v", summary.NotRecorded, err)
+	if err != nil || !slices.Equal(summary.Unrecorded, []Path{"large", "locked"}) {
+		t.Errorf("not recorded = %v, %v", summary.Unrecorded, err)
 	}
 	a.undo(id)
 }
@@ -704,7 +704,7 @@ func TestADamagedIndexIsRebuilt(t *testing.T) {
 	a := newAgent(t)
 	a.write("a", "a")
 	a.run("ls")
-	index, _ := filepath.Glob(filepath.Join(folder(a.home), "*", "git", "index"))
+	index, _ := filepath.Glob(filepath.Join(undoFolder(a.home), "*", "git", "index"))
 	if len(index) != 1 {
 		t.Fatalf("index = %v", index)
 	}
@@ -720,11 +720,11 @@ func TestSnapshotsArePrivate(t *testing.T) {
 	a := newAgent(t)
 	a.write("a", "a")
 	a.mustRun("rm a", 1)
-	info, err := os.Stat(folder(a.home))
+	info, err := os.Stat(undoFolder(a.home))
 	if err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("%v, %v", info.Mode(), err)
 	}
-	if out, err := exec.Command("grep", "-rl", "rm a", folder(a.home)).Output(); err == nil {
+	if out, err := exec.Command("grep", "-rl", "rm a", undoFolder(a.home)).Output(); err == nil {
 		t.Errorf("the command's text is in %s", out)
 	}
 }
@@ -799,7 +799,7 @@ func TestTheOldestEntriesMakeRoom(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := s.deleteObjects(entries, sizes, room.maxBytes); err != nil {
+		if err := s.dropOldestBeyond(entries, sizes, room.maxBytes); err != nil {
 			t.Fatal(err)
 		}
 		if got := a.entryIDs(); !slices.Equal(got, room.kept) {

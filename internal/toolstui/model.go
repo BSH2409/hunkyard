@@ -64,7 +64,7 @@ type Row struct {
 	Options   []OptionValue `json:"-"`
 }
 
-func (r Row) on(host tools.Host) (state HostState, hasSwitch bool) {
+func (r Row) forHost(host tools.Host) (state HostState, hasSwitch bool) {
 	if host == tools.Codex {
 		return r.Codex, r.IsOptionalInCodex
 	}
@@ -88,8 +88,8 @@ type Setup interface {
 // effect is what a key asks the loop to do.
 type effect struct {
 	quits bool
-	// lists is the key of the option whose choices to read.
-	lists string
+	// choicesFor is the key of the option whose choices to read.
+	choicesFor string
 	// option is the key of the option to set to text, before any switching.
 	option, text string
 	// switches turns the tool on or off.
@@ -232,7 +232,7 @@ func (m Model) browseTools(name string) (Model, *effect) {
 
 func (m Model) switchTool() (Model, *effect) {
 	row := m.selected()
-	state, hasSwitch := row.on(m.host)
+	state, hasSwitch := row.forHost(m.host)
 	if !hasSwitch || state.State == NotAvailable {
 		return m, nil
 	}
@@ -275,8 +275,8 @@ func (m Model) changeOption() (Model, *effect) {
 	if option.Kind == tools.ChoiceOption {
 		return m.started(effect{option: option.Key, text: option.nextChoice()})
 	}
-	if option.IsPicked {
-		return m.started(effect{lists: option.Key})
+	if option.HasPicker {
+		return m.started(effect{choicesFor: option.Key})
 	}
 	return m.openEditor(), nil
 }

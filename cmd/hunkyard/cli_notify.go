@@ -130,7 +130,7 @@ func startNotification(home, cwd string, message webhook.Message) error {
 	case !switches.IsOn(tools.Claude, tools.Notify):
 		return errors.New("notify is off. The user can switch it on: hunkyard tools on notify")
 	}
-	encoded, err := json.Marshal(fromSession(cwd, message))
+	encoded, err := json.Marshal(withOrigin(cwd, message))
 	if err != nil {
 		return err
 	}
@@ -195,7 +195,7 @@ func takeNotifyFailure(home string) string {
 	return string(failure)
 }
 
-func fromSession(cwd string, message webhook.Message) webhook.Message {
+func withOrigin(cwd string, message webhook.Message) webhook.Message {
 	message.Project, message.Branch = projectOf(cwd)
 	message.Thread = feedback.LaunchingSession()
 	return message
@@ -248,7 +248,7 @@ func toolsNotify(stdout io.Writer, home string, args []string) error {
 	case len(args) == 1 && args[0] == "--clear":
 		return tools.SetWebhook(tools.File(home), "")
 	case len(args) == 1 && !strings.HasPrefix(args[0], "-"):
-		if err := setWebhook(home, args[0]); err != nil {
+		if err := connectWebhook(home, args[0]); err != nil {
 			return err
 		}
 		fmt.Fprintln(stdout, "Sent a test message. Claude Code can now message you there.")
@@ -257,8 +257,8 @@ func toolsNotify(stdout io.Writer, home string, args []string) error {
 	return errToolsNotifyUsage
 }
 
-// setWebhook keeps an address only once it has taken a message.
-func setWebhook(home, address string) error {
+// connectWebhook keeps an address only once it has taken a message.
+func connectWebhook(home, address string) error {
 	address = strings.TrimSpace(address)
 	test := webhook.Message{Kind: webhook.Done, Title: "Notify is set up", Sections: []webhook.Section{
 		{Heading: "What comes here", Text: "Claude Code messages you here when it needs your answer, and when long work has finished or failed."},

@@ -34,9 +34,9 @@ type Changes struct {
 	Problem            string
 }
 
-// CurrentChanges leaves the process in the root of the folder's repository,
+// EnterRepository leaves the process in the root of the folder's repository,
 // because vcs works on the current directory.
-func CurrentChanges(folder string) Changes {
+func EnterRepository(folder string) Changes {
 	root, err := repositoryRoot(folder)
 	if err == nil {
 		err = os.Chdir(root)
@@ -92,10 +92,10 @@ func DeleteExpired(home string, now time.Time) error {
 
 func handoffFolder(home string) string { return filepath.Join(home, ".hunkyard", "handoffs") }
 
-var outsideFileNames = regexp.MustCompile(`[^A-Za-z0-9._]+`)
+var unsafeFileNameCharacters = regexp.MustCompile(`[^A-Za-z0-9._]+`)
 
 func fileName(session Session, now time.Time) string {
-	folder := outsideFileNames.ReplaceAllString(filepath.Base(session.Folder), "-")
+	folder := unsafeFileNameCharacters.ReplaceAllString(filepath.Base(session.Folder), "-")
 	folder = strings.Trim(folder[:min(len(folder), folderNameLength)], "-.")
 	// The end of an ID is random; a Codex ID starts with the time.
 	id := session.ID[max(0, len(session.ID)-shortIDLength):]

@@ -49,7 +49,7 @@ func (s *Store) offerRules(request promptRequest) (offered map[string][]string, 
 		}
 		return idsOf(rules)
 	}
-	ofType := func(kind string) []string { return absent(requestTypeSelection(request.rules, kind, request.repo)) }
+	ofType := func(kind string) []string { return absent(rulesForRequestType(request.rules, kind, request.repo)) }
 
 	pattern, _ := classifyRequest(request.authored, request.reply)
 	requestType = s.requestTypeOf(request.repo, request.authored, request.reply)
@@ -62,7 +62,7 @@ func (s *Store) offerRules(request promptRequest) (offered map[string][]string, 
 	}
 	if query := vectors.Encode(request.authored); query != nil {
 		offered[sourceNearestRules] = idsOf(s.nearestRules(request, options, query))
-		kind := neighbourType(s.labelledNeighbours(learningProjectKey(request.repo)), query)
+		kind := nearestPromptsType(s.labelledPromptVectors(learningProjectKey(request.repo)), query)
 		offered[sourceNearestPrompts] = ofType(kind)
 	}
 	if len(request.restored) > 0 {

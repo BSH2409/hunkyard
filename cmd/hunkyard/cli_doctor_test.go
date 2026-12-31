@@ -69,7 +69,7 @@ func writeFile(t *testing.T, path, text string) {
 
 func TestDoctorSetsUpAnEmptyHome(t *testing.T) {
 	_, setup := doctorHome(t)
-	for _, id := range []string{"claude_skill", "claude_hooks", checkTools, "codex_skill", "codex_hooks"} {
+	for _, id := range []string{"claude_skill", "claude_hooks", checkClaudeTools, "codex_skill", "codex_hooks"} {
 		check := checkNamed(t, setup, id)
 		if check.State != doctortui.Broken || check.Fix == nil {
 			t.Fatalf("%s before the fix: %+v", id, check)

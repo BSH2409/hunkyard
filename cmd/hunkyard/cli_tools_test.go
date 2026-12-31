@@ -19,7 +19,7 @@ import (
 
 func toolStates(t *testing.T, home string) map[string]toolstui.HostState {
 	t.Helper()
-	rows, err := hostTools{home}.Tools()
+	rows, err := toolsSetup{home}.Tools()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestToolsFollowThePlugin(t *testing.T) {
 func TestToolsJSONCarriesTheFailureAndTheState(t *testing.T) {
 	home := claudeHome(t)
 	var out bytes.Buffer
-	if reportTools(&out, &bytes.Buffer{}, hostTools{home}, errors.New("claude says no"), true) {
+	if reportTools(&out, &bytes.Buffer{}, toolsSetup{home}, errors.New("claude says no"), true) {
 		t.Fatal("a failure reported success")
 	}
 	var reply struct {
@@ -68,12 +68,12 @@ func TestDoctorFollowsTheToolsPlugin(t *testing.T) {
 	home := claudeHome(t)
 	check := func(want doctortui.State, detail string) {
 		t.Helper()
-		if got := toolsCheck(home); got.State != want || !strings.Contains(got.Detail, detail) {
+		if got := claudeToolsCheck(home); got.State != want || !strings.Contains(got.Detail, detail) {
 			t.Fatalf("check = %+v, want %s with %q", got, want, detail)
 		}
 	}
 	check(doctortui.Broken, "Not installed")
-	if err := (machineSetup{home: home}).Fix(checkTools); err != nil {
+	if err := (machineSetup{home: home}).Fix(checkClaudeTools); err != nil {
 		t.Fatal(err)
 	}
 	check(doctortui.Working, "always on")
@@ -92,7 +92,7 @@ func TestAToolThatIsOnButDoesNothingNeedsSetup(t *testing.T) {
 	repo := t.TempDir()
 	testutil.Git(t, repo, "init", "-q")
 	t.Chdir(repo)
-	setup := hostTools{home}
+	setup := toolsSetup{home}
 	if err := setup.Switch(tools.Claude, tools.TurnTests, true); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestToolsSetShowsAndChangesOptions(t *testing.T) {
 	set := func(args ...string) string {
 		t.Helper()
 		var out bytes.Buffer
-		if err := toolsSet(&out, hostTools{home}, args); err != nil {
+		if err := toolsSet(&out, toolsSetup{home}, args); err != nil {
 			return err.Error()
 		}
 		return strings.Join(strings.Fields(out.String()), " ")
@@ -151,7 +151,7 @@ func TestTheJSONForAgentsLeavesOptionsOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if !reportTools(&out, &bytes.Buffer{}, hostTools{home}, nil, true) || strings.Contains(out.String(), "fixture.pem") {
+	if !reportTools(&out, &bytes.Buffer{}, toolsSetup{home}, nil, true) || strings.Contains(out.String(), "fixture.pem") {
 		t.Errorf("%s", out.String())
 	}
 }
@@ -165,7 +165,7 @@ func TestDevilsAdvocateNeedsTheHooksAndNoPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	states := func() [2]toolstui.HostState {
-		rows, err := hostTools{home}.Tools()
+		rows, err := toolsSetup{home}.Tools()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -178,7 +178,7 @@ func TestDevilsAdvocateNeedsTheHooksAndNoPlugin(t *testing.T) {
 		return [2]toolstui.HostState{}
 	}
 	for _, host := range []tools.Host{tools.Claude, tools.Codex} {
-		if err := (hostTools{home}).Switch(host, tools.DevilsAdvocate, true); err == nil || !strings.Contains(err.Error(), "install-hook --host "+string(host)) {
+		if err := (toolsSetup{home}).Switch(host, tools.DevilsAdvocate, true); err == nil || !strings.Contains(err.Error(), "install-hook --host "+string(host)) {
 			t.Errorf("%s without the hooks: %v", host, err)
 		}
 	}
@@ -189,7 +189,7 @@ func TestDevilsAdvocateNeedsTheHooksAndNoPlugin(t *testing.T) {
 	testutil.WriteFile(t, filepath.Join(home, ".claude", "settings.json"), hooks)
 	testutil.WriteFile(t, filepath.Join(codexHome, "hooks.json"), hooks)
 	for _, host := range []tools.Host{tools.Claude, tools.Codex} {
-		if err := (hostTools{home}).Switch(host, tools.DevilsAdvocate, true); err != nil {
+		if err := (toolsSetup{home}).Switch(host, tools.DevilsAdvocate, true); err != nil {
 			t.Fatal(err)
 		}
 	}

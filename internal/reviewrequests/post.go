@@ -20,11 +20,11 @@ const (
 )
 
 var (
-	codeSpan   = regexp.MustCompile("(?s)```.*?```|`[^`\n]+`")
-	image      = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
-	link       = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
-	webAddress = regexp.MustCompile(`(?i)\b(?:https?://|www\.)\S+`)
-	mention    = regexp.MustCompile(`@[A-Za-z0-9][A-Za-z0-9/_-]*`)
+	codeSpan       = regexp.MustCompile("(?s)```.*?```|`[^`\n]+`")
+	imagePattern   = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
+	linkPattern    = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	webAddress     = regexp.MustCompile(`(?i)\b(?:https?://|www\.)\S+`)
+	mentionPattern = regexp.MustCompile(`@[A-Za-z0-9][A-Za-z0-9/_-]*`)
 )
 
 type reviewComment struct {
@@ -53,9 +53,9 @@ func (a account) requestChanges(ctx context.Context, repository string, number i
 	if !slices.ContainsFunc(findings, Finding.isBlocking) {
 		return "", withheld, nil
 	}
-	isOptional := map[bool]int{true: 0, false: 1}
+	rank := map[bool]int{true: 0, false: 1}
 	slices.SortStableFunc(findings, func(a, b Finding) int {
-		return cmp.Compare(isOptional[a.isBlocking()], isOptional[b.isBlocking()])
+		return cmp.Compare(rank[a.isBlocking()], rank[b.isBlocking()])
 	})
 	address, err := repositoryAddress(repository)
 	if err != nil {
@@ -170,11 +170,11 @@ func harmless(text string, limit int) string {
 		text += "\n```"
 	}
 	plain := func(part string) string {
-		part = image.ReplaceAllString(part, "$1")
-		part = link.ReplaceAllString(part, "$1")
+		part = imagePattern.ReplaceAllString(part, "$1")
+		part = linkPattern.ReplaceAllString(part, "$1")
 		part = webAddress.ReplaceAllString(part, "(link removed)")
 		part = strings.ReplaceAll(part, "<", "&lt;")
-		return mention.ReplaceAllString(part, "`$0`")
+		return mentionPattern.ReplaceAllString(part, "`$0`")
 	}
 	var safe strings.Builder
 	at := 0

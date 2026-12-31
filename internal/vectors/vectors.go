@@ -14,7 +14,7 @@ import (
 )
 
 //go:embed potion-base-8M.hyvec
-var table []byte
+var modelFile []byte
 
 // Model2Vec truncates at this length.
 const maxPieces = 512
@@ -37,25 +37,25 @@ var (
 
 func load() *model {
 	loadOnce.Do(func() {
-		if len(table) < 20 || string(table[:6]) != "HYVEC1" {
+		if len(modelFile) < 20 || string(modelFile[:6]) != "HYVEC1" {
 			return
 		}
 		m := model{
-			pieces:  int(binary.LittleEndian.Uint32(table[8:])),
-			dim:     int(binary.LittleEndian.Uint32(table[12:])),
-			unknown: int(binary.LittleEndian.Uint32(table[16:])),
+			pieces:  int(binary.LittleEndian.Uint32(modelFile[8:])),
+			dim:     int(binary.LittleEndian.Uint32(modelFile[12:])),
+			unknown: int(binary.LittleEndian.Uint32(modelFile[16:])),
 		}
 		at := 20
-		m.offsets = table[at : at+4*(m.pieces+1)]
+		m.offsets = modelFile[at : at+4*(m.pieces+1)]
 		at += len(m.offsets)
-		m.ids = table[at : at+4*m.pieces]
+		m.ids = modelFile[at : at+4*m.pieces]
 		at += len(m.ids)
 		textLen := int(binary.LittleEndian.Uint32(m.offsets[4*m.pieces:]))
-		m.text = table[at : at+textLen]
+		m.text = modelFile[at : at+textLen]
 		at += textLen
-		m.scales = table[at : at+4*m.pieces]
+		m.scales = modelFile[at : at+4*m.pieces]
 		at += len(m.scales)
-		m.weights = table[at : at+m.pieces*m.dim]
+		m.weights = modelFile[at : at+m.pieces*m.dim]
 		loaded = m
 	})
 	if loaded.pieces == 0 {

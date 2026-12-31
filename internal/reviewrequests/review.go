@@ -33,16 +33,16 @@ const (
 
 	findingLimit = 50
 	// Each reader is a process of its own on the user's computer.
-	readersAtOnce = 3
-	guidesLimit   = 120_000
-	firstLook     = 12_000
-	namesLimit    = 60_000
-	commentLimit  = 1500
-	commentCount  = 100
+	readersAtOnce  = 3
+	allGuidesLimit = 120_000
+	firstLook      = 12_000
+	namesLimit     = 60_000
+	commentLimit   = 1500
+	commentCount   = 100
 )
 
-// guidance is what the user wants a review to follow, besides the repository's own.
-type guidance struct {
+// userRules is what the user wants a review to follow, besides the repository's own.
+type userRules struct {
 	Rules   []preferences.ReviewRule
 	Topics  []preferences.ReviewTopic
 	rulesOf func([]preferences.ReviewTopic) ([]preferences.ReviewRule, error)
@@ -97,41 +97,41 @@ type reported struct {
 type intent string
 
 const (
-	asks  intent = "asks"
-	hold  intent = "hold"
-	other intent = "other"
+	intentAsks  intent = "asks"
+	intentHold  intent = "hold"
+	intentOther intent = "other"
 )
 
-// coverage is what a review left out: files that no reader finished, and data of which
+// gaps is what a review left out: files that no reader finished, and data of which
 // only the start was shown.
-type coverage struct{ unread, data []string }
+type gaps struct{ unread, data []string }
 
-func (a agent) review(ctx context.Context, pull pullRequest, copied checkout, wanted guidance) (findings []Finding, read coverage, err error) {
+func (a agent) review(ctx context.Context, pull pullRequest, copied checkout, wanted userRules) (findings []Finding, notRead gaps, err error) {
 	if len(copied.diff) > diffLimit {
-		return nil, read, errTooLarge
+		return nil, notRead, errTooLarge
 	}
 	ctx, cancel := context.WithTimeout(ctx, reviewTimeout+time.Duration(pull.ChangedLines)*timePerLine)
 	defer cancel()
 	if err := a.checkAccess(ctx, copied.folder); err != nil {
-		return nil, read, err
+		return nil, notRead, err
 	}
 	standards, rules, err := a.standards(ctx, pull, copied, wanted)
 	if err != nil {
-		return nil, read, err
+		return nil, notRead, err
 	}
 	task := a.instructions("review") + "\n" + standards
 	sections, data := copied.sections()
-	read.data = data
+	notRead.data = data
 	diff := copied.joined(sections)
 	left, err := copied.leftovers(sections)
 	if err != nil {
-		return nil, read, err
+		return nil, notRead, err
 	}
 	var written patches
 	if len(diff) > partLimit {
 		// After the search, which would find the removed lines in them.
 		if written, err = copied.writePatches(sections); err != nil {
-			return nil, read, err
+			return nil, notRead, err
 		}
 	}
 	overview := ""
@@ -151,15 +151,15 @@ func (a agent) review(ctx context.Context, pull pullRequest, copied checkout, wa
 		readings = append(readings, reading{by: helper, files: part.files, prompt: helperTask + "\n" + instructions("part") + "\n" + describe(pull, copied, part.diff)})
 	}
 	if len(left) > 0 {
-		readings = append(readings, reading{by: helper, prompt: helperTask + "\n" + instructions("leftovers") + "\n" + listOf(left) + "\n" + describe(pull, copied, shortened(diff, firstLook))})
+		readings = append(readings, reading{by: helper, prompt: helperTask + "\n" + instructions("leftovers") + "\n" + leftoverList(left) + "\n" + describe(pull, copied, shortened(diff, firstLook))})
 	}
 	reports, unread, err := readAll(ctx, copied.folder, readings)
 	if err != nil {
-		return nil, read, err
+		return nil, notRead, err
 	}
-	read.unread = unread
-	findings, err = a.confirm(ctx, rules.proven(reports, copied), copied, standards, subject, pull.Comments)
-	return findings, read, err
+	notRead.unread = unread
+	findings, err = a.confirm(ctx, rules.validFindings(reports, copied), copied, standards, subject, pull.Comments)
+	return findings, notRead, err
 }
 
 // reading is one reader's share of a review. The files are those that nobody else
@@ -219,7 +219,7 @@ func readAll(ctx context.Context, folder string, readings []reading) (reports []
 
 // standards are everything that the review follows, chosen by a first look at the
 // pull request.
-func (a agent) standards(ctx context.Context, pull pullRequest, copied checkout, wanted guidance) (string, ruleBook, error) {
+func (a agent) standards(ctx context.Context, pull pullRequest, copied checkout, wanted userRules) (string, ruleBook, error) {
 	topics, guides, err := a.scope(ctx, pull, copied, wanted)
 	if err != nil {
 		return "", ruleBook{}, err
@@ -275,7 +275,7 @@ func instructions(name string) string {
 }
 
 // scope takes a first look at the change and picks the packs and guides for it.
-func (a agent) scope(ctx context.Context, pull pullRequest, copied checkout, wanted guidance) ([]preferences.ReviewTopic, []guide, error) {
+func (a agent) scope(ctx context.Context, pull pullRequest, copied checkout, wanted userRules) ([]preferences.ReviewTopic, []guide, error) {
 	var offer strings.Builder
 	offer.WriteString("# Rule packs\n\n")
 	for _, topic := range wanted.Topics {
@@ -317,7 +317,7 @@ func (a agent) scope(ctx context.Context, pull pullRequest, copied checkout, wan
 	slices.SortStableFunc(copied.guides, func(a, b guide) int { return cmp.Compare(place(a), place(b)) })
 	size := 0
 	guides := slices.DeleteFunc(slices.Clone(copied.guides), func(guide guide) bool {
-		if !guide.isAlways && !slices.Contains(picked.Guides, guide.path) || size+len(guide.text) > guidesLimit {
+		if !guide.isAlways && !slices.Contains(picked.Guides, guide.path) || size+len(guide.text) > allGuidesLimit {
 			return true
 		}
 		size += len(guide.text)
@@ -365,9 +365,9 @@ type ruleBook struct {
 	byID   map[string]string
 }
 
-// proven keeps the findings about changed files that say what goes wrong, and cite
+// validFindings keeps the findings about changed files that say what goes wrong, and cite
 // no rule or a real one.
-func (b ruleBook) proven(reports []reported, copied checkout) []Finding {
+func (b ruleBook) validFindings(reports []reported, copied checkout) []Finding {
 	var findings []Finding
 	for _, report := range reports {
 		if !slices.Contains(copied.files, report.Path) || report.Kind != suggestion && strings.TrimSpace(report.Explanation) == "" {
@@ -375,7 +375,7 @@ func (b ruleBook) proven(reports []reported, copied checkout) []Finding {
 		}
 		finding := Finding{Path: report.Path, Line: max(report.Line, 0), Kind: report.Kind, Title: report.Title, Explanation: report.Explanation, Suggestion: report.Suggestion}
 		finding.Rule = b.byID[report.Rule]
-		if at := slices.IndexFunc(b.guides, func(guide guide) bool { return guide.path == report.Rule }); at >= 0 && contains(b.guides[at].text, report.Quote) {
+		if at := slices.IndexFunc(b.guides, func(guide guide) bool { return guide.path == report.Rule }); at >= 0 && hasQuote(b.guides[at].text, report.Quote) {
 			finding.Rule, finding.Source = report.Quote, report.Rule
 		}
 		// Only the repository's own rules bind its authors.
@@ -391,8 +391,8 @@ func (b ruleBook) proven(reports []reported, copied checkout) []Finding {
 	return findings
 }
 
-// contains ignores line breaks, and quotes too short to say anything.
-func contains(text, quote string) bool {
+// hasQuote ignores line breaks, and quotes too short to say anything.
+func hasQuote(text, quote string) bool {
 	quote = strings.Join(strings.Fields(quote), " ")
 	return len(quote) >= 12 && strings.Contains(strings.Join(strings.Fields(text), " "), quote)
 }

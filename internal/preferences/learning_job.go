@@ -18,12 +18,12 @@ import (
 // Each prompt is labelled by its own host's model family; prompts from other
 // hosts wait. Two runs a day let the rule judge keep up with a busy day.
 const (
-	labelBatchSize   = 60
-	labelMaxBatches  = 10 // one budget for the whole run, every host and project
-	judgeTimeout     = 10 * time.Minute
-	layerMinExamples = 40
-	projectLayerL2   = 0.03
-	layerEpochs      = 150
+	labelBatchSize          = 60
+	labelMaxBatches         = 10 // one budget for the whole run, every host and project
+	learningCallTimeout     = 10 * time.Minute
+	projectLayerMinExamples = 40
+	projectLayerL2          = 0.03
+	projectLayerEpochs      = 150
 )
 
 type learningRun struct {
@@ -58,7 +58,7 @@ type learningCounts struct {
 	JudgedPairs int `json:"judged_pairs"`
 }
 
-var answerLine = regexp.MustCompile(`\{[^{}]*\}`)
+var answerObject = regexp.MustCompile(`\{[^{}]*\}`)
 
 const labelInstructions = `You label developer requests to a coding agent. For each item you get the agent's previous reply (its end) and the developer's next prompt. Name the prompt's request type, one of:
 
@@ -181,18 +181,18 @@ func (s *Store) runLearningJob(ctx context.Context, global config.Config, force 
 }
 
 type learningPass struct {
-	store        *Store
-	runner       maintenanceRunner
-	global       *requestTypeLayer
-	now          time.Time
-	labellers    map[string]bool
-	callsLeft    int
-	unlabellable bool
-	emptyDir     string
-	run          learningRun
-	judges       map[string]bool
-	judgeLeft    int
-	rules        map[string]rule
+	store            *Store
+	runner           maintenanceRunner
+	globalLayer      *requestTypeLayer
+	now              time.Time
+	labellers        map[string]bool
+	labelCallsLeft   int
+	unlabellable     bool
+	emptyDir         string
+	run              learningRun
+	judges           map[string]bool
+	judgePromptsLeft int
+	rules            map[string]rule
 	// earlierCalls were made by the day's runs before this one.
 	earlierCalls int
 }
@@ -218,7 +218,7 @@ func (r learningRun) callsOn(day time.Time) int {
 	return r.CallsToday
 }
 
-var judgeHosts = []string{"claude", "codex"}
+var learningHosts = []string{"claude", "codex"}
 
 // fail keeps the run's first failure unless a later one is likelier to be
 // the machine going offline or asleep, so the run still retries.
@@ -240,7 +240,7 @@ func (pass *learningPass) fail(class string) {
 
 // Claude keeps user settings loaded, as maintenance does: a profile that
 // signs in with a token set there cannot authenticate without them.
-func judgeArgv(host string) []string {
+func learningArgv(host string) []string {
 	model := config.AdviserDefault(config.AdviserResolve, host)
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	model.Model = global.AgentModels.RuleLearningOn(host)
@@ -252,7 +252,7 @@ func judgeArgv(host string) []string {
 }
 
 func (pass *learningPass) askInstalledHosts() {
-	for _, host := range installedJudges() {
+	for _, host := range installedLearningHosts() {
 		pass.labellers[host], pass.judges[host] = true, true
 	}
 }
@@ -260,7 +260,7 @@ func (pass *learningPass) askInstalledHosts() {
 func (s *Store) runLearningJobLocked(ctx context.Context, runner maintenanceRunner, asksModels bool) map[string]any {
 	start := time.Now()
 	now := s.config.Clock()
-	pass := &learningPass{store: s, runner: runner, global: loadGlobalLayer(), now: now, labellers: map[string]bool{}, callsLeft: labelMaxBatches, judges: map[string]bool{}, judgeLeft: ruleJudgeRunLimit,
+	pass := &learningPass{store: s, runner: runner, globalLayer: loadGlobalLayer(), now: now, labellers: map[string]bool{}, labelCallsLeft: labelMaxBatches, judges: map[string]bool{}, judgePromptsLeft: ruleJudgeMaxPrompts,
 		run: learningRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Slot: halfDaySlot(now), Outcome: "success"}}
 	pass.earlierCalls = s.lastLearningRun().callsOn(now)
 	if asksModels {
@@ -323,7 +323,7 @@ func (pass *learningPass) learnProject(ctx context.Context, key string) error {
 	if err := writeJSONLines(s.learningProjectPath(key, "labels.jsonl"), labels); err != nil {
 		return err
 	}
-	s.writeLabelledNeighbours(key, prompts, labels)
+	s.rebuildLabelledPromptVectors(key, prompts, labels)
 	pass.run.Counts.Waiting += len(prompts) - len(labels)
 	if err := pass.judgeRules(ctx, key, prompts); err != nil {
 		return err
@@ -364,18 +364,18 @@ func (pass *learningPass) labelPrompts(ctx context.Context, prompts []loggedProm
 		if done[prompt.ID] {
 			continue
 		}
-		if !slices.Contains(judgeHosts, prompt.Host) {
+		if !slices.Contains(learningHosts, prompt.Host) {
 			pass.unlabellable = true
 			continue
 		}
 		waiting[prompt.Host] = append(waiting[prompt.Host], prompt)
 	}
 	var labelled []promptLabel
-	for _, host := range judgeHosts {
+	for _, host := range learningHosts {
 		if len(waiting[host]) > 0 && !pass.labellers[host] {
 			pass.unlabellable = true
 		}
-		for start := 0; start < len(waiting[host]) && pass.labellers[host] && pass.callsLeft > 0 && pass.mayAsk(); start += labelBatchSize {
+		for start := 0; start < len(waiting[host]) && pass.labellers[host] && pass.labelCallsLeft > 0 && pass.mayAsk(); start += labelBatchSize {
 			batch := waiting[host][start:min(start+labelBatchSize, len(waiting[host]))]
 			got, class := pass.labelBatch(ctx, host, batch, done)
 			labelled = append(labelled, got...)
@@ -389,12 +389,12 @@ func (pass *learningPass) labelPrompts(ctx context.Context, prompts []loggedProm
 }
 
 func (pass *learningPass) labelBatch(ctx context.Context, host string, batch []loggedPrompt, done map[string]bool) ([]promptLabel, string) {
-	pass.callsLeft--
+	pass.labelCallsLeft--
 	pass.run.Counts.LabelCalls++
-	runCtx, cancel := context.WithTimeout(ctx, judgeTimeout)
+	runCtx, cancel := context.WithTimeout(ctx, learningCallTimeout)
 	defer cancel()
-	output, err := pass.runner(runCtx, judgeArgv(host), isolatedModelEnv(os.Environ()), pass.emptyDir, labelPrompt(batch))
-	if class := labellerFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
+	output, err := pass.runner(runCtx, learningArgv(host), isolatedModelEnv(os.Environ()), pass.emptyDir, labellingPrompt(batch))
+	if class := modelCallFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
 		return nil, class
 	}
 	got := parseLabels(output, batch, done)
@@ -405,7 +405,7 @@ func (pass *learningPass) labelBatch(ctx context.Context, host string, batch []l
 	return got, ""
 }
 
-func labelPrompt(batch []loggedPrompt) []byte {
+func labellingPrompt(batch []loggedPrompt) []byte {
 	var text strings.Builder
 	text.WriteString(labelInstructions)
 	for i, prompt := range batch {
@@ -418,7 +418,7 @@ func labelPrompt(batch []loggedPrompt) []byte {
 	return []byte(text.String())
 }
 
-func labellerFailure(timedOut bool, err error, output []byte) string {
+func modelCallFailure(timedOut bool, err error, output []byte) string {
 	switch {
 	case timedOut:
 		return "timeout"
@@ -434,7 +434,7 @@ func labellerFailure(timedOut bool, err error, output []byte) string {
 
 func parseLabels(output []byte, batch []loggedPrompt, done map[string]bool) []promptLabel {
 	var labels []promptLabel
-	for _, match := range answerLine.FindAll(output, -1) {
+	for _, match := range answerObject.FindAll(output, -1) {
 		var item struct {
 			ID     string `json:"id"`
 			Intent string `json:"intent"`
@@ -456,7 +456,7 @@ func parseLabels(output []byte, batch []loggedPrompt, done map[string]bool) []pr
 // on held-out prompts neither layer saw, it scores at least as well as the
 // global layer alone.
 func (pass *learningPass) retrainProjectLayer(key string, prompts []loggedPrompt, labels []promptLabel) error {
-	if pass.global == nil {
+	if pass.globalLayer == nil {
 		return nil
 	}
 	kinds := map[string]string{}
@@ -468,7 +468,7 @@ func (pass *learningPass) retrainProjectLayer(key string, prompts []loggedPrompt
 	for _, prompt := range prompts {
 		if labelled, ok := kinds[prompt.ID]; ok {
 			keyword, _ := classifyRequest(prompt.Prompt, prompt.Reply)
-			examples = append(examples, requestTypeExample{prompt: prompt.Prompt, reply: prompt.Reply, keyword: keyword, class: slices.Index(requestTypes, labelled)})
+			examples = append(examples, requestTypeExample{prompt: prompt.Prompt, reply: prompt.Reply, patternType: keyword, class: slices.Index(requestTypes, labelled)})
 		}
 	}
 	path := pass.store.learningProjectPath(key, "layer.bin")
@@ -478,7 +478,7 @@ func (pass *learningPass) retrainProjectLayer(key string, prompts []loggedPrompt
 		}
 		return nil
 	}
-	if len(examples) < layerMinExamples {
+	if len(examples) < projectLayerMinExamples {
 		return drop()
 	}
 	pass.run.Counts.Trained++
@@ -492,7 +492,7 @@ func (pass *learningPass) retrainProjectLayer(key string, prompts []loggedPrompt
 	if err != nil {
 		return err
 	}
-	if requestTypeRuleF1(pass.global, candidate, test) < requestTypeRuleF1(pass.global, nil, test) {
+	if requestTypeRuleF1(pass.globalLayer, candidate, test) < requestTypeRuleF1(pass.globalLayer, nil, test) {
 		return drop()
 	}
 	pass.run.Counts.Adopted++
@@ -506,8 +506,8 @@ func (pass *learningPass) trainProjectLayer(examples []requestTypeExample) ([]by
 	header := requestTypeLayerHeader{Version: "project", TrainedAt: pass.now.UTC().Format(time.RFC3339)}
 	return trainRequestTypeLayer(header, examples,
 		func(example requestTypeExample) map[string]float64 { return requestTypeFeatures(example, nil, true) },
-		func(example requestTypeExample) []float64 { return requestTypeLogits(pass.global, nil, example) },
-		projectLayerL2, layerEpochs)
+		func(example requestTypeExample) []float64 { return requestTypeLogits(pass.globalLayer, nil, example) },
+		projectLayerL2, projectLayerEpochs)
 }
 
 func (s *Store) loadProjectLayer(key string) (*requestTypeLayer, error) {
@@ -546,7 +546,7 @@ func (pass *learningPass) trainRuleModels() {
 	pass.run.Counts.JudgedPairs = rates.Pairs
 	pass.saveModel("relevance.json", rates, rates.Pairs > 0)
 	personal := map[string]bool{}
-	for id, r := range pass.ruleByID() {
+	for id, r := range pass.rulesByID() {
 		personal[id] = textField(r["pack"]) == ""
 	}
 	pass.saveLearnedModel(trainLearnedModel(prompts, judgements, personal, pass.now))

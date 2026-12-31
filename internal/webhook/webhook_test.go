@@ -94,7 +94,7 @@ func TestGoogleChatGetsACompactCard(t *testing.T) {
 }
 
 func TestGoogleChatKeepsASessionInOneThread(t *testing.T) {
-	webhook, err := checkAddress("https://chat.googleapis.com" + secretPath)
+	webhook, err := parseAddress("https://chat.googleapis.com" + secretPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestCheckAddress(t *testing.T) {
 		"https://example.com/%zzfixture":           false,
 		"file:///etc/fixture":                      false,
 	} {
-		_, err := checkAddress(address)
+		_, err := parseAddress(address)
 		if (err == nil) != ok || err != nil && (!errors.Is(err, errAddress) || strings.Contains(err.Error(), "fixture")) {
 			t.Errorf("%s: %v", address, err)
 		}

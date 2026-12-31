@@ -703,9 +703,9 @@ func TestDetectFileType(t *testing.T) {
 		{"Makefile", "code"},
 	}
 	for _, tc := range tests {
-		got := detectFileType(tc.path)
+		got := fileTypeFromPath(tc.path)
 		if got != tc.expected {
-			t.Errorf("detectFileType(%q) = %q, want %q", tc.path, got, tc.expected)
+			t.Errorf("fileTypeFromPath(%q) = %q, want %q", tc.path, got, tc.expected)
 		}
 	}
 }

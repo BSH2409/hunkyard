@@ -97,7 +97,7 @@ func TestNotifyDoesNotWaitForTheChat(t *testing.T) {
 	if err := tools.Switch(tools.File(home), tools.Claude, tools.Notify, true); err != nil {
 		t.Fatal(err)
 	}
-	if sent := fromSession(repo, message); sent.Thread != "claude:session-1" {
+	if sent := withOrigin(repo, message); sent.Thread != "claude:session-1" {
 		t.Errorf("thread = %q", sent.Thread)
 	}
 	// The chat answers only after this returns.
@@ -161,7 +161,7 @@ func TestSwitchingNotifyOnSaysHowToSetAWebhook(t *testing.T) {
 	}
 	report := func(asJSON bool) string {
 		var out bytes.Buffer
-		if !reportTools(&out, os.Stderr, hostTools{home}, nil, asJSON) {
+		if !reportTools(&out, os.Stderr, toolsSetup{home}, nil, asJSON) {
 			t.Fatal("no report")
 		}
 		return out.String()

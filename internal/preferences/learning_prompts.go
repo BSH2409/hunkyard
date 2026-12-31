@@ -24,8 +24,8 @@ type loggedPrompt struct {
 	Prompt  string `json:"prompt"`
 	Reply   string `json:"reply,omitempty"`
 	Kind    string `json:"kind,omitempty"`
-	// Picks are the rules offered for the prompt, by source.
-	Picks    map[string][]string `json:"picks,omitempty"`
+	// Offered are the rules offered for the prompt, by source.
+	Offered  map[string][]string `json:"picks,omitempty"`
 	Delivery promptDelivery      `json:"delivery"`
 }
 
@@ -74,7 +74,7 @@ func (s *Store) logPrompt(request promptRequest, session string, choice learnedC
 	if excerpt == "" {
 		return
 	}
-	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: excerpt, Kind: choice.requestType, Picks: choice.offered, Delivery: promptDelivery{Choice: choice.how}}
+	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: excerpt, Kind: choice.requestType, Offered: choice.offered, Delivery: promptDelivery{Choice: choice.how}}
 	for _, r := range request.rules {
 		id := textField(r["id"])
 		offered := slices.ContainsFunc(slices.Collect(maps.Values(choice.offered)), func(ids []string) bool { return slices.Contains(ids, id) })

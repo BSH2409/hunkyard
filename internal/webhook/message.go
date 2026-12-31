@@ -27,7 +27,7 @@ const (
 // Status is how a message looks. Its icon is one of Google's Material symbols.
 type Status struct{ Label, Color, Icon string }
 
-var looks = map[Kind]Status{
+var statuses = map[Kind]Status{
 	Waiting: {"Needs your answer", "#b06000", "help"},
 	Done:    {"Finished", "#188038", "check_circle"},
 	Failed:  {"Failed", "#c5221f", "error"},
@@ -55,7 +55,7 @@ type Message struct {
 // Parse takes the first line as the title and reads the rest as Markdown, with a
 // section for each "## " heading. It redacts credentials it recognises.
 func Parse(kind Kind, text string) (Message, error) {
-	if _, isKnown := looks[kind]; !isKnown {
+	if _, isKnown := statuses[kind]; !isKnown {
 		return Message{}, fmt.Errorf("unknown kind %q: use waiting, done or failed", kind)
 	}
 	title, body, _ := strings.Cut(strings.TrimSpace(discussion.Redact(text)), "\n")
@@ -118,7 +118,7 @@ var linkMarks = strings.NewReplacer("<", "‹", ">", "›", "|", "∣", "\r", " 
 func (m Message) payloadFor(host string) map[string]any {
 	look := m.Status
 	if look == (Status{}) {
-		look = looks[m.Kind]
+		look = statuses[m.Kind]
 	}
 	headline := look.Label + ": " + m.Title
 	if host != googleChat {

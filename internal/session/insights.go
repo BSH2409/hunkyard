@@ -145,13 +145,13 @@ func readReviewInsight(t *reviewTally, out *ReviewInsights) []string {
 			}
 		}
 	} else if os.IsNotExist(err) {
-		readPublishedComments(folder, t, out)
+		tallyPublishedComments(folder, t, out)
 	}
 	return capturedObservations(folder)
 }
 
 // Cleanup leaves a published review only its feedback and closing record.
-func readPublishedComments(folder string, t *reviewTally, out *ReviewInsights) {
+func tallyPublishedComments(folder string, t *reviewTally, out *ReviewInsights) {
 	if record, ok := ReadClosedRecord(folder); ok && record.CWD != "" {
 		t.repository = filepath.Base(record.CWD)
 	}

@@ -38,11 +38,11 @@ func (f *FileEntry) commentedText() string {
 	return f.Content
 }
 
-func (f *FileEntry) commentedHash() string {
+func (f *FileEntry) commentedTextHash() string {
 	if text := f.commentedText(); text != f.Content {
 		return fileHash([]byte(text))
 	}
-	return cmp.Or(f.FileHash, f.commentsHash)
+	return cmp.Or(f.FileHash, f.savedTextHash)
 }
 
 // Run it whenever the reviewer gets a new text between rounds; from is the text
@@ -77,10 +77,10 @@ func (s *Session) moveCommentsLocked(f *FileEntry, from string) (moved bool) {
 
 // The file can have changed while the review was closed.
 func (s *Session) placeSavedCommentsLocked(f *FileEntry) {
-	if s.Focus.Kind == FocusRange || f.Lazy || len(f.Comments) == 0 || f.commentsHash == f.FileHash {
+	if s.Focus.Kind == FocusRange || f.Lazy || len(f.Comments) == 0 || f.savedTextHash == f.FileHash {
 		return
 	}
-	f.commentsHash = f.FileHash
+	f.savedTextHash = f.FileHash
 	if !s.moveCommentsLocked(f, "") {
 		return
 	}
@@ -92,7 +92,7 @@ func (s *Session) placeSavedCommentsLocked(f *FileEntry) {
 	s.scheduleWrite()
 }
 
-func (s *Session) commentedAmong(files []*FileEntry) []*FileEntry {
+func (s *Session) workingTreeFilesWithComments(files []*FileEntry) []*FileEntry {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.Focus.Kind == FocusRange {

@@ -56,7 +56,7 @@ func pathsToCommit(action gitAction, command, shellDir, dir string) []string {
 		}
 		if rest[0] == "mv" {
 			moved := writtenFiles{root: written.root}
-			moved.add(copiedFiles(rest[1:], segmentDir))
+			moved.add(copyDestinations(rest[1:], segmentDir))
 			paths = append(paths, moved.names...)
 		}
 		paths = append(paths, pathsAdded(readAddCommand(rest), segmentDir, written)...)
@@ -79,8 +79,8 @@ func pathsToCommit(action gitAction, command, shellDir, dir string) []string {
 const wholeRepository = ":/"
 
 type addCommand struct {
-	specs                []string
-	trackedOnly, ignored bool
+	specs                        []string
+	trackedOnly, includesIgnored bool
 }
 
 func readAddCommand(words []string) (add addCommand) {
@@ -98,7 +98,7 @@ func readAddCommand(words []string) (add addCommand) {
 			add.specs = append(add.specs, arg)
 		default:
 			add.trackedOnly = add.trackedOnly || flagged("--update", "u")
-			add.ignored = add.ignored || flagged("--force", "f")
+			add.includesIgnored = add.includesIgnored || flagged("--force", "f")
 			everything = everything || flagged("--all", "A")
 		}
 	}
@@ -118,7 +118,7 @@ func pathsAdded(add addCommand, dir string, written writtenFiles) []string {
 	}
 	created := append(written.matching(add.specs, dir), missingFiles(add.specs, dir, written.root)...)
 	others := specs
-	if !add.ignored {
+	if !add.includesIgnored {
 		others = append([]string{"--exclude-standard"}, specs...)
 		if len(created) > 0 {
 			ignored := gitPaths(written.root, created, "check-ignore", "-z", "--stdin")
@@ -254,7 +254,7 @@ func filesWrittenBy(run shellscript.Command, dir string) []string {
 			files = existingFiles(operands(args), dir)
 		}
 	case "cp", "mv":
-		files = copiedFiles(args, dir)
+		files = copyDestinations(args, dir)
 	}
 	if run.Output != "" {
 		files = append(files, run.Output)
@@ -281,7 +281,7 @@ func existingFiles(names []string, dir string) []string {
 	return files
 }
 
-func copiedFiles(args []string, dir string) []string {
+func copyDestinations(args []string, dir string) []string {
 	names := operands(shellscript.ExpandAlternatives(args))
 	if len(names) < 2 || slices.ContainsFunc(names, func(name string) bool { return strings.Contains(name, shellscript.Unresolved) }) {
 		return nil

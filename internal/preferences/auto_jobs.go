@@ -116,13 +116,13 @@ func finishedCleanly(status any) bool {
 func (s *Store) startAutoJobsIfDue(current *generation, global config.Config) {
 	for _, job := range autoJobs {
 		if job.isDue != nil && job.isDue(s, global, current) {
-			_, _ = s.startAutoMaintenance("--trigger", "session_start")
+			_, _ = s.startAutoJobs("--trigger", "session_start")
 			return
 		}
 	}
 }
 
-func autoJobNames() []string {
+func jobsRunnableAlone() []string {
 	var names []string
 	for _, job := range autoJobs {
 		if job.isDue != nil {

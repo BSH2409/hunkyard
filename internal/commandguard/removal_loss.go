@@ -83,7 +83,7 @@ func repositoryLoss(target removalTarget, cwd string) (string, error) {
 		}
 	}
 	if !target.isContents || target.folder != root {
-		onlyHere, err := repo.onlyHere()
+		onlyHere, err := repo.unpushedWork()
 		if err != nil {
 			return "", err
 		}

@@ -26,9 +26,9 @@ type packUpdatesCheck struct {
 	Packs     []PackUpdate `json:"packs"`
 }
 
-// PackUpdates reads the pack sources at most once a day and answers from the
+// CheckPackUpdates reads the pack sources at most once a day and answers from the
 // last look in between. A source it cannot read is left out until the next look.
-func (s *Store) PackUpdates() ([]PackUpdate, error) {
+func (s *Store) CheckPackUpdates() ([]PackUpdate, error) {
 	installed := s.loadPackRegistry().Packs
 	maps.DeleteFunc(installed, func(_ string, entry packEntry) bool { return entry.Source == nil || entry.Disabled })
 	if len(installed) == 0 {

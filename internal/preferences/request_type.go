@@ -86,7 +86,7 @@ var requestTypeRules = map[string][]packRuleKey{
 	requestWrite:       {{"shared-security", "runtime-secrets"}, {"shared-conduct", "resolve-material-ambiguity"}, {"shared-conduct", "confirm-destructive-action"}},
 }
 
-func requestTypeSelection(rules []rule, kind, repo string) []rule {
+func rulesForRequestType(rules []rule, kind, repo string) []rule {
 	var picked []rule
 	for _, want := range requestTypeRules[kind] {
 		index := slices.IndexFunc(rules, func(r rule) bool {

@@ -36,9 +36,9 @@ type denial struct {
 	UsedBy string `json:"used_by,omitempty"`
 }
 
-// Deny refuses the call, or lets it through when the user allowed it. subject is
+// DenyUnlessAllowed refuses the call, or lets it through when the user allowed it. subject is
 // what the call must repeat for that: its command, or the file it reads.
-func Deny(home string, call toolhooks.Call, subject, reason string) (toolhooks.Reply, error) {
+func DenyUnlessAllowed(home string, call toolhooks.Call, subject, reason string) (toolhooks.Reply, error) {
 	digest := sha256.Sum256([]byte(strings.Join([]string{call.Session, call.Cwd, call.Tool, subject}, "\x00")))
 	id := hex.EncodeToString(digest[:])[:12]
 	isAllowed := false

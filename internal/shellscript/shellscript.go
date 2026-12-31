@@ -107,7 +107,7 @@ func (r *reader) readList(closing byte) {
 	var command pendingCommand
 	openCases := 0
 	end := func() {
-		r.run(command)
+		r.finishCommand(command)
 		command = pendingCommand{}
 	}
 	defer func() { end() }()
@@ -395,7 +395,7 @@ func (c pendingCommand) prints() (string, bool) {
 	return c.input, c.words[0] == "cat" || c.words[0] == "tee"
 }
 
-func (r *reader) run(command pendingCommand) {
+func (r *reader) finishCommand(command pendingCommand) {
 	command.words = r.applyEnvironment(command.words)
 	if len(command.words) == 0 {
 		// $(< file) prints the file, and a loop with < after done hands it to its body.
@@ -422,13 +422,13 @@ func (r *reader) run(command pendingCommand) {
 	case name == "cd":
 		r.changeDir(args)
 	case (name == "." || name == "source") && len(args) > 0:
-		inner := r.runScript(r.script.files[Resolve(r.dir, args[0])])
+		inner := r.readScript(r.script.files[Resolve(r.dir, args[0])])
 		r.dir, r.variables = inner.dir, inner.variables
 	case interpreters[name]:
-		r.runScript(r.interpreted(command))
+		r.readScript(r.interpreted(command))
 	default:
 		r.script.commands = append(r.script.commands, Command{command.words, r.dir, command.input, command.inputFile, command.output, r.script.files})
-		r.runScript(r.startedScript(command))
+		r.readScript(r.startedScript(command))
 	}
 }
 
@@ -546,7 +546,7 @@ func (r *reader) interpreted(command pendingCommand) string {
 	return command.input
 }
 
-func (r *reader) runScript(source string) reader {
+func (r *reader) readScript(source string) reader {
 	inner := r.nested(source)
 	if source != "" && r.script.nested < nestedScriptLimit {
 		r.script.nested++

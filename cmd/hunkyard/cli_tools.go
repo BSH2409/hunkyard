@@ -71,9 +71,9 @@ func toolSummaries(isOptional bool) string {
 	return text.String()
 }
 
-type hostTools struct{ home string }
+type toolsSetup struct{ home string }
 
-func (h hostTools) Switch(host tools.Host, id string, on bool) error {
+func (h toolsSetup) Switch(host tools.Host, id string, on bool) error {
 	tool := tools.Find(id)
 	if tool.IsScheduledJob {
 		return switchReviewRequests(h.home, on)
@@ -89,7 +89,7 @@ func (h hostTools) Switch(host tools.Host, id string, on bool) error {
 	return switchClaudeTool(h.home, id, on)
 }
 
-func (h hostTools) SetOption(key, text string) error {
+func (h toolsSetup) SetOption(key, text string) error {
 	switch {
 	case key == tools.TestCommand:
 		cwd, err := os.Getwd()
@@ -98,7 +98,7 @@ func (h hostTools) SetOption(key, text string) error {
 		}
 		return turntests.SetCommand(h.home, cwd, strings.TrimSpace(text))
 	case key == tools.NotifyWebhook && text != "":
-		return setWebhook(h.home, text)
+		return connectWebhook(h.home, text)
 	case key == tools.NotifyWebhook:
 		return tools.SetWebhook(tools.File(h.home), "")
 	case key == tools.ReviewAgent || key == tools.ReviewModel || key == tools.ReviewHelperModel:
@@ -109,7 +109,7 @@ func (h hostTools) SetOption(key, text string) error {
 
 // setReviewer keeps the models fitting the agent: each has its own, and a default
 // is not stored, so that a later Hunkyard can choose a better one.
-func (h hostTools) setReviewer(key, text string) error {
+func (h toolsSetup) setReviewer(key, text string) error {
 	path := tools.File(h.home)
 	switches, err := tools.Read(path)
 	if err != nil {
@@ -136,7 +136,7 @@ func defaultReviewModel(key string, switches tools.Switches) string {
 	return reviewrequests.DefaultModel(host)
 }
 
-func (h hostTools) Choices(key string) ([]tools.Choice, error) {
+func (h toolsSetup) Choices(key string) ([]tools.Choice, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if key == tools.ReviewAccounts {
@@ -152,7 +152,7 @@ func (h hostTools) Choices(key string) ([]tools.Choice, error) {
 	return reviewrequests.RepositoryChoices(ctx, switches.List(tools.ReviewAccounts))
 }
 
-func (h hostTools) options(tool tools.Tool, switches tools.Switches) []toolstui.OptionValue {
+func (h toolsSetup) options(tool tools.Tool, switches tools.Switches) []toolstui.OptionValue {
 	var values []toolstui.OptionValue
 	for _, option := range tool.Options {
 		value := toolstui.OptionValue{Option: option, Value: switches.Option(option.Key), IsSet: switches.IsOptionSet(option.Key)}
@@ -181,7 +181,7 @@ var howToSetUp = map[string]string{
 	tools.NotifyWebhook: "Set where the messages go: hunkyard tools notify URL",
 }
 
-func (h hostTools) Tools() ([]toolstui.Row, error) {
+func (h toolsSetup) Tools() ([]toolstui.Row, error) {
 	switches, err := tools.Read(tools.File(h.home))
 	codexStates := codexToolStates(h.home, switches)
 	_, claudeErr := exec.LookPath("claude")
@@ -241,31 +241,31 @@ func preferenceHookState(host tools.Host) toolstui.HostState {
 
 // codexToolStates starts Codex only when a tool of the plugin is on there.
 func codexToolStates(home string, switches tools.Switches) map[string]toolstui.HostState {
-	on, off := toolstui.HostState{State: toolstui.On}, toolstui.HostState{State: toolstui.Off}
+	whenOn, whenOff := toolstui.HostState{State: toolstui.On}, toolstui.HostState{State: toolstui.Off}
 	if _, err := exec.LookPath("codex"); err != nil {
-		on = toolstui.HostState{State: toolstui.NotAvailable, Detail: "The codex command is not on PATH"}
-		off = on
+		whenOn = toolstui.HostState{State: toolstui.NotAvailable, Detail: "The codex command is not on PATH"}
+		whenOff = whenOn
 	} else if hasCodexToolOn(switches) {
 		switch state, err := readCodexPluginState(home); {
 		case err != nil:
-			on = toolstui.HostState{State: toolstui.Off, Detail: capitalized(err.Error())}
+			whenOn = toolstui.HostState{State: toolstui.Off, Detail: capitalized(err.Error())}
 		case state == codexPluginMissing:
-			on = toolstui.HostState{State: toolstui.Off, Detail: "The plugin is not enabled in Codex. Switch the tool on again to install it"}
+			whenOn = toolstui.HostState{State: toolstui.Off, Detail: "The plugin is not enabled in Codex. Switch the tool on again to install it"}
 		case state == codexPluginNeedsApproval:
-			on = toolstui.HostState{State: toolstui.NeedsApproval, Detail: codexToolsNeedApproval}
+			whenOn = toolstui.HostState{State: toolstui.NeedsApproval, Detail: codexToolsNeedApproval}
 		}
 	}
 	states := map[string]toolstui.HostState{}
 	for _, tool := range tools.Catalog {
 		switch isOn := switches.IsOn(tools.Codex, tool.ID); {
-		case tool.IsInPreferenceHooks && isOn && off.State == toolstui.Off:
+		case tool.IsInPreferenceHooks && isOn && whenOff.State == toolstui.Off:
 			states[tool.ID] = preferenceHookState(tools.Codex)
 		case tool.IsOptionalInCodex && isOn:
-			states[tool.ID] = on
+			states[tool.ID] = whenOn
 		case tool.IsOptionalInCodex:
-			states[tool.ID] = off
-		case tool.InCodex != "":
-			states[tool.ID] = toolstui.HostState{State: toolstui.BuiltIn, Detail: tool.InCodex}
+			states[tool.ID] = whenOff
+		case tool.CodexAlternative != "":
+			states[tool.ID] = toolstui.HostState{State: toolstui.BuiltIn, Detail: tool.CodexAlternative}
 		default:
 			states[tool.ID] = toolstui.HostState{State: toolstui.NotAvailable}
 		}
@@ -296,7 +296,7 @@ func runTools(args []string) {
 		fmt.Fprintln(os.Stderr, err)
 		clicmd.ExitCode(1)
 	}
-	setup := hostTools{home}
+	setup := toolsSetup{home}
 	parseErr := parser.Parse(clicmd.ReorderFlagsFirst(args, map[string]bool{"json": true, "no-mouse": true}))
 	change, isKnown := toolsChange(setup, tools.Host(*host), parser.Args())
 	if parseErr != nil || !isKnown {
@@ -337,7 +337,7 @@ func runToolsAllow(args []string) {
 func runToolsSet(args []string) {
 	home, err := os.UserHomeDir()
 	if err == nil {
-		err = toolsSet(os.Stdout, hostTools{home}, args)
+		err = toolsSet(os.Stdout, toolsSetup{home}, args)
 	}
 	switch {
 	case errors.Is(err, errToolsSetUsage):
@@ -352,7 +352,7 @@ func runToolsSet(args []string) {
 var errToolsSetUsage = errors.New("unknown arguments")
 
 // toolsSet shows every option, or the one that args name after changing it.
-func toolsSet(stdout io.Writer, setup hostTools, args []string) error {
+func toolsSet(stdout io.Writer, setup toolsSetup, args []string) error {
 	switch {
 	case len(args) > 2 || len(args) > 0 && strings.HasPrefix(args[0], "-"):
 		return errToolsSetUsage

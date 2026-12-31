@@ -106,7 +106,7 @@ func ShowUpdateNotice(command string, args []string, stderr io.Writer) {
 		return
 	}
 	if noticeFromCache(time.Now(), stderr) {
-		_ = startDetached("_update-check")
+		_ = startOwnCommand("_update-check")
 	}
 }
 
@@ -126,10 +126,10 @@ func claimDueCheck(now time.Time, cached UpdateCheck) bool {
 
 func ChecksOff() bool { return updateChecksOff(os.Getenv, configChecksOff()) }
 
-// DailyRelease returns a newer release for the user to install, looking it up
+// RunDailyCheck returns a newer release for the user to install, looking it up
 // first when the last check is a day old. One that is being installed
 // automatically is returned only by a later call, if this version still runs then.
-func DailyRelease() string {
+func RunDailyCheck() string {
 	if buildinfo.InstallSource() != buildinfo.SourceRelease || ChecksOff() {
 		return ""
 	}
@@ -143,9 +143,9 @@ func DailyRelease() string {
 	return AvailableRelease(buildinfo.Version)
 }
 
-// startDetached runs hunkyard on its own, so that it outlives the terminal or the
+// startOwnCommand runs hunkyard on its own, so that it outlives the terminal or the
 // Claude Code session that started it.
-func startDetached(args ...string) error {
+func startOwnCommand(args ...string) error {
 	executable, err := os.Executable()
 	if err != nil {
 		return err
@@ -162,7 +162,7 @@ func CheckAndUpdate() int {
 	if code := githubReleases().refreshUpdateCheck(ctx); code != 0 {
 		return code
 	}
-	if AvailableRelease(buildinfo.Version) != "" && installsAutomatically() && startDetached("update", "--yes") != nil {
+	if AvailableRelease(buildinfo.Version) != "" && installsAutomatically() && startOwnCommand("update", "--yes") != nil {
 		return 1
 	}
 	return 0

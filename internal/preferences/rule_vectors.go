@@ -79,7 +79,7 @@ func rankByVector(rules []rule, ruleVecs map[string][]float32, query []float32) 
 }
 
 // Core rules are left out: they already load at session start.
-func vectorPool(rules []rule, placed map[string]packPlacement, repo string, languages []string) []rule {
+func nearestRuleCandidates(rules []rule, placed map[string]packPlacement, repo string, languages []string) []rule {
 	var pool []rule
 	for _, r := range rules {
 		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) || !matchesLanguage(r, languages) {
@@ -93,7 +93,7 @@ func vectorPool(rules []rule, placed map[string]packPlacement, repo string, lang
 	return pool
 }
 
-func neighbourType(examples []vectorEntry, query []float32) (kind string) {
+func nearestPromptsType(examples []vectorEntry, query []float32) (kind string) {
 	if len(examples) < vectorMinExamples {
 		return ""
 	}
@@ -121,7 +121,7 @@ func neighbourType(examples []vectorEntry, query []float32) (kind string) {
 	return kind
 }
 
-func (s *Store) labelledNeighbours(key string) []vectorEntry {
+func (s *Store) labelledPromptVectors(key string) []vectorEntry {
 	if data, err := regularFile(s.learningProjectPath(key, "neighbours.bin")); err == nil {
 		if entries, err := decodeVectorFile(data); err == nil {
 			return entries
@@ -132,10 +132,10 @@ func (s *Store) labelledNeighbours(key string) []vectorEntry {
 	if len(labels) == 0 {
 		return nil
 	}
-	return s.writeLabelledNeighbours(key, prompts, labels)
+	return s.rebuildLabelledPromptVectors(key, prompts, labels)
 }
 
-func (s *Store) writeLabelledNeighbours(key string, prompts []loggedPrompt, labels []promptLabel) []vectorEntry {
+func (s *Store) rebuildLabelledPromptVectors(key string, prompts []loggedPrompt, labels []promptLabel) []vectorEntry {
 	kinds := map[string]string{}
 	for _, label := range labels {
 		kinds[label.ID] = label.Kind
@@ -154,7 +154,7 @@ func (s *Store) writeLabelledNeighbours(key string, prompts []loggedPrompt, labe
 
 func (s *Store) nearestRules(request promptRequest, options selectionOptions, query []float32) []rule {
 	languages := append(slices.Clone(options.repoLanguages), routedSurfaces(request.authored)...)
-	pool := vectorPool(request.rules, options.placed, request.repo, languages)
+	pool := nearestRuleCandidates(request.rules, options.placed, request.repo, languages)
 	var picked []rule
 	for _, c := range rankByVector(pool, s.ruleVectors(pool), query) {
 		if len(picked) == nearestRulesLimit || c.cosine < nearestRulesThreshold {

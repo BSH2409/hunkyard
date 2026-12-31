@@ -82,14 +82,14 @@ func TestTheJudgeScoresEveryOfferedRuleWithoutItsSource(t *testing.T) {
 			t.Fatalf("%s judge saw another family's prompt: %s", host, text)
 		}
 	}
-	judgements := readJSONLines[ruleJudgement](s.learningProjectPath(learningProjectKey(repo), "verdicts.jsonl"))
-	want := map[string]ruleJudgement{}
+	judgements := readJSONLines[promptVerdict](s.learningProjectPath(learningProjectKey(repo), "verdicts.jsonl"))
+	want := map[string]promptVerdict{}
 	for _, prompt := range readJSONLines[loggedPrompt](s.learningProjectPath(learningProjectKey(repo), "prompts.jsonl")) {
 		switch prompt.Prompt {
 		case "check the nightly backup":
-			want[prompt.ID] = ruleJudgement{ID: prompt.ID, Judged: sortedIDs(backup, predicate), Relevant: []string{backup}}
+			want[prompt.ID] = promptVerdict{ID: prompt.ID, Judged: sortedIDs(backup, predicate), Relevant: []string{backup}}
 		case "a codex prompt about the backup":
-			want[prompt.ID] = ruleJudgement{ID: prompt.ID, Judged: []string{backup}, Relevant: []string{backup}}
+			want[prompt.ID] = promptVerdict{ID: prompt.ID, Judged: []string{backup}, Relevant: []string{backup}}
 		}
 	}
 	if len(judgements) != len(want) {
@@ -119,14 +119,14 @@ func TestRuleJudgeStopsAtTheRunLimit(t *testing.T) {
 	captureRule(t, s, backupRule, "devops")
 	backup := storeRuleIDs(t, s)[backupRule]
 	for project := range 2 {
-		for i := range ruleJudgeRunLimit/2 + 3 {
+		for i := range ruleJudgeMaxPrompts/2 + 3 {
 			keepPrompt(s, fmt.Sprintf("/work/project-%d", project), fmt.Sprintf("check the backup %d", i), map[string][]string{sourceMatched: {backup}})
 		}
 	}
 	var seen []string
 	report := s.runLearningJob(context.Background(), learningConfig, true, judgeRunner(t, &seen))
 	counts, _ := report["counts"].(learningCounts)
-	if counts.Judged != ruleJudgeRunLimit || counts.JudgeCalls > ruleJudgeRunLimit/ruleJudgeBatch+2 {
+	if counts.Judged != ruleJudgeMaxPrompts || counts.JudgeCalls > ruleJudgeMaxPrompts/ruleJudgeBatchSize+2 {
 		t.Fatalf("judged %d prompts in %d calls", counts.Judged, counts.JudgeCalls)
 	}
 }
@@ -168,7 +168,7 @@ func TestRuleJudgementsFollowThePromptPrune(t *testing.T) {
 	s.hostKind = "claude"
 	key := learningProjectKey("/work/ops")
 	keepPrompt(s, "/work/ops", "check the backup", nil)
-	if err := writeJSONLines(s.learningProjectPath(key, "verdicts.jsonl"), []ruleJudgement{{ID: "gone", Judged: []string{"r1"}, Relevant: []string{}}}); err != nil {
+	if err := writeJSONLines(s.learningProjectPath(key, "verdicts.jsonl"), []promptVerdict{{ID: "gone", Judged: []string{"r1"}, Relevant: []string{}}}); err != nil {
 		t.Fatal(err)
 	}
 	var seen []string

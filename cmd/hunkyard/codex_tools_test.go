@@ -107,7 +107,7 @@ func trustCodexTools(t *testing.T, home string) {
 
 func codexStateOf(t *testing.T, home, id string) toolstui.HostState {
 	t.Helper()
-	rows, err := hostTools{home}.Tools()
+	rows, err := toolsSetup{home}.Tools()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestTheFirstCodexToolInstallsThePluginAndWaitsForTrust(t *testing.T) {
 	if state := codexStateOf(t, home, tools.Undo); state.State != toolstui.Off || state.Detail != "" {
 		t.Fatalf("at first: %+v", state)
 	}
-	setup := hostTools{home}
+	setup := toolsSetup{home}
 	if err := setup.Switch(tools.Codex, tools.Undo, true); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestACodexToolStaysOffWhenItCannotWork(t *testing.T) {
 	} {
 		home := codexToolsHome(t)
 		test.arrange(home)
-		if err := (hostTools{home}).Switch(tools.Codex, test.id, true); err == nil || !strings.Contains(err.Error(), test.reason) {
+		if err := (toolsSetup{home}).Switch(tools.Codex, test.id, true); err == nil || !strings.Contains(err.Error(), test.reason) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 		if switches, _ := tools.Read(tools.File(home)); switches.IsOn(tools.Codex, test.id) {
@@ -184,7 +184,7 @@ func TestAnUpdateRefreshesTheCodexPluginOnlyWhereItIsInstalled(t *testing.T) {
 	if err := refreshCodexTools(home, &out); err != nil || len(codexCalls(t, home)) != 0 {
 		t.Fatalf("without a Codex tool, codex ran %q, %v", codexCalls(t, home), err)
 	}
-	if err := (hostTools{home}).Switch(tools.Codex, tools.Undo, true); err != nil {
+	if err := (toolsSetup{home}).Switch(tools.Codex, tools.Undo, true); err != nil {
 		t.Fatal(err)
 	}
 	hooks := filepath.Join(codexMarketplaceDir(home), "hunkyard-tools", "hooks", "hooks.json")
@@ -246,7 +246,7 @@ func TestTheRealCodexTakesThePlugin(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := (hostTools{home}).Switch(tools.Codex, tools.Undo, true); err != nil {
+	if err := (toolsSetup{home}).Switch(tools.Codex, tools.Undo, true); err != nil {
 		t.Fatal(err)
 	}
 	if state := codexStateOf(t, home, tools.Undo); state.State != toolstui.NeedsApproval {

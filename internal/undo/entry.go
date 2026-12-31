@@ -88,7 +88,7 @@ func findEntry(home, id string) (store, entry, error) {
 }
 
 func storeKeys(home string) ([]string, error) {
-	folders, err := os.ReadDir(folder(home))
+	folders, err := os.ReadDir(undoFolder(home))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -103,8 +103,8 @@ func storeKeys(home string) ([]string, error) {
 
 const (
 	// A command that has not reported back for this long never will.
-	runningFor = 24 * time.Hour
-	sweptEvery = 24 * time.Hour
+	abandonedAfter = 24 * time.Hour
+	sweptEvery     = 24 * time.Hour
 )
 
 // retention is how long entries are kept, and how much their objects may take.
@@ -137,7 +137,7 @@ func (s store) expire(now time.Time, isThorough bool) error {
 		return err
 	}
 	for _, file := range running {
-		if info, err := os.Stat(file); err == nil && now.Sub(info.ModTime()) > runningFor {
+		if info, err := os.Stat(file); err == nil && now.Sub(info.ModTime()) > abandonedAfter {
 			outdated = append(outdated, file)
 		}
 	}
@@ -151,12 +151,12 @@ func (s store) expire(now time.Time, isThorough bool) error {
 	if err != nil || len(sizes) == 0 || !isDue {
 		return err
 	}
-	return s.deleteObjects(entries, sizes, maxBytes)
+	return s.dropOldestBeyond(entries, sizes, maxBytes)
 }
 
-// deleteObjects keeps what the index and running commands need, then as many entries as
+// dropOldestBeyond keeps what the index and running commands need, then as many entries as
 // fit, the newest first.
-func (s store) deleteObjects(entries []entry, sizes map[string]int64, maxBytes int64) error {
+func (s store) dropOldestBeyond(entries []entry, sizes map[string]int64, maxBytes int64) error {
 	needed, err := s.objectsInUse(entries)
 	if err != nil {
 		return err
@@ -291,11 +291,11 @@ func total(sizes map[string]int64) int64 {
 }
 
 func sweepDaily(home string) error {
-	marker := filepath.Join(folder(home), ".last-sweep")
+	marker := filepath.Join(undoFolder(home), ".last-sweep")
 	if info, err := os.Stat(marker); err == nil && time.Since(info.ModTime()) < sweptEvery {
 		return nil
 	}
-	if _, err := os.Stat(folder(home)); err != nil {
+	if _, err := os.Stat(undoFolder(home)); err != nil {
 		return nil //nolint:nilerr // Nothing was ever recorded.
 	}
 	if err := os.WriteFile(marker, nil, 0o600); err != nil {
@@ -356,8 +356,8 @@ type Summary struct {
 	Hosts  []tools.Host `json:"hosts,omitempty"`
 	Time   time.Time    `json:"time"`
 	Files  []File       `json:"files"`
-	// NotRecorded changed too, but are too large or cannot be read.
-	NotRecorded []Path `json:"not_recorded,omitempty"`
+	// Unrecorded changed too, but are too large or cannot be read.
+	Unrecorded []Path `json:"not_recorded,omitempty"`
 }
 
 type File struct {
@@ -377,7 +377,7 @@ func (e entry) summary() Summary {
 		}
 		files = append(files, File{changed.Path, kind})
 	}
-	return Summary{ID: e.ID, Undoes: e.Undoes, Hosts: e.Hosts, Time: e.FinishedAt, Files: files, NotRecorded: e.Unrecorded}
+	return Summary{ID: e.ID, Undoes: e.Undoes, Hosts: e.Hosts, Time: e.FinishedAt, Files: files, Unrecorded: e.Unrecorded}
 }
 
 type Listing struct {

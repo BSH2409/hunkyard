@@ -195,7 +195,7 @@ func buildRefreshedFileList(existing map[string]*FileEntry, changes []vcs.FileCh
 			OldPath:  fc.OldPath,
 			AbsPath:  absPath,
 			Status:   fc.Status,
-			FileType: detectFileType(fc.Path),
+			FileType: fileTypeFromPath(fc.Path),
 			Comments: []Comment{},
 		}
 

@@ -25,7 +25,7 @@ func (m Model) frame(width, height int) termui.Frame {
 	if width <= 0 || height <= 0 {
 		return termui.Frame{Lines: make([]termui.Line, max(0, height))}
 	}
-	layout := termui.NewLayout(width).WithListWidth(listWidth)
+	layout := termui.NewLayout(width).WithMaxListWidth(listWidth)
 	area := m.areaLines(layout, height)
 	if m.showHelp && !layout.Side {
 		layout.ListRows = max(0, height-2)
@@ -127,7 +127,7 @@ func (m Model) row(layout termui.Layout, row Row, index int, selected bool) term
 }
 
 func (m Model) cell(row Row, host tools.Host) termui.Line {
-	state, _ := row.on(host)
+	state, _ := row.forHost(host)
 	switch {
 	case m.running != nil && m.running.switches && m.running.id == row.ID && m.running.host == host:
 		return termui.Dim("…")
@@ -181,7 +181,7 @@ func (m Model) areaLines(layout termui.Layout, rows int) []termui.Line {
 
 // hostLines has what to know about the selected agent, and why a change failed.
 func (m Model) hostLines(row Row, width int) []termui.Line {
-	state, _ := row.on(m.host)
+	state, _ := row.forHost(m.host)
 	var lines []termui.Line
 	switch {
 	case m.failure != "" && m.focus == onTools:
@@ -223,7 +223,7 @@ func (m Model) optionLines(row Row, width, rows int) []termui.Line {
 		option := row.Options[i]
 		text, attr := option.Shown(), termui.AttrDim
 		switch {
-		case m.running != nil && (m.running.option == option.Key || m.running.lists == option.Key):
+		case m.running != nil && (m.running.option == option.Key || m.running.choicesFor == option.Key):
 			text = "…"
 		case option.IsRequired && !option.IsSet:
 			attr = termui.AttrYellow
@@ -300,11 +300,11 @@ func (m Model) progress() string {
 		return ""
 	case m.running.option == tools.NotifyWebhook && m.running.text != "":
 		return "Sending a test message…"
-	case m.running.lists == tools.ReviewRepositories:
+	case m.running.choicesFor == tools.ReviewRepositories:
 		return "Reading your repositories from GitHub…"
-	case m.running.lists == tools.ReviewModel || m.running.lists == tools.ReviewHelperModel:
+	case m.running.choicesFor == tools.ReviewModel || m.running.choicesFor == tools.ReviewHelperModel:
 		return "Reading the models of the agent…"
-	case m.running.lists != "":
+	case m.running.choicesFor != "":
 		return "Reading your accounts from gh…"
 	case m.running.switches && m.selected().RunsAlone:
 		return "Checking your logins and the cron job…"
@@ -330,7 +330,7 @@ func (m Model) footer(width int) termui.Line {
 	add := func(key, label string) { hints = append(hints, termui.KeyHint{Key: key, Label: label}) }
 	message := m.message
 	row, option := m.selected(), m.selectedOption()
-	state, hasSwitch := row.on(m.host)
+	state, hasSwitch := row.forHost(m.host)
 	switch {
 	case m.running != nil:
 		message = m.progress()

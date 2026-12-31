@@ -20,7 +20,7 @@ import (
 
 var (
 	examplePull  = pullRequest{Title: "Add delivery transport", Description: "Adds it.", Author: "hubot", Head: "b"}
-	exampleRules = guidance{
+	exampleRules = userRules{
 		Rules:  []preferences.ReviewRule{{ID: "rule_1", Directive: "Name predicates with a verb."}, {ID: "rule_2", Directive: "Report findings with their cause.", IsMethod: true}},
 		Topics: []preferences.ReviewTopic{{Pack: "shared-errors", Topic: "recovery", Title: "Tripwire"}, {Pack: "shared-jobs", Topic: "workers", Title: "Night Shift"}},
 		rulesOf: func(topics []preferences.ReviewTopic) ([]preferences.ReviewRule, error) {
@@ -327,7 +327,7 @@ func TestIntentsOfMentions(t *testing.T) {
 	fake.answer("intents", `{"intents":["asks","hold"]}`)
 	mentions := []Request{{By: "hubot", Text: "@octocat please review"}, {By: "mona", Text: "@octocat wait"}}
 	reviewer := agent{host: "codex", model: "a-model", effort: "medium"}
-	if intents, err := reviewer.intentsOf(context.Background(), mentions); err != nil || !slices.Equal(intents, []intent{asks, hold}) {
+	if intents, err := reviewer.intentsOf(context.Background(), mentions); err != nil || !slices.Equal(intents, []intent{intentAsks, intentHold}) {
 		t.Errorf("%q, %v", intents, err)
 	}
 	if _, err := reviewer.intentsOf(context.Background(), mentions[:1]); err == nil {
@@ -411,7 +411,7 @@ func TestRemovedNamesThatAreStillUsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := listOf(left); len(left) != 2 || !strings.Contains(text, "- `create_temp_folder`, removed from lib/images.rb, still in:\n  - lib/images.rb:2: create_temp_folder\n") || !strings.Contains(text, "- `enable_logs`, removed from lib/images.rb, still in:\n  - lib/admin.rb:1: link_to admin_board_enable_logs_path") {
+	if text := leftoverList(left); len(left) != 2 || !strings.Contains(text, "- `create_temp_folder`, removed from lib/images.rb, still in:\n  - lib/images.rb:2: create_temp_folder\n") || !strings.Contains(text, "- `enable_logs`, removed from lib/images.rb, still in:\n  - lib/admin.rb:1: link_to admin_board_enable_logs_path") {
 		t.Errorf("%s", text)
 	}
 }
@@ -438,7 +438,7 @@ func TestTheMostImportantGuidanceFits(t *testing.T) {
 	fake.answer("scope", `{"packs":[],"guides":["docs/second.md","docs/first.md","docs/third.md"]}`)
 	copied := exampleCheckout(t)
 	for _, name := range []string{"first", "second", "third"} {
-		copied.guides = append(copied.guides, guide{"docs/" + name + ".md", "The " + name + " standard. " + strings.Repeat("x", guidesLimit*2/5), false})
+		copied.guides = append(copied.guides, guide{"docs/" + name + ".md", "The " + name + " standard. " + strings.Repeat("x", allGuidesLimit*2/5), false})
 	}
 	if _, _, err := (agent{host: "codex", model: "a-model", effort: "medium"}).review(context.Background(), examplePull, copied, exampleRules); err != nil {
 		t.Fatal(err)

@@ -30,7 +30,7 @@ func TestReadArguments(t *testing.T) {
 	if !read.Has("q") || !read.Has("b") || !read.Has("m") || read.Has("fix") {
 		t.Errorf("flags = %q", read.Flags)
 	}
-	if !slices.Equal(read.Operands, []string{"a", "-"}) || !read.HasPaths || !slices.Equal(read.Paths, []string{"-x"}) {
+	if !slices.Equal(read.Operands, []string{"a", "-"}) || !read.HasSeparator || !slices.Equal(read.Paths, []string{"-x"}) {
 		t.Errorf("operands = %q, paths = %q", read.Operands, read.Paths)
 	}
 }

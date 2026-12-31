@@ -42,7 +42,7 @@ else : > "$table"; while IFS= read -r line; do printf '%s\n' "$line" >> "$table"
 func TestSwitchingOnNamesWhatIsMissing(t *testing.T) {
 	home := claudeHome(t)
 	folder := commandsOnly(t, nil)
-	setup := hostTools{home}
+	setup := toolsSetup{home}
 	add := func(name, script string) func() {
 		return func() {
 			if err := os.WriteFile(filepath.Join(folder, name), []byte("#!/bin/sh\n"+script), 0o755); err != nil { //nolint:gosec // A command has to be executable.
@@ -132,7 +132,7 @@ func TestAPollStartsTheWorkerWhichSendsOneMessage(t *testing.T) {
 		messages <- string(body)
 	}))
 	t.Cleanup(chat.Close)
-	setup := hostTools{home}
+	setup := toolsSetup{home}
 	folder := commandsOnly(t, map[string]string{"gh": signedInAsOctocat, "codex": "", "crontab": keptCrontab})
 	for key, value := range map[string]string{tools.ReviewAccounts: "octocat", tools.ReviewRepositories: "example/*"} {
 		if err := setup.SetOption(key, value); err != nil {
@@ -189,7 +189,7 @@ esac`
 func TestAnotherAgentStartsWithItsOwnModels(t *testing.T) {
 	home := claudeHome(t)
 	commandsOnly(t, nil)
-	setup := hostTools{home}
+	setup := toolsSetup{home}
 	for _, step := range []struct{ key, value, model, helper string }{
 		{tools.ReviewModel, "gpt-new", "gpt-new", ""},
 		{tools.ReviewHelperModel, "gpt-small", "gpt-new", "gpt-small"},

@@ -43,7 +43,7 @@ type coverageGroup struct{ choice, layer string }
 // recordRuleCoverage records how many of the rules the judge has just found
 // relevant were in the agent's context when it answered. It counts offered
 // rules, and does not see one the agent read with pack show.
-func (pass *learningPass) recordRuleCoverage(prompts []loggedPrompt, judgements []ruleJudgement) {
+func (pass *learningPass) recordRuleCoverage(prompts []loggedPrompt, judgements []promptVerdict) {
 	if !telemetry.Enabled() {
 		return
 	}
@@ -57,11 +57,11 @@ func (pass *learningPass) recordRuleCoverage(prompts []loggedPrompt, judgements 
 		prompt := prompts[index]
 		byLayer := map[string]count{}
 		for _, id := range judgement.Relevant {
-			if !slices.Contains(judgedPicks(prompt, judgement), id) {
+			if !slices.Contains(judgedOffers(prompt, judgement), id) {
 				continue
 			}
 			layer := "own"
-			if textField(pass.ruleByID()[id]["pack"]) != "" {
+			if textField(pass.rulesByID()[id]["pack"]) != "" {
 				layer = "pack"
 			}
 			c := byLayer[layer]

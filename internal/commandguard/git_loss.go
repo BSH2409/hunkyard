@@ -46,7 +46,7 @@ func gitLoss(repo repository, verb string, words []string, stash *earlierStash) 
 	return "", nil
 }
 
-func uncommitted(files int) string {
+func uncommittedLoss(files int) string {
 	if files == 0 {
 		return ""
 	}
@@ -58,7 +58,7 @@ func trackedChangesLoss(repo repository, stash *earlierStash) (string, error) {
 		return "", nil
 	}
 	found, err := repo.changes("no")
-	return uncommitted(found.staged + found.unstaged), err
+	return uncommittedLoss(found.staged + found.unstaged), err
 }
 
 func checkoutLoss(repo repository, words []string, stash *earlierStash) (string, error) {
@@ -68,7 +68,7 @@ func checkoutLoss(repo repository, words []string, stash *earlierStash) (string,
 		return "", nil
 	}
 	paths, isFromIndex := read.Paths, len(read.Operands) == 0
-	if !read.HasPaths && len(read.Operands) > 0 {
+	if !read.HasSeparator && len(read.Operands) > 0 {
 		isRevision, err := repo.has(read.Operands[0] + "^{commit}")
 		if err != nil {
 			return "", err
@@ -87,9 +87,9 @@ func checkoutLoss(repo repository, words []string, stash *earlierStash) (string,
 	}
 	found, err := repo.changes("no", paths...)
 	if isFromIndex {
-		return uncommitted(found.unstaged), err
+		return uncommittedLoss(found.unstaged), err
 	}
-	return uncommitted(found.staged + found.unstaged), err
+	return uncommittedLoss(found.staged + found.unstaged), err
 }
 
 func restoreLoss(repo repository, words []string, stash *earlierStash) (string, error) {
@@ -101,9 +101,9 @@ func restoreLoss(repo repository, words []string, stash *earlierStash) (string, 
 	}
 	found, err := repo.changes("no", paths...)
 	if isStaged {
-		return uncommitted(found.staged + found.unstaged), err
+		return uncommittedLoss(found.staged + found.unstaged), err
 	}
-	return uncommitted(found.unstaged), err
+	return uncommittedLoss(found.unstaged), err
 }
 
 func cleanLoss(repo repository, words []string) (string, error) {
@@ -186,7 +186,7 @@ func stashLoss(repo repository, words []string, stash *earlierStash) (string, er
 	switch action {
 	case "push", "save":
 		read := gitArguments(words, "-m", "--message")
-		savesOnlyPaths := action == "push" && (read.HasPaths || len(read.Operands) > 0)
+		savesOnlyPaths := action == "push" && (read.HasSeparator || len(read.Operands) > 0)
 		stash.isSaved = stash.isSaved || !savesOnlyPaths
 	case "apply":
 		stash.isApplied = true

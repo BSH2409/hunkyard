@@ -162,7 +162,7 @@ type FileEntry struct {
 	// The text the last Refresh showed, when it came after PreviousContent.
 	refreshedContent string
 	// The hash saved with the comments read from the review file.
-	commentsHash string
+	savedTextHash string
 
 	// Content, FileHash, DiffHunks and Lazy are published together under
 	// Session.mu (see finishLoad), so readers must hold that lock.
@@ -568,7 +568,7 @@ func populateLazyFile(fe *FileEntry, fc vcs.FileChange, numstats map[string]vcs.
 	fe.Lazy = true
 	fe.Comments = []Comment{}
 	if ns, ok := numstats[fc.Path]; ok {
-		fe.FileType = countedFileType(fc.Path, ns)
+		fe.FileType = fileTypeFromStat(fc.Path, ns)
 		fe.LazyAdditions = ns.Additions
 		fe.LazyDeletions = ns.Deletions
 	} else if diskFallback && fe.FileType != "binary" && (fc.Status == "untracked" || fc.Status == "added") {
@@ -611,7 +611,7 @@ func loadWorkingTreeFiles(v vcs.VCS, root, baseRef string, changes []vcs.FileCha
 			OldPath:  fc.OldPath,
 			AbsPath:  filepath.Join(root, fc.Path),
 			Status:   fc.Status,
-			FileType: detectFileType(fc.Path),
+			FileType: fileTypeFromPath(fc.Path),
 			Comments: []Comment{},
 		}
 		if i >= len(eager) {
@@ -1100,7 +1100,7 @@ func isBinaryExtension(ext string) bool {
 	return false
 }
 
-func detectFileType(path string) string {
+func fileTypeFromPath(path string) string {
 	ext := strings.ToLower(filepath.Ext(path))
 	if isBinaryExtension(ext) {
 		return "binary"
@@ -1115,14 +1115,14 @@ func fileTypeOf(path, content string) string {
 	if vcs.IsBinary(content) {
 		return "binary"
 	}
-	return detectFileType(path)
+	return fileTypeFromPath(path)
 }
 
-func countedFileType(path string, stat vcs.NumstatEntry) string {
+func fileTypeFromStat(path string, stat vcs.NumstatEntry) string {
 	if stat.Binary {
 		return "binary"
 	}
-	return detectFileType(path)
+	return fileTypeFromPath(path)
 }
 
 func extractAnchor(content string, startLine, endLine int) string {
@@ -2246,7 +2246,7 @@ func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyc
 
 	newFiles := loadWorkingTreeFiles(v, repoRoot, mb, changes)
 	// Comments follow their code into the new text, which has to be there.
-	_ = s.ensureFilesLoaded(s.commentedAmong(newFiles))
+	_ = s.ensureFilesLoaded(s.workingTreeFilesWithComments(newFiles))
 
 	s.mu.Lock()
 	// Capture comments only when the replacement list is ready, so comment
@@ -2382,7 +2382,7 @@ func (s *Session) loadHunkyardJSON() {
 	s.loadHunkyardJSONLocked()
 	listed := slices.Clone(s.Files)
 	s.mu.Unlock()
-	_ = s.ensureFilesLoaded(s.commentedAmong(listed))
+	_ = s.ensureFilesLoaded(s.workingTreeFilesWithComments(listed))
 }
 
 func (s *Session) restoreFileCommentsLocked(cj *HunkyardJSON) {
@@ -2395,7 +2395,7 @@ func (s *Session) restoreFileCommentsLocked(cj *HunkyardJSON) {
 			continue
 		}
 		f.Comments = cf.Comments
-		f.commentsHash = cf.FileHash
+		f.savedTextHash = cf.FileHash
 		normalizeLoadedComments(f.Comments)
 	}
 }
@@ -2564,7 +2564,7 @@ func (s *Session) applyOrphanedHunkyardFile(path string, cf HunkyardJSONFile, by
 	fe := &FileEntry{
 		Path:     path,
 		Status:   "removed",
-		FileType: detectFileType(path),
+		FileType: fileTypeFromPath(path),
 		Comments: comments,
 		Orphaned: true,
 	}

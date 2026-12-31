@@ -16,19 +16,19 @@ import (
 
 // learningExample has two rules offered alike, each relevant to
 // one topic only, so nothing but the wording tells them apart.
-func learningExample(backups, naming string, at time.Time) ([]loggedPrompt, []ruleJudgement) {
+func learningExample(backups, naming string, at time.Time) ([]loggedPrompt, []promptVerdict) {
 	topics := []struct{ text, relevant string }{
 		{"why did the nightly database backup %d not finish on the server", backups},
 		{"rename the boolean method %d so its name reads as a question", naming},
 	}
 	var prompts []loggedPrompt
-	var judgements []ruleJudgement
+	var judgements []promptVerdict
 	for i := range 40 {
 		for n, topic := range topics {
 			id := fmt.Sprintf("p%d-%d", i, n)
 			prompts = append(prompts, loggedPrompt{ID: id, At: at.UTC().Format(time.RFC3339), Session: fmt.Sprintf("s%d", i), Kind: "question",
-				Prompt: fmt.Sprintf(topic.text, i), Picks: map[string][]string{sourcePackMatch: {backups, naming}}})
-			judgements = append(judgements, ruleJudgement{ID: id, Judged: []string{backups, naming}, Relevant: []string{topic.relevant}})
+				Prompt: fmt.Sprintf(topic.text, i), Offered: map[string][]string{sourcePackMatch: {backups, naming}}})
+			judgements = append(judgements, promptVerdict{ID: id, Judged: []string{backups, naming}, Relevant: []string{topic.relevant}})
 		}
 	}
 	return prompts, judgements
@@ -36,7 +36,7 @@ func learningExample(backups, naming string, at time.Time) ([]loggedPrompt, []ru
 
 func TestTheModelPicksTheRuleEarlierPromptsLikeThisNeeded(t *testing.T) {
 	prompts, verdicts := learningExample("backups", "naming", halfDayStart)
-	judgements := map[string]ruleJudgement{}
+	judgements := map[string]promptVerdict{}
 	for _, j := range verdicts {
 		judgements[j.ID] = j
 	}
@@ -55,7 +55,7 @@ func TestTheModelPicksTheRuleEarlierPromptsLikeThisNeeded(t *testing.T) {
 			t.Errorf("%q picked %v, want %s", prompt, got, want)
 		}
 	}
-	if trainLearnedModel(prompts[:learnedMinimum-1], judgements, known, halfDayStart) != nil {
+	if trainLearnedModel(prompts[:learnedMinPrompts-1], judgements, known, halfDayStart) != nil {
 		t.Error("trained on fewer prompts than the minimum")
 	}
 	if retired := trainLearnedModel(prompts, judgements, map[string]bool{"backups": false}, halfDayStart); retired == nil || retired.Pairs != 80 {

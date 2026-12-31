@@ -103,7 +103,7 @@ func callKey(call toolhooks.Call) string {
 
 // finish finds the command by its call, because a command can change the session's folder.
 func finish(home string, call toolhooks.Call) (*entry, error) {
-	files, err := filepath.Glob(filepath.Join(folder(home), "*", "running", callKey(call)+"-*.json"))
+	files, err := filepath.Glob(filepath.Join(undoFolder(home), "*", "running", callKey(call)+"-*.json"))
 	if err != nil || len(files) == 0 {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func (s store) recordCommand(command runningCommand) (*entry, error) {
 		}
 		recorded.include(other)
 	}
-	if err := s.compareWithNow(command.Repository, &recorded); err != nil {
+	if err := s.fillInChanges(command.Repository, &recorded); err != nil {
 		return nil, err
 	}
 	for _, other := range overlapping {
@@ -188,7 +188,7 @@ func (e *entry) include(other entry) {
 	}
 }
 
-func (s store) compareWithNow(repo repository, recorded *entry) error {
+func (s store) fillInChanges(repo repository, recorded *entry) error {
 	before := *recorded.Before
 	after, changes, err := s.changesSince(repo, before, nil)
 	if err != nil {

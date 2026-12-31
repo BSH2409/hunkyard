@@ -21,9 +21,9 @@ const (
 	// A longer line is generated or minified code.
 	lineLimit = 5_000
 	// A file with longer lines on average is recorded data or generated code.
-	dataLine  = 500
-	dataLimit = 20_000
-	dataShown = 4_000
+	dataLineLength = 500
+	dataLimit      = 20_000
+	dataShown      = 4_000
 )
 
 var hunkStart = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)`)
@@ -48,7 +48,7 @@ func (c checkout) sections() (diffs map[string]string, data []string) {
 	diffs = map[string]string{}
 	for i, section := range strings.Split("\n"+c.diff, "\ndiff --git ")[1:] {
 		section = "diff --git " + strings.TrimSuffix(section, "\n") + "\n"
-		if len(section) > dataLimit && len(section)/strings.Count(section, "\n") > dataLine {
+		if len(section) > dataLimit && len(section)/strings.Count(section, "\n") > dataLineLength {
 			section = strings.ToValidUTF8(section[:dataShown], "") + "\n… (the rest of this data is left out)\n"
 			data = append(data, c.files[i])
 		}

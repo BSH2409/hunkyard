@@ -36,9 +36,9 @@ func NewLayout(width int) Layout {
 	return Layout{Side: true, ListWidth: listWidth, AreaWidth: width - listWidth - 2}
 }
 
-// WithListWidth gives a list that needs no more than listWidth columns only those,
+// WithMaxListWidth gives a list that needs no more than listWidth columns only those,
 // where the area is beside it.
-func (l Layout) WithListWidth(listWidth int) Layout {
+func (l Layout) WithMaxListWidth(listWidth int) Layout {
 	if l.Side && l.ListWidth > listWidth {
 		l.AreaWidth += l.ListWidth - listWidth
 		l.ListWidth = listWidth

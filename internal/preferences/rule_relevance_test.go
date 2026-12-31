@@ -11,14 +11,14 @@ import (
 // Three judged prompts: rule a was relevant both times the request
 // pattern and the pack match offered it to an investigation; the pack match alone offered b twice and c once,
 // never relevant. The judge never saw x, whose pack was removed first.
-func relevanceExample() ([]loggedPrompt, map[string]ruleJudgement) {
+func relevanceExample() ([]loggedPrompt, map[string]promptVerdict) {
 	prompts := []loggedPrompt{
-		{ID: "p1", Kind: "investigate", Picks: map[string][]string{sourceRequestPattern: {"a"}, sourcePackMatch: {"a", "b", "x"}}},
-		{ID: "p2", Kind: "investigate", Picks: map[string][]string{sourceRequestPattern: {"a"}, sourcePackMatch: {"a", "c"}}},
-		{ID: "p3", Kind: "implement", Picks: map[string][]string{sourcePackMatch: {"b"}}},
-		{ID: "unjudged", Picks: map[string][]string{sourcePackMatch: {"a"}}},
+		{ID: "p1", Kind: "investigate", Offered: map[string][]string{sourceRequestPattern: {"a"}, sourcePackMatch: {"a", "b", "x"}}},
+		{ID: "p2", Kind: "investigate", Offered: map[string][]string{sourceRequestPattern: {"a"}, sourcePackMatch: {"a", "c"}}},
+		{ID: "p3", Kind: "implement", Offered: map[string][]string{sourcePackMatch: {"b"}}},
+		{ID: "unjudged", Offered: map[string][]string{sourcePackMatch: {"a"}}},
 	}
-	judgements := map[string]ruleJudgement{
+	judgements := map[string]promptVerdict{
 		"p1": {ID: "p1", Judged: []string{"a", "b"}, Relevant: []string{"a"}},
 		"p2": {ID: "p2", Judged: []string{"a", "c"}, Relevant: []string{"a"}},
 		"p3": {ID: "p3", Judged: []string{"b"}, Relevant: []string{}},
@@ -27,8 +27,8 @@ func relevanceExample() ([]loggedPrompt, map[string]ruleJudgement) {
 }
 
 func TestRelevanceLeavesOutRulesRestoredToTheContext(t *testing.T) {
-	prompts := []loggedPrompt{{ID: "p1", Picks: map[string][]string{sourceRequestPattern: {"a", "b"}, restoredRules: {"a"}}}}
-	judgements := map[string]ruleJudgement{"p1": {ID: "p1", Judged: []string{"a", "b"}, Relevant: []string{"a", "b"}}}
+	prompts := []loggedPrompt{{ID: "p1", Offered: map[string][]string{sourceRequestPattern: {"a", "b"}, restoredRules: {"a"}}}}
+	judgements := map[string]promptVerdict{"p1": {ID: "p1", Judged: []string{"a", "b"}, Relevant: []string{"a", "b"}}}
 	model := countRelevance(prompts, judgements, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC))
 	if model.Pairs != 1 || model.Rules["a"] != [2]int{} || model.Rules["b"] != [2]int{1, 1} {
 		t.Fatalf("model %+v", model)
@@ -76,7 +76,7 @@ func TestLearningJobCountsRelevance(t *testing.T) {
 	if err := writeJSONLines(s.learningProjectPath(key, "prompts.jsonl"), prompts); err != nil {
 		t.Fatal(err)
 	}
-	var labels []ruleJudgement
+	var labels []promptVerdict
 	for _, id := range []string{"p1", "p2", "p3"} {
 		labels = append(labels, judgements[id])
 	}
@@ -85,7 +85,7 @@ func TestLearningJobCountsRelevance(t *testing.T) {
 	}
 	report := s.runLearningJob(context.Background(), learningConfig, true, nil)
 	model := s.loadRelevanceRates()
-	if model == nil || model.Pairs != 5 || model.Kinds[ruleTypeKey("a", requestInvestigate)] != [2]int{2, 2} || model.Kinds[ruleTypeKey("b", requestImplement)] != [2]int{0, 1} || s.lastLearningRun().Counts.JudgedPairs != 5 {
+	if model == nil || model.Pairs != 5 || model.Kinds[ruleRequestTypeKey("a", requestInvestigate)] != [2]int{2, 2} || model.Kinds[ruleRequestTypeKey("b", requestImplement)] != [2]int{0, 1} || s.lastLearningRun().Counts.JudgedPairs != 5 {
 		t.Fatalf("report %v, model %+v", report, model)
 	}
 	*now = now.Add(promptRetention + time.Hour)

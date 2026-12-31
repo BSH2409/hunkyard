@@ -44,7 +44,7 @@ type learningStatus struct {
 func (s *Store) learningStatus(global config.Config) learningStatus {
 	run := s.lastLearningRun()
 	status := learningStatus{
-		State: learningOff, Needed: learnedMinimum,
+		State: learningOff, Needed: learnedMinPrompts,
 		CallsToday: run.callsOn(s.config.Clock()), CallsPerDay: modelCallsPerDay,
 	}
 	if rates := s.loadRelevanceRates(); rates != nil {
@@ -111,7 +111,7 @@ Cost: about 3 model calls for every 10 prompts, at most %d a day.
 
 It starts choosing after %d judged prompts. Until then your rules are matched
 by keyword, as now.
-`, strings.Join(names, " or "), modelCallsPerDay, learnedMinimum)
+`, strings.Join(names, " or "), modelCallsPerDay, learnedMinPrompts)
 }
 
 func runLearningCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -137,7 +137,7 @@ func runLearningCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) in
 		fmt.Fprintln(stderr, err)
 		return 3
 	}
-	if args[0] == "on" && !agreesToLearning(*yes, stdin, stderr) {
+	if args[0] == "on" && !confirmLearning(*yes, stdin, stderr) {
 		return 3
 	}
 	if err := s.switchLearning(args[0], *forget, stderr); err != nil {
@@ -171,10 +171,10 @@ func (s *Store) switchLearning(command string, forget bool, stderr io.Writer) er
 // on. It asks again only when there was no answer.
 func OfferLearning(stdin io.Reader, stderr io.Writer) error {
 	global, _, err := config.LoadConfigFile(config.GlobalConfigPath())
-	if err != nil || global.PreferencesRuleLearning != nil || len(installedJudges()) == 0 {
+	if err != nil || global.PreferencesRuleLearning != nil || len(installedLearningHosts()) == 0 {
 		return err
 	}
-	fmt.Fprintln(stderr, learningTerms(installedJudges()))
+	fmt.Fprintln(stderr, learningTerms(installedLearningHosts()))
 	fmt.Fprint(stderr, "Turn rule learning on? [y/N] ")
 	answer, err := bufio.NewReader(stdin).ReadString('\n')
 	if err != nil {
@@ -195,9 +195,9 @@ func isYes(answer string) bool {
 	return slices.Contains([]string{"y", "yes"}, strings.ToLower(strings.TrimSpace(answer)))
 }
 
-func installedJudges() []string {
+func installedLearningHosts() []string {
 	var hosts []string
-	for _, host := range judgeHosts {
+	for _, host := range learningHosts {
 		if _, err := maintenanceAdviserLookPath(host); err == nil {
 			hosts = append(hosts, host)
 		}
@@ -205,8 +205,8 @@ func installedJudges() []string {
 	return hosts
 }
 
-func agreesToLearning(alreadyAgreed bool, stdin io.Reader, stderr io.Writer) bool {
-	hosts := installedJudges()
+func confirmLearning(alreadyAgreed bool, stdin io.Reader, stderr io.Writer) bool {
+	hosts := installedLearningHosts()
 	if len(hosts) == 0 {
 		fmt.Fprintln(stderr, "Rule learning needs the claude or codex command to judge your prompts; neither is installed.")
 		return false

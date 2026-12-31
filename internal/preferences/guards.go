@@ -265,7 +265,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		s.trace.skip()
 		return
 	}
-	if runsPreferenceOverride(command) {
+	if runsUserOnlyCommand(command) {
 		deny("Only the user can grant preference overrides, change what a rule enforces, allow a blocked call, switch a guard off, add a script check, change the options of a tool, or turn rule learning on or off. Ask them to run the command themselves with ! in front, such as: ! hunkyard preferences allow <rule-id> --once")
 		return
 	}
@@ -456,7 +456,7 @@ func (s *Store) exampleFailure(g guard) string {
 
 func (s *Store) testGuards() []map[string]any {
 	results := []map[string]any{}
-	inactive := s.guardsWithoutActiveRule()
+	inactive := s.guardsOffByAccident()
 	for _, g := range s.loadGuards() {
 		result := map[string]any{"guard_id": g.ID, "rule_id": g.RuleID, "kind": g.Kind, "status": "pass", "examples": len(g.Match) + len(g.NotMatch)}
 		if failure := s.exampleFailure(g); failure != "" {

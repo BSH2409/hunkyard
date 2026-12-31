@@ -174,7 +174,7 @@ func (s *Store) guardedRuleIDs() []string {
 
 // Retiring a rule switches its guard off on purpose; every other way a rule
 // stops being active does not.
-func (s *Store) guardsWithoutActiveRule() []guard {
+func (s *Store) guardsOffByAccident() []guard {
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
 		return nil

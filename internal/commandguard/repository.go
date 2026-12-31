@@ -97,8 +97,8 @@ func (r repository) stashes() (int, error) {
 	return strings.Count(output, "\n"), err
 }
 
-// onlyHere names the commits and stashes that no remote has.
-func (r repository) onlyHere() ([]string, error) {
+// unpushedWork names the commits and stashes that no remote has.
+func (r repository) unpushedWork() ([]string, error) {
 	// The commits of a linked worktree, whose .git is a file, stay in its main repository.
 	if info, _ := os.Stat(filepath.Join(r.dir, ".git")); info == nil || !info.IsDir() {
 		return nil, nil

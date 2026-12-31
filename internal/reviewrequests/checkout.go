@@ -37,9 +37,9 @@ type guide struct {
 }
 
 const (
-	guideLimit      = 60_000
-	linkedGuides    = 150
-	checkoutTimeout = 20 * time.Minute
+	oneGuideLimit    = 60_000
+	linkedGuideCount = 150
+	checkoutTimeout  = 20 * time.Minute
 )
 
 var (
@@ -170,7 +170,7 @@ func (g gitCopy) guides(ctx context.Context, commit string, files []string) ([]g
 	take := func(name string, isAlways bool) error {
 		text, err := g.run(ctx, "cat-file", "blob", commit+":"+name)
 		delete(unread, name)
-		guides = append(guides, guide{path: name, text: shortened(string(text), guideLimit), isAlways: isAlways})
+		guides = append(guides, guide{path: name, text: shortened(string(text), oneGuideLimit), isAlways: isAlways})
 		return err
 	}
 	for entry := range strings.SplitSeq(string(tree), "\x00") {
@@ -189,7 +189,7 @@ func (g gitCopy) guides(ctx context.Context, commit string, files []string) ([]g
 	}
 	// Guidance is often split up, so that one file only names the others. The loop
 	// also reaches the guides that it adds itself.
-	limit := len(guides) + linkedGuides
+	limit := len(guides) + linkedGuideCount
 	for at := 0; at < len(guides); at++ {
 		for _, name := range guides[at].links() {
 			if !unread[name] || len(guides) == limit {

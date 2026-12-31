@@ -49,7 +49,7 @@ func Work(ctx context.Context, home string) error {
 	}
 	defer unlock()
 	w := &worker{home: home, store: store{home}}
-	if err := w.recover(); err != nil {
+	if err := w.cleanUpAfterCrash(); err != nil {
 		return err
 	}
 	for {
@@ -79,9 +79,9 @@ func Work(ctx context.Context, home string) error {
 	}
 }
 
-// recover clears what a worker that crashed left behind. This one holds the lock,
+// cleanUpAfterCrash clears what a worker that crashed left behind. This one holds the lock,
 // so nothing can really be running.
-func (w *worker) recover() error {
+func (w *worker) cleanUpAfterCrash() error {
 	if err := os.RemoveAll(filepath.Join(folderIn(w.home), "checkouts")); err != nil {
 		return err
 	}
@@ -171,7 +171,7 @@ func (w *worker) answer(ctx context.Context, record Record) error {
 		return w.waitForAgent(record, signInAgain, "Run `"+login+"` on your computer. Your review requests wait until then.")
 	// A review that itself uses up the limit would do so every time.
 	case errors.Is(err, errAgentLimit) && time.Since(started) < costlyRun:
-		return w.waitForAgent(record, usageLimit, "Your review requests are tried again every 30 minutes.")
+		return w.waitForAgent(record, statusUsageLimit, "Your review requests are tried again every 30 minutes.")
 	case errors.Is(err, errTooLarge):
 		return w.change(record, func(record *Record) {
 			record.Unsent = append(record.Unsent, record.message(reviewFailed, webhook.Section{Heading: "Why", Text: "It is too large: " + err.Error() + ". Review this one yourself."}))
@@ -184,7 +184,7 @@ func (w *worker) answer(ctx context.Context, record Record) error {
 // errStore marks a failure to read or write Hunkyard's own files.
 var errStore = errors.New("keeping the review records")
 
-func stored(err error) error {
+func storeFailure(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -239,8 +239,8 @@ func (w *worker) review(ctx context.Context, record Record) error {
 	if err != nil {
 		return err
 	}
-	if latest != asks {
-		return stored(w.change(record, func(record *Record) { record.dismiss(time.Now()) }))
+	if latest != intentAsks {
+		return storeFailure(w.change(record, func(record *Record) { record.dismiss(time.Now()) }))
 	}
 	signedIn, err := signIn(ctx, asked.Account)
 	if err != nil {
@@ -250,7 +250,7 @@ func (w *worker) review(ctx context.Context, record Record) error {
 	if err != nil {
 		return err
 	}
-	end := func(change func(*Record)) error { return stored(w.change(record, change)) }
+	end := func(change func(*Record)) error { return storeFailure(w.change(record, change)) }
 	if record.Posting != nil && pull.IsOpen {
 		if hasArrived, err := w.resume(ctx, record, pull); err != nil || hasArrived {
 			return err
@@ -275,7 +275,7 @@ func (w *worker) review(ctx context.Context, record Record) error {
 			record.finish(pull.Head, time.Now())
 		})
 	}
-	isLimited, err := w.waitsForTomorrow(record)
+	isLimited, err := w.postponeIfLimited(record)
 	if err != nil || isLimited {
 		return err
 	}
@@ -295,21 +295,21 @@ func (w *worker) review(ctx context.Context, record Record) error {
 		return err
 	}
 	defer copied.remove()
-	wanted, err := guidanceFor(record.Repository, copied.files)
+	wanted, err := userRulesFor(record.Repository, copied.files)
 	if err != nil {
 		return err
 	}
 	if pull.Comments, err = signedIn.comments(ctx, record.Repository, record.Number); err != nil {
 		return err
 	}
-	findings, read, err := w.agent.review(ctx, pull, copied, wanted)
+	findings, notRead, err := w.agent.review(ctx, pull, copied, wanted)
 	if err != nil {
 		return err
 	}
-	if err := stored(changePollState(w.home, func(state *pollState) { state.AgentProblem = "" })); err != nil {
+	if err := storeFailure(changePollState(w.home, func(state *pollState) { state.AgentProblem = "" })); err != nil {
 		return err
 	}
-	return w.deliver(ctx, signedIn, record, pull, copied, findings, read)
+	return w.deliver(ctx, signedIn, record, pull, copied, findings, notRead)
 }
 
 // latestIntent is what the newest request wants. A reviewer request always asks.
@@ -321,33 +321,33 @@ func (w *worker) latestIntent(ctx context.Context, requests []Request) (intent, 
 			mentions = append(mentions, request)
 		}
 	}
-	latest := other
+	latest := intentOther
 	if len(mentions) == 0 {
 		if len(requests) > 0 {
-			latest = asks
+			latest = intentAsks
 		}
 		return latest, nil
 	}
 	intents, err := w.agent.intentsOf(ctx, mentions)
 	if err != nil {
-		return other, err
+		return intentOther, err
 	}
 	for _, request := range requests {
-		wants := asks
+		wants := intentAsks
 		if request.Kind == Mentioned {
 			wants, intents = intents[0], intents[1:]
 		}
-		if wants != other {
+		if wants != intentOther {
 			latest = wants
 		}
 	}
 	return latest, nil
 }
 
-func (w *worker) waitsForTomorrow(record Record) (bool, error) {
+func (w *worker) postponeIfLimited(record Record) (bool, error) {
 	records, err := w.store.all()
 	if err != nil {
-		return false, stored(err)
+		return false, storeFailure(err)
 	}
 	now := time.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
@@ -367,36 +367,36 @@ func (w *worker) waitsForTomorrow(record Record) (bool, error) {
 	if all < limit && own < reviewsPerPull {
 		return false, nil
 	}
-	return true, stored(w.change(record, func(record *Record) {
+	return true, storeFailure(w.change(record, func(record *Record) {
 		if !record.IsLimitTold {
 			reason := fmt.Sprintf("I did %d reviews today, which is your limit. You can raise it in `hunkyard tools`.", all)
 			if own >= reviewsPerPull {
 				reason = fmt.Sprintf("I reviewed this pull request %d times today.", own)
 			}
-			record.Unsent = append(record.Unsent, record.message(waitsForTomorrow, webhook.Section{Heading: "Why", Text: reason}))
+			record.Unsent = append(record.Unsent, record.message(statusWaitsForTomorrow, webhook.Section{Heading: "Why", Text: reason}))
 		}
 		record.IsLimitTold = true
 		record.retry(today.AddDate(0, 0, 1))
 	}))
 }
 
-func guidanceFor(repository string, files []string) (guidance, error) {
+func userRulesFor(repository string, files []string) (userRules, error) {
 	store, err := preferences.Open(preferences.Config{})
 	if err != nil {
-		return guidance{}, fmt.Errorf("reading your preferences: %w", err)
+		return userRules{}, fmt.Errorf("reading your preferences: %w", err)
 	}
 	rules, err := store.ReviewRules(repository, files)
 	if err != nil {
-		return guidance{}, fmt.Errorf("reading your preferences: %w", err)
+		return userRules{}, fmt.Errorf("reading your preferences: %w", err)
 	}
-	return guidance{Rules: rules, Topics: store.ReviewTopics(repository, files), rulesOf: store.TopicRules}, nil
+	return userRules{Rules: rules, Topics: store.ReviewTopics(repository, files), rulesOf: store.TopicRules}, nil
 }
 
 // deliver looks again at what happened during the review before it posts.
-func (w *worker) deliver(ctx context.Context, signedIn account, record Record, reviewed pullRequest, copied checkout, findings []Finding, read coverage) error {
+func (w *worker) deliver(ctx context.Context, signedIn account, record Record, reviewed pullRequest, copied checkout, findings []Finding, notRead gaps) error {
 	records, err := w.store.all()
 	if err != nil {
-		return stored(err)
+		return storeFailure(err)
 	}
 	at := slices.IndexFunc(records, func(now Record) bool { return now.Repository == record.Repository && now.Number == record.Number })
 	if at < 0 {
@@ -412,37 +412,37 @@ func (w *worker) deliver(ctx context.Context, signedIn account, record Record, r
 	}
 	switches, err := tools.Read(tools.File(w.home))
 	if err != nil {
-		return stored(err)
+		return storeFailure(err)
 	}
 	hasNewCommits := pull.Head != reviewed.Head
 	switch {
 	case !pull.IsOpen || !switches.IsOn(tools.Claude, tools.ReviewRequests):
-		return stored(w.change(record, func(record *Record) { record.dismiss(time.Now()) }))
-	case latest == hold:
-		return stored(w.change(record, func(record *Record) {
+		return storeFailure(w.change(record, func(record *Record) { record.dismiss(time.Now()) }))
+	case latest == intentHold:
+		return storeFailure(w.change(record, func(record *Record) {
 			record.Unsent = append(record.Unsent, record.message(onHold, webhook.Section{Heading: "Review", Text: "Somebody asked to wait while I was reviewing, so I posted nothing. Another request starts it again."}))
 			record.dismiss(time.Now())
 		}))
 	case hasNewCommits && record.Pushes == 0:
-		return stored(w.change(record, func(record *Record) {
+		return storeFailure(w.change(record, func(record *Record) {
 			record.Pushes++
 			record.Head = pull.Head
 			record.retry(time.Time{})
 		}))
 	}
-	return w.conclude(ctx, signedIn, record, reviewed, pull, copied, findings, read, switches.IsOptionOn(tools.ReviewPosts))
+	return w.conclude(ctx, signedIn, record, reviewed, pull, copied, findings, notRead, switches.IsOptionOn(tools.ReviewPosts))
 }
 
 // conclude posts the review when posts is on, and leaves the message to send.
-func (w *worker) conclude(ctx context.Context, signedIn account, record Record, reviewed, pull pullRequest, copied checkout, findings []Finding, read coverage, posts bool) error {
+func (w *worker) conclude(ctx context.Context, signedIn account, record Record, reviewed, pull pullRequest, copied checkout, findings []Finding, notRead gaps, posts bool) error {
 	var notes []string
 	status := readyToApprove
-	if len(read.unread) > 0 {
+	if len(notRead.unread) > 0 {
 		status = partlyReviewed
-		notes = append(notes, fmt.Sprintf("I did not get through all of it. Look at %s yourself.", namesOf(read.unread)))
+		notes = append(notes, fmt.Sprintf("I did not get through all of it. Look at %s yourself.", fileList(notRead.unread)))
 	}
-	if len(read.data) > 0 {
-		notes = append(notes, fmt.Sprintf("I only looked at the start of %s, which seems to be recorded data or generated code.", namesOf(read.data)))
+	if len(notRead.data) > 0 {
+		notes = append(notes, fmt.Sprintf("I only looked at the start of %s, which seems to be recorded data or generated code.", fileList(notRead.data)))
 	}
 	if !slices.ContainsFunc(findings, Finding.isBlocking) {
 		if status == readyToApprove && slices.ContainsFunc(findings, Finding.isDoubtfulProblem) {
@@ -454,7 +454,7 @@ func (w *worker) conclude(ctx context.Context, signedIn account, record Record, 
 		return w.finish(record, trial, reviewed.Head, pull, findings, "", notes)
 	}
 	mark := strings.ToLower(rand.Text())
-	if err := stored(w.change(record, func(record *Record) {
+	if err := storeFailure(w.change(record, func(record *Record) {
 		record.Findings, record.Posting = findings, &Posting{Account: signedIn.login, Head: reviewed.Head, Mark: mark}
 	})); err != nil {
 		return err
@@ -485,13 +485,13 @@ func (w *worker) resume(ctx context.Context, record Record, pull pullRequest) (h
 		return false, err
 	}
 	if !hasArrived {
-		return false, stored(w.change(record, func(record *Record) { record.Posting = nil }))
+		return false, storeFailure(w.change(record, func(record *Record) { record.Posting = nil }))
 	}
 	return true, w.finish(record, changesRequested, record.Posting.Head, pull, record.Findings, posted, nil)
 }
 
 func (w *worker) finish(record Record, status webhook.Status, head string, pull pullRequest, findings []Finding, posted string, notes []string) error {
-	return stored(w.change(record, func(now *Record) {
+	return storeFailure(w.change(record, func(now *Record) {
 		now.Findings, now.PostedReview = findings, posted
 		now.Unsent = append(now.Unsent, now.resultMessage(status, record.first(), head, findings, pull, notes))
 		if now.State != Running {

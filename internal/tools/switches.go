@@ -58,16 +58,16 @@ type Tool struct {
 	IsInPreferenceHooks bool
 	// IsScheduledJob tools need neither a plugin nor hooks, only their cron job.
 	IsScheduledJob bool
-	// InCodex is what Codex users have instead.
-	InCodex string
+	// CodexAlternative is what Codex users have instead.
+	CodexAlternative string
 	// Options hold for both hosts.
 	Options []Option
 }
 
 var Catalog = []Tool{
-	{ID: CopyButton, Name: "Copy button", IsOptional: true, InCodex: "/copy",
+	{ID: CopyButton, Name: "Copy button", IsOptional: true, CodexAlternative: "/copy",
 		Summary: "A copy button under every code block."},
-	{ID: Usage, Name: "Usage figures", IsOptional: true, InCodex: "/statusline",
+	{ID: Usage, Name: "Usage figures", IsOptional: true, CodexAlternative: "/statusline",
 		Summary: "Context, limits and estimated cost at the end of your status line.",
 		Options: []Option{
 			{Key: UsageContext, Label: "Context", Kind: SwitchOption, Default: optionOn, Help: "How full the context window is."},
@@ -96,7 +96,7 @@ var Catalog = []Tool{
 			{Key: SecretGuardProtect, Label: "Also protect", Kind: ListOption, WhenEmpty: "nothing more", Help: "More files the agent may not read, separated by commas: *.tfvars, config/prod.yml, secrets/."},
 			{Key: SecretGuardAllow, Label: "Allow", Kind: ListOption, WhenEmpty: "nothing", Help: "Files the agent may read although they look like secrets, separated by commas: .env.test, fixtures/."},
 		}},
-	{ID: Handoff, Name: "Handoff", IsOptional: true, InCodex: "hunkyard handoff",
+	{ID: Handoff, Name: "Handoff", IsOptional: true, CodexAlternative: "hunkyard handoff",
 		Summary: "/hunkyard handoff gives the command that continues the session in Codex."},
 	{ID: TurnTests, Name: "Tests after edits", IsOptional: true, IsOptionalInCodex: true,
 		Summary: "Runs your tests after a turn that edited files, and sends a failure back to the agent once.",
@@ -120,18 +120,18 @@ var Catalog = []Tool{
 	{ID: ReviewRequests, Name: "Review requests", IsOptional: true, IsScheduledJob: true,
 		Summary: "Reviews a pull request when someone asks for your review on GitHub, and messages your chat. It can request changes for you, never approve.",
 		Options: []Option{
-			{Key: ReviewAccounts, Label: "Accounts", Kind: ListOption, IsPicked: true, IsRequired: true, WhenEmpty: "not set", Help: "Your GitHub logins to watch. gh auth login adds another one."},
-			{Key: ReviewRepositories, Label: "Repositories", Kind: ListOption, IsPicked: true, IsRequired: true, WhenEmpty: "not set", Help: "Where a request counts. my-company/* is every repository there, new ones too."},
+			{Key: ReviewAccounts, Label: "Accounts", Kind: ListOption, HasPicker: true, IsRequired: true, WhenEmpty: "not set", Help: "Your GitHub logins to watch. gh auth login adds another one."},
+			{Key: ReviewRepositories, Label: "Repositories", Kind: ListOption, HasPicker: true, IsRequired: true, WhenEmpty: "not set", Help: "Where a request counts. my-company/* is every repository there, new ones too."},
 			{Key: ReviewPosts, Label: "Request changes", Kind: SwitchOption, Default: optionOff, Help: "Post the review on GitHub when something should stop the branch from being deployed. While off, your chat shows what it would have posted."},
 			{Key: ReviewAgent, Label: "Agent", Kind: ChoiceOption, Default: "codex", Choices: []string{"codex", "claude"}, Help: "Which of your agents reviews: codex or claude."},
-			{Key: ReviewModel, Label: "Model", Kind: TextOption, IsPicked: true, WhenEmpty: "the default for the agent", Help: "The model that reviews. Another agent starts with its own default."},
+			{Key: ReviewModel, Label: "Model", Kind: TextOption, HasPicker: true, WhenEmpty: "the default for the agent", Help: "The model that reviews. Another agent starts with its own default."},
 			{Key: ReviewEffort, Label: "Effort", Kind: ChoiceOption, Default: "medium", Choices: []string{"low", "medium", "high"}, Help: "How long the model thinks: low, medium or high."},
-			{Key: ReviewHelperModel, Label: "Helper model", Kind: TextOption, IsPicked: true, WhenEmpty: "chosen by the model", Help: "Reads the parts of a large change and checks what a removal leaves behind. The model above still reads the whole change and checks every finding."},
+			{Key: ReviewHelperModel, Label: "Helper model", Kind: TextOption, HasPicker: true, WhenEmpty: "chosen by the model", Help: "Reads the parts of a large change and checks what a removal leaves behind. The model above still reads the whole change and checks every finding."},
 			{Key: ReviewSearches, Label: "Web search", Kind: SwitchOption, Default: optionOff, Help: "Let the agent search the web for public facts, such as how a library behaves. It opens no address itself and is told to keep your code out of a search, which nothing enforces."},
 			{Key: ReviewLargest, Label: "Largest size", Kind: NumberOption, Default: "100000", Unit: "lines", Low: 100, High: 100_000, Help: "A pull request with more changed lines is not reviewed, and your chat says so. From 100 to 100000. A large one takes many model calls."},
 			{Key: ReviewDaily, Label: "Reviews a day", Kind: NumberOption, Default: "100", Low: 1, High: 1000, Help: "The most reviews in a day, from 1 to 1000. The rest wait until tomorrow."},
 		}},
-	{ID: Yard, Name: "Yard sidebar", InCodex: "hunkyard yard",
+	{ID: Yard, Name: "Yard sidebar", CodexAlternative: "hunkyard yard",
 		Summary: "/hunkyard yard opens the Preference Yard beside the chat."},
 	{ID: Statusline, Name: "Status line",
 		Summary: "Hunkyard's events, and updates to install from /hunkyard tools."},

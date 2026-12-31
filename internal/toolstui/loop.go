@@ -48,8 +48,8 @@ func show(on *termui.Screen, setup Setup, color bool) error {
 		}
 		change := *asked
 		go func() {
-			if change.lists != "" {
-				choices, err := setup.Choices(change.lists)
+			if change.choicesFor != "" {
+				choices, err := setup.Choices(change.choicesFor)
 				finished <- func() *effect {
 					model = model.listed(choices, err)
 					return nil

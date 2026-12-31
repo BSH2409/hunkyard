@@ -31,7 +31,7 @@ func Handle(home string, call toolhooks.Call) (toolhooks.Reply, error) {
 	if loss == "" {
 		return toolhooks.Reply{}, err
 	}
-	return denials.Deny(home, call, command, loss)
+	return denials.DenyUnlessAllowed(home, call, command, loss)
 }
 
 // optionOfVerb names the option for each Git verb that loses something other than

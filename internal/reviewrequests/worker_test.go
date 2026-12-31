@@ -602,7 +602,7 @@ func TestTheMessageTellsWhatWasNotRead(t *testing.T) {
 	if !strings.Contains(d.messages[0], "only looked at the start of `corpus.json`") {
 		t.Errorf("message %q", d.messages)
 	}
-	if text := namesOf([]string{"a", "b", "c", "d", "e", "f", "g"}); text != "`a`, `b`, `c`, `d`, `e` and 2 more" {
+	if text := fileList([]string{"a", "b", "c", "d", "e", "f", "g"}); text != "`a`, `b`, `c`, `d`, `e` and 2 more" {
 		t.Errorf("%q", text)
 	}
 }
@@ -615,7 +615,7 @@ func TestSwitchingOffDropsWhatWaits(t *testing.T) {
 	if err := Stop(d.home); err != nil {
 		t.Fatal(err)
 	}
-	if err := Begin(d.home, []string{"octocat"}, time.Now().Add(time.Second)); err != nil {
+	if err := CountFrom(d.home, []string{"octocat"}, time.Now().Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	d.run()

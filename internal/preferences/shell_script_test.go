@@ -110,11 +110,11 @@ func TestAgentCannotHideAnOverrideInShellSyntax(t *testing.T) {
 		"script run":           hereDocumentOf("cat > /tmp/x.sh", override) + "\nsh /tmp/x.sh",
 		"command in variables": "P=preferences; hunkyard $P allow rule_1 --once",
 	} {
-		if !runsPreferenceOverride(command) {
+		if !runsUserOnlyCommand(command) {
 			t.Errorf("%s: %q was let through", name, command)
 		}
 	}
-	if command := hereDocumentOf("cat > notes.md", override); runsPreferenceOverride(command) {
+	if command := hereDocumentOf("cat > notes.md", override); runsUserOnlyCommand(command) {
 		t.Errorf("text about an override was refused: %q", command)
 	}
 }

@@ -17,7 +17,7 @@ func TestEveryOptionHasAUsableDefaultAndBelongsToItsTool(t *testing.T) {
 			if option.Default == "" {
 				continue
 			}
-			if _, err := option.checked(option.Default); err != nil {
+			if _, err := option.normalized(option.Default); err != nil {
 				t.Errorf("the default of %s: %v", option.Key, err)
 			}
 		}

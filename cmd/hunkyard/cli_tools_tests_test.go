@@ -49,7 +49,7 @@ func TestSwitchingTestsOnSaysHowToSetACommand(t *testing.T) {
 	writeClaudeProfile(t, home, ".claude", nil, true)
 	report := func() string {
 		var out bytes.Buffer
-		if !reportTools(&out, &bytes.Buffer{}, hostTools{home}, nil, false) {
+		if !reportTools(&out, &bytes.Buffer{}, toolsSetup{home}, nil, false) {
 			t.Fatal("no report")
 		}
 		return out.String()

@@ -167,7 +167,7 @@ func (c undoCommand) printFiles(entry undo.Summary, limit int) {
 		}
 		fmt.Fprintf(c.stdout, "  %-8s  %s\n", file.Change, file.Path)
 	}
-	for _, path := range entry.NotRecorded {
+	for _, path := range entry.Unrecorded {
 		fmt.Fprintf(c.stdout, "  cannot be restored  %s\n", path)
 	}
 }

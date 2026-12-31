@@ -15,14 +15,14 @@ import (
 )
 
 const (
-	unusedCopyDays = 14
-	keptDays       = 30
-	repackDays     = 7
-	logLimit       = 5 << 20
+	unusedCloneDays = 14
+	keptDays        = 30
+	repackDays      = 7
+	logLimit        = 5 << 20
 )
 
-// copiesLimit is for the private copies of all repositories together.
-var copiesLimit int64 = 3 << 30
+// clonesLimit is for the private copies of all repositories together.
+var clonesLimit int64 = 3 << 30
 
 // LogFile is where the poller and the worker write what went wrong.
 func LogFile(home string) string { return filepath.Join(folderIn(home), "poll.log") }
@@ -39,7 +39,7 @@ func cleanDaily(ctx context.Context, home string, now time.Time) error {
 }
 
 func clean(ctx context.Context, home string, now time.Time) error {
-	return errors.Join(cleanCopies(ctx, home, now), cleanRecords(ctx, home, now), cleanLogs(home, now))
+	return errors.Join(cleanClones(ctx, home, now), cleanRecords(ctx, home, now), cleanLogsAndDamaged(home, now))
 }
 
 // whileIdle does nothing during a review, which uses the copies.
@@ -52,27 +52,27 @@ func whileIdle(home string, do func() error) (isIdle bool, err error) {
 	return true, do()
 }
 
-type privateCopy struct {
+type clone struct {
 	path   string
 	usedAt time.Time
 	size   int64
 }
 
-func cleanCopies(ctx context.Context, home string, now time.Time) error {
+func cleanClones(ctx context.Context, home string, now time.Time) error {
 	_, err := whileIdle(home, func() error {
 		folder := filepath.Join(folderIn(home), "clones")
 		entries, err := os.ReadDir(folder)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		var copies []privateCopy
+		var copies []clone
 		for _, entry := range entries {
 			info, err := entry.Info()
 			if err != nil {
 				return err
 			}
-			copied := privateCopy{path: filepath.Join(folder, entry.Name()), usedAt: info.ModTime()}
-			if now.Sub(copied.usedAt) > unusedCopyDays*24*time.Hour {
+			copied := clone{path: filepath.Join(folder, entry.Name()), usedAt: info.ModTime()}
+			if now.Sub(copied.usedAt) > unusedCloneDays*24*time.Hour {
 				if err := os.RemoveAll(copied.path); err != nil {
 					return err
 				}
@@ -84,10 +84,10 @@ func cleanCopies(ctx context.Context, home string, now time.Time) error {
 			copied.size = sizeOf(copied.path)
 			copies = append(copies, copied)
 		}
-		slices.SortFunc(copies, func(a, b privateCopy) int { return b.usedAt.Compare(a.usedAt) })
+		slices.SortFunc(copies, func(a, b clone) int { return b.usedAt.Compare(a.usedAt) })
 		var total int64
 		for _, copied := range copies {
-			if total += copied.size; total > copiesLimit {
+			if total += copied.size; total > clonesLimit {
 				if err := os.RemoveAll(copied.path); err != nil {
 					return err
 				}
@@ -99,7 +99,7 @@ func cleanCopies(ctx context.Context, home string, now time.Time) error {
 }
 
 // repack drops the commits of finished reviews from a copy, once a week.
-func repack(ctx context.Context, copied privateCopy, now time.Time) error {
+func repack(ctx context.Context, copied clone, now time.Time) error {
 	mark := filepath.Join(copied.path, "hunkyard-repacked")
 	if info, err := os.Stat(mark); err == nil && now.Sub(info.ModTime()) < repackDays*24*time.Hour {
 		return nil
@@ -125,9 +125,9 @@ func cleanRecords(ctx context.Context, home string, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	old := now.AddDate(0, 0, -keptDays)
+	cutoff := now.AddDate(0, 0, -keptDays)
 	for _, record := range records {
-		if record.State != Idle || len(record.Unsent) > 0 || record.LastActivity.After(old) {
+		if record.State != Idle || len(record.Unsent) > 0 || record.LastActivity.After(cutoff) {
 			continue
 		}
 		if len(record.Findings) > 0 || record.PostedReview != "" {
@@ -135,7 +135,7 @@ func cleanRecords(ctx context.Context, home string, now time.Time) error {
 				return err
 			}
 		}
-		if preferences.IsNetworkUp() && isClosedSince(ctx, record, old) {
+		if preferences.IsNetworkUp() && wasClosedBefore(ctx, record, cutoff) {
 			if err := os.Remove(kept.file(record.Repository, record.Number)); err != nil {
 				return err
 			}
@@ -144,9 +144,9 @@ func cleanRecords(ctx context.Context, home string, now time.Time) error {
 	return nil
 }
 
-// isClosedSince keeps a record whenever GitHub gives no clear answer: without it,
+// wasClosedBefore keeps a record whenever GitHub gives no clear answer: without it,
 // an old request could start a second review.
-func isClosedSince(ctx context.Context, record Record, then time.Time) bool {
+func wasClosedBefore(ctx context.Context, record Record, then time.Time) bool {
 	signedIn, err := signIn(ctx, record.Account)
 	if err != nil {
 		return false
@@ -155,7 +155,7 @@ func isClosedSince(ctx context.Context, record Record, then time.Time) bool {
 	return err == nil && !pull.ClosedAt.IsZero() && pull.ClosedAt.Before(then)
 }
 
-func cleanLogs(home string, now time.Time) error {
+func cleanLogsAndDamaged(home string, now time.Time) error {
 	log := LogFile(home)
 	if info, err := os.Stat(log); err == nil && info.Size() > logLimit/2 {
 		if err := os.Rename(log, log+".old"); err != nil {

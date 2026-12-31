@@ -13,7 +13,7 @@ import (
 
 const googleChat = "chat.googleapis.com"
 
-const timeout = 15 * time.Second
+const sendTimeout = 15 * time.Second
 
 // GoogleChatSteps are the steps to a webhook, which Google Chat's phone app lacks.
 var GoogleChatSteps = []string{
@@ -25,8 +25,8 @@ var GoogleChatSteps = []string{
 
 var errAddress = errors.New("a webhook needs an address that starts with https://")
 
-// checkAddress and Send leave the address out of their errors: it holds the key.
-func checkAddress(address string) (*url.URL, error) {
+// parseAddress and Send leave the address out of their errors: it holds the key.
+func parseAddress(address string) (*url.URL, error) {
 	parsed, err := url.Parse(address)
 	if err != nil || parsed.Hostname() == "" || parsed.User != nil {
 		return nil, errAddress
@@ -53,7 +53,7 @@ func (m Message) destination(webhook *url.URL) string {
 
 // Send posts the message without following redirects.
 func Send(address string, message Message) error {
-	webhook, err := checkAddress(address)
+	webhook, err := parseAddress(address)
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func Send(address string, message Message) error {
 		return err
 	}
 	client := &http.Client{
-		Timeout: timeout,
+		Timeout: sendTimeout,
 		// The process default transport stays local-only.
 		Transport:     &http.Transport{},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -86,7 +86,7 @@ func Send(address string, message Message) error {
 
 // Host names the webhook without its key.
 func Host(address string) string {
-	webhook, err := checkAddress(address)
+	webhook, err := parseAddress(address)
 	if err != nil {
 		return ""
 	}

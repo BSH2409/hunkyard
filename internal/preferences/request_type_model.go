@@ -45,8 +45,8 @@ type requestTypeLayer struct {
 }
 
 type requestTypeExample struct {
-	prompt, reply, keyword string
-	class                  int
+	prompt, reply, patternType string
+	class                      int
 }
 
 var (
@@ -147,16 +147,16 @@ func decodeRequestTypeLayer(data []byte) (*requestTypeLayer, error) {
 }
 
 var (
-	pullLink    = regexp.MustCompile(`https?://\S+/pull/\d+\S*`)
-	webLink     = regexp.MustCompile(`https?://\S+|\[(?:repository_)?url\]`)
-	requestWord = regexp.MustCompile(`[a-z][a-z']*|[0-9]+`)
+	pullLink           = regexp.MustCompile(`https?://\S+/pull/\d+\S*`)
+	webLink            = regexp.MustCompile(`https?://\S+|\[(?:repository_)?url\]`)
+	requestWordPattern = regexp.MustCompile(`[a-z][a-z']*|[0-9]+`)
 )
 
 func requestWords(text string) []string {
 	text = pullLink.ReplaceAllString(strings.ToLower(text), " pulllink ")
 	text = webLink.ReplaceAllString(text, " weblink ")
 	var out []string
-	for _, word := range requestWord.FindAllString(text, -1) {
+	for _, word := range requestWordPattern.FindAllString(text, -1) {
 		if word[0] >= '0' && word[0] <= '9' {
 			out = append(out, "number")
 			continue
@@ -190,7 +190,7 @@ func replyOffer(reply string) string {
 // exist only for grams of shared words, and from every word when
 // predicting, so a misspelling still reaches them.
 func requestTypeFeatures(example requestTypeExample, allowed map[string]bool, training bool) map[string]float64 {
-	features := map[string]float64{"kw:" + example.keyword: 1}
+	features := map[string]float64{"kw:" + example.patternType: 1}
 	isShared := func(word string) bool { return allowed == nil || allowed[word] }
 	text := strings.TrimSpace(example.prompt)
 	words := requestWords(text)
@@ -286,7 +286,7 @@ func predictRequestType(global, project *requestTypeLayer, prompt, reply string)
 	if matchesRequestTypePattern(prompt) || global == nil {
 		return kind, "keyword"
 	}
-	logits := requestTypeLogits(global, project, requestTypeExample{prompt: prompt, reply: reply, keyword: kind})
+	logits := requestTypeLogits(global, project, requestTypeExample{prompt: prompt, reply: reply, patternType: kind})
 	source = "model"
 	if project != nil {
 		source = "project"

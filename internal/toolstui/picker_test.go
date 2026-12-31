@@ -17,7 +17,7 @@ var (
 
 func pickedRow(state State, accounts, repositories string) Row {
 	row := reviewsRow(state, accounts, repositories, "medium")
-	row.Options[0].IsPicked, row.Options[1].IsPicked = true, true
+	row.Options[0].HasPicker, row.Options[1].HasPicker = true, true
 	return row
 }
 
@@ -25,7 +25,7 @@ func pickedRow(state State, accounts, repositories string) Row {
 func repositoryPicker(t *testing.T) Model {
 	t.Helper()
 	m, asked := press(Model{host: tools.Claude}.loaded([]Row{pickedRow(On, "octocat", "example/*")}, nil), "e", "down", "enter")
-	if asked == nil || asked.lists != tools.ReviewRepositories {
+	if asked == nil || asked.choicesFor != tools.ReviewRepositories {
 		t.Fatalf("asked %+v", asked)
 	}
 	return m.listed(repositoryChoices, nil)
@@ -40,7 +40,7 @@ func search(m Model, text string) Model {
 
 func TestTurningOnPicksAccountsAndThenRepositories(t *testing.T) {
 	m, asked := press(Model{host: tools.Claude}.loaded([]Row{pickedRow(Off, "", "")}, nil), "enter")
-	if asked == nil || asked.lists != tools.ReviewAccounts || !strings.Contains(screenText(m, 80, 24), "Reading your accounts") {
+	if asked == nil || asked.choicesFor != tools.ReviewAccounts || !strings.Contains(screenText(m, 80, 24), "Reading your accounts") {
 		t.Fatalf("asked %+v\n%s", asked, screenText(m, 80, 24))
 	}
 	// Every account that is signed in is picked to begin with.
@@ -49,7 +49,7 @@ func TestTurningOnPicksAccountsAndThenRepositories(t *testing.T) {
 		t.Fatalf("asked %+v, want %+v", asked, want)
 	}
 	m, asked = m.loaded([]Row{pickedRow(Off, "octocat, octocat-work", "")}, nil).applied(*asked, nil)
-	if asked == nil || asked.lists != tools.ReviewRepositories {
+	if asked == nil || asked.choicesFor != tools.ReviewRepositories {
 		t.Fatalf("asked %+v", asked)
 	}
 	m = m.listed(repositoryChoices, nil)
@@ -168,9 +168,9 @@ func TestThePickerFitsEveryScreen(t *testing.T) {
 func modelPicker(t *testing.T, saved string) Model {
 	t.Helper()
 	row := pickedRow(On, "octocat", "example/*")
-	row.Options = append(row.Options, OptionValue{tools.Option{Key: tools.ReviewModel, Label: "Model", Help: "The model that reviews.", Kind: tools.TextOption, IsPicked: true, WhenEmpty: "gpt-a (default)"}, saved, saved != ""})
+	row.Options = append(row.Options, OptionValue{tools.Option{Key: tools.ReviewModel, Label: "Model", Help: "The model that reviews.", Kind: tools.TextOption, HasPicker: true, WhenEmpty: "gpt-a (default)"}, saved, saved != ""})
 	m, asked := press(Model{host: tools.Claude}.loaded([]Row{row}, nil), "e", "end", "enter")
-	if asked == nil || asked.lists != tools.ReviewModel {
+	if asked == nil || asked.choicesFor != tools.ReviewModel {
 		t.Fatalf("asked %+v", asked)
 	}
 	return m.listed([]tools.Choice{{Value: "gpt-a", Detail: "default"}, {Value: "gpt-b", Detail: "Faster."}, {Value: "gpt-c"}}, nil)

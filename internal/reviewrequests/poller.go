@@ -73,8 +73,8 @@ func changePollState(home string, change func(*pollState)) error {
 	return atomicfile.Replace(filepath.Join(folderIn(home), "poller.json"), data, 0o600)
 }
 
-// Begin makes requests count from now on.
-func Begin(home string, logins []string, now time.Time) error {
+// CountFrom makes requests count from now on.
+func CountFrom(home string, logins []string, now time.Time) error {
 	return changePollState(home, func(state *pollState) {
 		state.Accounts, state.SignedOut = map[string]accountState{}, nil
 		for _, login := range logins {
