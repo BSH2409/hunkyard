@@ -2,7 +2,6 @@ package preferences
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"sort"
@@ -10,38 +9,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// By default prompt-time pack rules are not sent with prompts: the agent gets
-// a short index of the packs and their topics, and reads a pack's rules with
+// Prompt-time pack rules are not matched to prompts: the agent gets a short
+// index of the packs and their topics, and reads a pack's rules with
 // `pack show` when its work turns to that topic. Edit-time and core rules are
-// pushed either way.
-
-const (
-	packPromptPull = "pull"
-	packPromptPush = "push"
-)
-
-func packPromptDelivery() string {
-	if mode := os.Getenv("HUNKYARD_PACK_PROMPT_DELIVERY"); slices.Contains(config.PreferencesPackDeliveryModes, mode) {
-		return mode
-	}
-	if global, _, _ := config.LoadConfigFile(config.GlobalConfigPath()); global.PreferencesPackDelivery != "" {
-		return global.PreferencesPackDelivery
-	}
-	return packPromptPull
-}
-
-func pulledByAgent(r rule, placed map[string]packPlacement) bool {
-	return packPromptDelivery() == packPromptPull && r["origin"] == "team_pack" && placed[textField(r["id"])].file.Tier == packTierPrompt
-}
+// pushed.
 
 func (s *Store) packIndex(repo, cwd string) string {
-	if packPromptDelivery() != packPromptPull {
-		return ""
-	}
 	registry := s.loadPackRegistry()
 	names := make([]string, 0, len(registry.Packs))
 	for name := range registry.Packs {
@@ -110,12 +86,8 @@ type packHintDecision struct {
 	text    string
 }
 
-func (s *Store) evaluatePackHints(prompt, repo, cwd, mode string, measure bool) packHintDecision {
+func (s *Store) evaluatePackHints(prompt, repo, cwd string, measure bool) packHintDecision {
 	decision := packHintDecision{outcome: "no_match"}
-	if mode != packPromptPull {
-		decision.outcome = "push_mode"
-		return decision
-	}
 	if prompt == "" {
 		decision.outcome = "empty_prompt"
 		return decision
@@ -166,9 +138,9 @@ func (s *Store) evaluatePackHints(prompt, repo, cwd, mode string, measure bool) 
 	return decision
 }
 
-func (decision packHintDecision) record(mode, turnID string, state sessionState, start time.Time) {
+func (decision packHintDecision) record(turnID string, state sessionState, start time.Time) {
 	fields := map[string]any{
-		"outcome": decision.outcome, "pack_mode": mode, "matcher_revision": 1,
+		"outcome": decision.outcome, "matcher_revision": 1,
 		"duration_ms": telemetry.Since(start), "turn": state.Turn, "context_epoch": state.Epoch,
 	}
 	if turnID != "" {

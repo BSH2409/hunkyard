@@ -25,23 +25,6 @@ var maintenanceAdviserLookPath = exec.LookPath
 
 type autoPolishRequest struct{ now, all bool }
 
-func (s *Store) runMaintenanceAndPolish(ctx context.Context, global config.Config, force bool, run maintenanceRunner, request autoPolishRequest) (map[string]any, error) {
-	result, err := s.runAutomaticMaintenance(ctx, global.PreferencesMaintenance, force, run)
-	if err != nil {
-		return result, err
-	}
-	switch status := result["status"]; status {
-	case "success", "no_work", "already_complete", "skipped":
-		result["polish"] = s.runAutoPolish(ctx, global.PreferencesMaintenance.Polish, global.PreferencesAdviser, request)
-		if grading := s.gradeWaitingSamples(ctx, global.PreferencesAdviser); grading != nil {
-			result["grading"] = grading
-		}
-	default:
-		result["polish"] = map[string]any{"status": "skipped", "reason": fmt.Sprint("maintenance_", status)}
-	}
-	return result, nil
-}
-
 // Auto polish runs under the maintenance lock so it never interleaves with a
 // maintenance run.
 func (s *Store) runAutoPolish(ctx context.Context, setting config.AutoPolish, adviserSetting config.PreferencesAdviser, request autoPolishRequest) map[string]any {

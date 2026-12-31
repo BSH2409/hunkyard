@@ -138,7 +138,7 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 		rules = s.deliverableRules(current.Rules.rules, cwd, repo)
 	}
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	s.startMaintenanceIfDue(current, global.PreferencesMaintenance)
+	s.startAutoJobsIfDue(current, global)
 	selection := selectCore(rules, repo)
 	opening := []string{standingNote}
 	for _, notice := range s.ownedReviewNotices(session) {
@@ -170,22 +170,21 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	}
 }
 
+// recordSessionStart notes the core rules as shown and returns the rules to
+// send with them, as many as fit in room characters. In ranked delivery a
+// compacted or cleared context also starts a new epoch.
 func (s *Store) recordSessionStart(session, source string, core Selection, rules []rule, repo string, room int) []rule {
 	startsEpoch := s.deliveryMode() == deliveryRanked && (source == "compact" || source == "clear")
-	if session == "" || len(core.rules) == 0 && !startsEpoch {
+	standing := s.standingRules(rules, repo)
+	if session == "" || len(core.rules) == 0 && len(standing) == 0 && !startsEpoch {
 		return nil
 	}
 	var kept []rule
 	_ = s.updateSession(session, func(state *sessionState) {
 		if startsEpoch {
 			state.startEpoch(s.config.Clock().UTC().Format(time.RFC3339))
-			kept = workingSet(rules, *state, repo)
-			for len(kept) > 0 && utf8.RuneCountInString(selectionText(slices.Concat(core.rules, kept))) > room {
-				kept = kept[:len(kept)-1]
-			}
 		}
-		state.noteExposures(core.rules, "core")
-		state.noteExposures(kept, "working_set")
+		kept = state.noteContextStart(rules, core.rules, standing, repo, startsEpoch, room)
 		state.noteLoads(reasonsFor(core.RuleIDs, "core (session start)"))
 	})
 	return kept
@@ -203,6 +202,11 @@ func (s *Store) healthLine(current *generation, maintenance config.PreferencesMa
 		parts = append(parts, fmt.Sprintf("auto polish %s (%s), next %s", polish.Outcome, polish.ErrorClass, schedule.Polish.Next))
 	}
 	lines := []string{}
+	if global, _, _ := config.LoadConfigFile(config.GlobalConfigPath()); global.RuleLearningEnabled() {
+		if status := s.learningStatus(global); status.State == learningStopped {
+			lines = append(lines, status.line())
+		}
+	}
 	if len(parts) > 0 {
 		lines = append(lines, "Hunkyard preferences: "+strings.Join(parts, "; ")+".")
 	}
@@ -311,30 +315,52 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	var selection Selection
 	var selectionErr error
 	overflow := ""
-	if !isTrivialPrompt(authored) {
-		turned = true
-		state.Turn++
-		query := authored + " " + context.PreviousUserRequest
-		var rules []rule
-		var picked Selection
-		options := selectionOptions{repoLanguages: repositoryLanguages(cwd)}
+	request := promptRequest{repo: repo, authored: authored, reply: context.AgentResponse, restored: recovered, options: selectionOptions{repoLanguages: repositoryLanguages(cwd)}}
+	if ranked {
+		request.options.held, request.options.budget = state.isPresent, rankedPromptBudgetTokens
+	}
+	deliver := func(picked Selection) {
 		if ranked {
-			options.held, options.budget = state.isPresent, rankedPromptBudgetTokens
-		}
-		rules, picked, selectionErr = s.promptPick(query, repo, textField(payload["cwd"]), options)
-		if ranked {
-			selection = deltaSelection(picked, state, query)
+			selection = deltaSelection(picked, state, request.query)
 			overflow = overflowNotice(picked.OmittedCount, picked.omittedSurfaces)
 		} else {
-			selection = stickySelection(rules, picked, state.InjectedRuleIDs, query)
-			if selectionErr == nil {
-				shadow := deltaSelection(picked, state, query)
-				health["shadow_rule_count"] = len(shadow.RuleIDs)
-				health["shadow_tokens"] = shadow.EstimatedTokens
-			}
+			selection = stickySelection(request.rules, picked, state.InjectedRuleIDs, request.query)
+			shadow := deltaSelection(picked, state, request.query)
+			health["shadow_rule_count"] = len(shadow.RuleIDs)
+			health["shadow_tokens"] = shadow.EstimatedTokens
 		}
 		shown = selection.rules
 		health["emitted_tokens"] = selection.EstimatedTokens
+	}
+	learning := authored != "" && ruleLearningOn()
+	if turned = !isTrivialPrompt(authored); turned || learning {
+		request.rules, request.options.placed, selectionErr = s.promptCandidates(cwd, repo)
+	}
+	if turned {
+		state.Turn++
+		request.query = authored + " " + context.PreviousUserRequest
+		if selectionErr == nil {
+			deliver(matchPrompt(request))
+		}
+	}
+	request.state = state
+	if learning && selectionErr == nil {
+		if !capture && !interrupted {
+			request.reply = s.transcriptContext(payload).AgentResponse
+		}
+		choice := s.chooseRules(request)
+		if turned && choice.how == choiceScored {
+			request.options.sentApart = choice.rules
+			deliver(matchPrompt(request))
+		}
+		apart := slices.DeleteFunc(choice.rules, func(r rule) bool { return slices.Contains(selection.RuleIDs, textField(r["id"])) })
+		if len(apart) > 0 {
+			selection = prependedSelection(apart, choice.reason, selection)
+			shown = selection.rules
+			health["emitted_tokens"] = selection.EstimatedTokens
+		}
+		choice.record(request.rules)
+		s.logPrompt(request, session, choice, selection)
 	}
 	if len(recovered) > 0 {
 		selection = restoredSelection(recovered, selection)
@@ -363,11 +389,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		state.noteLoads(selection.Reasons)
 	}
 	measureHints := telemetry.Enabled()
-	packMode := packPromptDelivery()
 	hintStarted := time.Now()
-	hints := s.evaluatePackHints(authored, repo, cwd, packMode, measureHints)
+	hints := s.evaluatePackHints(authored, repo, cwd, measureHints)
 	if measureHints {
-		hints.record(packMode, textField(payload["turn_id"]), state, hintStarted)
+		hints.record(textField(payload["turn_id"]), state, hintStarted)
 	}
 	if hints.text != "" {
 		context := selection.Text + overflow
@@ -686,20 +711,28 @@ func isTrivialPrompt(authored string) bool {
 	return true
 }
 
-func (s *Store) promptPick(query, repo, cwd string, options selectionOptions) ([]rule, Selection, error) {
+func (s *Store) promptCandidates(cwd, repo string) ([]rule, map[string]packPlacement, error) {
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
-		return nil, Selection{}, err
+		return nil, nil, err
 	}
-	options.placed = s.loadPackRegistry().placements()
-	rules := s.deliverableRules(current.Rules.rules, cwd, repo)
-	return rules, selectPersona(promptRules(rules, options.placed), query, repo, options), nil
+	return s.deliverableRules(current.Rules.rules, cwd, repo), s.loadPackRegistry().placements(), nil
 }
 
+func matchPrompt(request promptRequest) Selection {
+	return selectPersona(promptRules(request.rules, request.options.placed), request.query, request.repo, request.options)
+}
+
+// promptRules leaves out the rules that load with an edit and those the agent
+// reads with pack show.
 func promptRules(rules []rule, placed map[string]packPlacement) []rule {
-	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
-		return placed[textField(r["id"])].file.Tier == packTierEdit || pulledByAgent(r, placed)
+	return slices.DeleteFunc(withoutEditRules(rules, placed), func(r rule) bool {
+		return r["origin"] == "team_pack" && placed[textField(r["id"])].file.Tier == packTierPrompt
 	})
+}
+
+func withoutEditRules(rules []rule, placed map[string]packPlacement) []rule {
+	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool { return placed[textField(r["id"])].file.Tier == packTierEdit })
 }
 
 // A rule injected earlier in the session is sent again, so it never drops out

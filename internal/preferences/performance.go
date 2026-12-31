@@ -188,7 +188,7 @@ func unsentPacks(rules []InventoryRule, packs []packEntry, use ruleUse) []string
 	deliveries := packDeliveries(rules)
 	names := []string{}
 	for _, entry := range packs {
-		readOnDemand := packPromptDelivery() == packPromptPull && slices.ContainsFunc(entry.Files, func(file packFile) bool { return file.Tier == packTierPrompt })
+		readOnDemand := slices.ContainsFunc(entry.Files, func(file packFile) bool { return file.Tier == packTierPrompt })
 		limited := entry.Scope == "repository" || len(entry.Reach) > 0
 		if entry.Disabled || deliveries[entry.Name].rules > 0 || readOnDemand || limited || entry.Rules == 0 || !recordedAt(entry.ImportedAt).Before(use.since) {
 			continue

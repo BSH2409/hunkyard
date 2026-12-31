@@ -1,0 +1,182 @@
+package preferences
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+)
+
+// The judge sees one sorted list per prompt, never which source offered a
+// rule, so it cannot favour a source. Each prompt goes to its own host's model family.
+const (
+	// Two runs a day at this limit cover the busiest day seen so far.
+	ruleJudgeRunLimit = 500
+	ruleJudgeBatch    = 10
+)
+
+const ruleJudgeInstructions = `You judge which coding rules apply to a developer's request to a coding agent. For each item you get the end of the agent's previous reply, the developer's prompt, and numbered candidate rules.
+
+A rule applies when following it would shape or check the agent's work on this request: the request touches what the rule is about, or leads to a step the rule governs, such as running tests, committing, pushing, deploying, changing a remote system or finding a cause, whether or not the prompt names that step. A rule that is good advice in general, or only shares the request's language or tool, does not apply. When the prompt is only a go-ahead to something the previous reply offered, judge the offered work. Output one JSON object per line and nothing else, listing the rules that apply, an empty list when none does:
+{"id":"P001","relevant":["R1","R4"]}
+
+# Items
+`
+
+type ruleJudgement struct {
+	ID       string   `json:"id"`
+	Judged   []string `json:"judged"`
+	Relevant []string `json:"relevant"`
+}
+
+type ruleJudgeItem struct {
+	id      string
+	context string
+	rules   []rule
+}
+
+func (pass *learningPass) judgeRules(ctx context.Context, key string, prompts []loggedPrompt) error {
+	path := pass.store.learningProjectPath(key, "verdicts.jsonl")
+	verdicts := slices.DeleteFunc(readJSONLines[ruleJudgement](path), func(j ruleJudgement) bool {
+		return !slices.ContainsFunc(prompts, func(p loggedPrompt) bool { return p.ID == j.ID })
+	})
+	waiting := map[string][]ruleJudgeItem{}
+	for _, prompt := range prompts {
+		if slices.ContainsFunc(verdicts, func(j ruleJudgement) bool { return j.ID == prompt.ID }) {
+			continue
+		}
+		if rules := pass.judgeableRules(prompt.Picks); len(rules) > 0 {
+			context := fmt.Sprintf("Previous reply (end): %s\nPrompt: %s\n", cmp.Or(prompt.Reply, "(none)"), prompt.Prompt)
+			waiting[prompt.Host] = append(waiting[prompt.Host], ruleJudgeItem{id: prompt.ID, context: context, rules: rules})
+		}
+	}
+	var judged []ruleJudgement
+	for _, host := range judgeHosts {
+		items := waiting[host]
+		for start := 0; start < len(items) && pass.judges[host] && pass.judgeLeft > 0 && pass.mayAsk(); start += ruleJudgeBatch {
+			got, class := pass.judgeBatch(ctx, host, items[start:min(start+ruleJudgeBatch, len(items), start+pass.judgeLeft)])
+			judged = append(judged, got...)
+			if class != "" {
+				pass.judges[host] = false
+				pass.fail(class)
+			}
+		}
+	}
+	pass.run.Counts.Judged += len(judged)
+	if err := writeJSONLines(path, append(verdicts, judged...)); err != nil {
+		return err
+	}
+	pass.recordRuleCoverage(prompts, judged)
+	return nil
+}
+
+// judgeableRules is every rule offered for a prompt, sorted by id so the
+// judge cannot tell which source offered it.
+func (pass *learningPass) judgeableRules(offered map[string][]string) []rule {
+	var ids []string
+	for _, picked := range offered {
+		ids = append(ids, picked...)
+	}
+	slices.Sort(ids)
+	var rules []rule
+	for _, id := range slices.Compact(ids) {
+		if r, ok := pass.ruleByID()[id]; ok && strings.TrimSpace(textField(r["directive"])) != "" {
+			rules = append(rules, r)
+		}
+	}
+	return rules
+}
+
+// Rules retired since a prompt was logged are still judged.
+func (pass *learningPass) ruleByID() map[string]rule {
+	if pass.rules == nil {
+		pass.rules = map[string]rule{}
+		if current, err := pass.store.loadCurrent(); err == nil && current != nil {
+			for _, r := range current.Rules.rules {
+				pass.rules[textField(r["id"])] = r
+			}
+		}
+	}
+	return pass.rules
+}
+
+func (pass *learningPass) judgeBatch(ctx context.Context, host string, batch []ruleJudgeItem) ([]ruleJudgement, string) {
+	pass.judgeLeft -= len(batch)
+	pass.run.Counts.JudgeCalls++
+	runCtx, cancel := context.WithTimeout(ctx, judgeTimeout)
+	defer cancel()
+	output, err := pass.runner(runCtx, judgeArgv(host), isolatedModelEnv(os.Environ()), pass.emptyDir, ruleJudgePrompt(batch))
+	if class := labellerFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
+		return nil, class
+	}
+	got := parseRuleJudgements(output, batch)
+	if len(got) == 0 {
+		return nil, "invalid_output"
+	}
+	return got, ""
+}
+
+func ruleJudgePrompt(batch []ruleJudgeItem) []byte {
+	var text strings.Builder
+	text.WriteString(ruleJudgeInstructions)
+	for i, item := range batch {
+		fmt.Fprintf(&text, "\n=== P%03d\n%sRules:\n", i+1, item.context)
+		for n, r := range item.rules {
+			fmt.Fprintf(&text, "R%d. %s\n", n+1, strings.Join(strings.Fields(textField(r["directive"])), " "))
+		}
+	}
+	return []byte(text.String())
+}
+
+func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []ruleJudgement {
+	var judgements []ruleJudgement
+	answered := map[int]bool{}
+	for _, match := range answerLine.FindAll(output, -1) {
+		var item struct {
+			ID       string   `json:"id"`
+			Relevant []string `json:"relevant"`
+		}
+		if json.Unmarshal(match, &item) != nil || item.Relevant == nil {
+			continue
+		}
+		index, ok := judgeItemNumber(item.ID, len(batch))
+		if !ok || answered[index] {
+			continue
+		}
+		rules := batch[index-1].rules
+		judgement := ruleJudgement{ID: batch[index-1].id, Relevant: []string{}}
+		for _, r := range rules {
+			judgement.Judged = append(judgement.Judged, textField(r["id"]))
+		}
+		valid := true
+		for _, ref := range item.Relevant {
+			var n int
+			if _, err := fmt.Sscanf(ref, "R%d", &n); err != nil || n < 1 || n > len(rules) {
+				valid = false
+				break
+			}
+			if id := textField(rules[n-1]["id"]); !slices.Contains(judgement.Relevant, id) {
+				judgement.Relevant = append(judgement.Relevant, id)
+			}
+		}
+		if valid {
+			answered[index] = true
+			judgements = append(judgements, judgement)
+		}
+	}
+	return judgements
+}
+
+// judgeItemNumber reads an answer's P001-style item number.
+func judgeItemNumber(id string, items int) (int, bool) {
+	for n := 1; n <= items; n++ {
+		if id == fmt.Sprintf("P%03d", n) {
+			return n, true
+		}
+	}
+	return 0, false
+}

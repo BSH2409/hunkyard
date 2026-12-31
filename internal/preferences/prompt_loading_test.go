@@ -359,7 +359,6 @@ func TestDeliveryTelemetryCountsRulesRestoredAfterACompaction(t *testing.T) {
 }
 
 func TestRestoredWorkingSetFollowsPackReach(t *testing.T) {
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "push")
 	s, write, run := transcriptSession(t)
 	dir := t.TempDir()
 	writeHeaderedPack(t, s, dir, "database", map[string]string{
@@ -380,6 +379,7 @@ func TestRestoredWorkingSetFollowsPackReach(t *testing.T) {
 			t.Fatal(err)
 		}
 		run("UserPromptSubmit", map[string]any{"prompt": "now write the database query for this table"})
+		loadRule(t, s, "bound parameters")
 		write(fmt.Sprintf(compactSummaryLine, tc.compactedAt))
 		if sent := run("UserPromptSubmit", map[string]any{"prompt": "continue"}); strings.Contains(sent, "bound parameters") != tc.restored {
 			t.Fatalf("reach %v: restored the pack's rule %v, want %v: %q", tc.reach, !tc.restored, tc.restored, sent)

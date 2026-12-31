@@ -120,7 +120,7 @@ func (s *Store) recordPackRead(name, topic, source string, sel Selection) {
 	if !telemetry.Enabled() {
 		return
 	}
-	fields := deliveryFields("pack_show", sel, packPromptDelivery(), map[string]string{name: source})
+	fields := deliveryFields("pack_show", sel, "pull", map[string]string{name: source})
 	fields["pack_read_scope"] = "whole_pack"
 	if topic != "" {
 		fields["pack_read_scope"] = "topic"

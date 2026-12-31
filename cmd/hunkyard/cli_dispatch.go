@@ -54,6 +54,14 @@ Curate rules
   For edit and merge, use --prefer TEXT --avoid TEXT or --no-example.
   Only the user may run edit, merge, resolve, rescope, retire or unpin.
 
+Learn which rules you need
+  learning on [--yes]   Send the rules you needed on similar prompts. Says what
+                        is kept and sent, and asks first.
+  learning status       Show how many prompts are judged and whether it is active.
+  learning off [--forget]
+                        Stop; --forget also deletes what was kept and learned.
+  Only the user may turn it on or off.
+
 Manage packs and kits
   pack list | show NAME [--topic TOPIC] | scores | grade [--limit N]
   pack install SOURCE [--yes] | update [NAME...] [--yes]
@@ -101,6 +109,11 @@ var commandRegistry = []commandDescriptor{
 		code := preferences.Run(args, os.Stdin, os.Stdout, os.Stderr)
 		if code == 0 {
 			addToolsAfterHooks(args, os.Stderr)
+			if len(args) > 0 && args[0] == "install-hook" && term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) {
+				if err := preferences.OfferLearning(os.Stdin, os.Stderr); err != nil {
+					fmt.Fprintf(os.Stderr, "Could not save your answer: %v\n", err)
+				}
+			}
 		}
 		if terminal && code == 2 {
 			fmt.Fprintln(os.Stderr, "Run hunkyard preferences --help to see the commands and their options.")

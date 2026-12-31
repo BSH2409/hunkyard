@@ -265,7 +265,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		return
 	}
 	if runsPreferenceOverride(command) {
-		deny("Only the user can grant preference overrides, change what a rule enforces, allow a blocked call, switch a guard off, add a script check, or set a test command or a webhook. Ask them to run the command themselves with ! in front, such as: ! hunkyard preferences allow <rule-id> --once")
+		deny("Only the user can grant preference overrides, change what a rule enforces, allow a blocked call, switch a guard off, add a script check, set a test command or a webhook, or turn rule learning on or off. Ask them to run the command themselves with ! in front, such as: ! hunkyard preferences allow <rule-id> --once")
 		return
 	}
 	actions := gitActions(command)

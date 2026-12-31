@@ -38,7 +38,7 @@ type Config struct {
 	PreferencesMaintenance  PreferencesMaintenance `json:"preferences_maintenance,omitempty"`
 	PreferencesAdviser      PreferencesAdviser     `json:"preferences_adviser,omitzero"`
 	PreferencesDelivery     string                 `json:"preferences_delivery,omitempty"`
-	PreferencesPackDelivery string                 `json:"preferences_pack_delivery,omitempty"`
+	PreferencesRuleLearning *bool                  `json:"preferences_rule_learning,omitempty"`
 	RestatePromptWords      int                    `json:"restate_prompt_words,omitempty"`
 	ReviewSuggestions       string                 `json:"review_suggestions,omitempty"`
 	PlanApproveMode         string                 `json:"plan_approve_mode,omitempty"`
@@ -90,6 +90,12 @@ func (p PreferencesMaintenance) Resolved() PreferencesMaintenance {
 
 func (c Config) AutoUpdateEnabled() bool { return c.AutoUpdate == nil || *c.AutoUpdate }
 
+// RuleLearningEnabled reports whether the user's prompts may be kept and sent
+// to their own model CLI. Unset means they were not asked yet.
+func (c Config) RuleLearningEnabled() bool {
+	return c.PreferencesRuleLearning != nil && *c.PreferencesRuleLearning
+}
+
 func (c Config) CleanupOnApproveEnabled() bool {
 	if c.CleanupOnApprove != nil {
 		return *c.CleanupOnApprove
@@ -108,8 +114,6 @@ func (c Config) CloseOnApproveAfterMsEnabled() (ms int, enabled bool) {
 }
 
 var PreferencesDeliveryModes = []string{"classic", "ranked"}
-
-var PreferencesPackDeliveryModes = []string{"pull", "push"}
 
 var ReviewSuggestionModes = []string{"record", "show"}
 
@@ -293,10 +297,6 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		warnf("invalid preferences_delivery %q in %s (want \"classic\" or \"ranked\"); ignoring", cfg.PreferencesDelivery, path)
 		cfg.PreferencesDelivery = ""
 	}
-	if cfg.PreferencesPackDelivery != "" && !slices.Contains(PreferencesPackDeliveryModes, cfg.PreferencesPackDelivery) {
-		warnf("invalid preferences_pack_delivery %q in %s (want \"pull\" or \"push\"); ignoring", cfg.PreferencesPackDelivery, path)
-		cfg.PreferencesPackDelivery = ""
-	}
 	if cfg.ReviewSuggestions != "" && !slices.Contains(ReviewSuggestionModes, cfg.ReviewSuggestions) {
 		warnf("invalid review_suggestions %q in %s (want \"record\" or \"show\"); ignoring", cfg.ReviewSuggestions, path)
 		cfg.ReviewSuggestions = ""
@@ -348,8 +348,9 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// stale_review_days so a project repo cannot shorten the retention of
 	// every other project's reviews; preferences_maintenance and
 	// preferences_adviser so a repo cannot choose which model runs, or at
-	// what cost; preferences_delivery and preferences_pack_delivery, which
-	// shape what every session's agent is given; restate_prompt_words and
+	// what cost; preferences_delivery, which shapes what every session's agent
+	// is given; preferences_rule_learning, so a repository cannot start sending
+	// the user's prompts to a model; restate_prompt_words and
 	// review_suggestions, which change what the user reads; no_update_check and
 	// auto_update, so a repository cannot decide what gets installed; telemetry, so a
 	// repository cannot switch on recording of the user's activity.

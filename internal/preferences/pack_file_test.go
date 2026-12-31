@@ -167,7 +167,6 @@ func TestSealKeepsPackPresentation(t *testing.T) {
 }
 
 func TestPackTiersDecideWhenRulesLoad(t *testing.T) {
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "push")
 	s := testStore(t)
 	dir := t.TempDir()
 	writeHeaderedPack(t, s, dir, "conduct", map[string]string{
@@ -186,12 +185,8 @@ func TestPackTiersDecideWhenRulesLoad(t *testing.T) {
 	if !strings.Contains(core.Text, "Create commits only") || strings.Contains(core.Text, "backfill") || strings.Contains(core.Text, "bound parameters") {
 		t.Fatalf("session start text = %q", core.Text)
 	}
-	_, prompt, err := s.promptPick("add a database migration for invoices", "", "", selectionOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(prompt.Text, "bound parameters") || strings.Contains(prompt.Text, "backfill") {
-		t.Fatalf("prompt text = %q", prompt.Text)
+	if text := matchedText(t, s, "", "add a database migration for invoices"); strings.Contains(text, "bound parameters") || strings.Contains(text, "backfill") {
+		t.Fatalf("prompt text = %q", text)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "reference", "core.md"), []byte("---\nsurface: conduct\ntier: prompt\n---\n- [commit-on-request] Create commits only when the user asks.\n"), 0o644); err != nil {
 		t.Fatal(err)

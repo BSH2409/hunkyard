@@ -65,18 +65,15 @@ func onlyEvent(t *testing.T, events []map[string]any, kind string) map[string]an
 
 func TestPackHintDecisions(t *testing.T) {
 	read := telemetryOn(t)
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "pull")
 	s := testStore(t)
 	repo := guardRepo(t)
 	for _, tc := range []struct {
-		mode, prompt, outcome, reason string
+		prompt, outcome, reason string
 	}{
-		{"pull", "<task-notification>incident response</task-notification>", "empty_prompt", ""},
-		{"pull", "Check this tiny change", "no_match", ""},
-		{"pull", "Start an incident response", "blocked", "pack_missing"},
-		{"push", "Start an incident response", "push_mode", ""},
+		{"<task-notification>incident response</task-notification>", "empty_prompt", ""},
+		{"Check this tiny change", "no_match", ""},
+		{"Start an incident response", "blocked", "pack_missing"},
 	} {
-		t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", tc.mode)
 		before := len(read())
 		payload, _ := json.Marshal(map[string]any{
 			"hook_event_name": "UserPromptSubmit", "session_id": "test-session",
@@ -86,7 +83,7 @@ func TestPackHintDecisions(t *testing.T) {
 		s.hook("UserPromptSubmit", bytes.NewReader(payload), &out, &bytes.Buffer{})
 		events := read()[before:]
 		decision := onlyEvent(t, events, "pack_hint_decision")
-		if decision["outcome"] != tc.outcome || decision["pack_mode"] != tc.mode ||
+		if decision["outcome"] != tc.outcome ||
 			decision["turn_id"] != telemetry.HashSession("synthetic-turn-id") {
 			t.Fatalf("got %v for %q", decision, tc.prompt)
 		}
@@ -216,7 +213,6 @@ func TestPackShowDelivery(t *testing.T) {
 	t.Setenv("CODEX_THREAD_ID", "private-session-value")
 	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
 	t.Setenv("CLAUDE_SESSION_ID", "")
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "")
 	read := telemetryOn(t)
 	s := testStore(t)
 	dir := t.TempDir()

@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	JobMaintenance = "maintenance"
-	JobPolish      = "polish"
+	JobMaintenance  = "maintenance"
+	JobPolish       = "polish"
+	JobRuleLearning = "rule-learning"
 )
 
 const (
@@ -153,7 +154,7 @@ func (s *Store) StartAutoRun(p config.PreferencesMaintenance, job string) map[st
 	case p.Host == "":
 		result["status"], result["reason"] = RunDisabled, "no_maintenance_host"
 		return result
-	case s.jobRunning(JobMaintenance) || s.jobRunning(JobPolish):
+	case s.jobRunning(JobMaintenance) || s.jobRunning(JobPolish) || s.jobRunning(JobRuleLearning):
 		result["status"] = RunAlreadyRunning
 		return result
 	}

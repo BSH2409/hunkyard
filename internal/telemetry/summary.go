@@ -25,6 +25,11 @@ type UsageSummary struct {
 	PackHintBlocks    map[string]int            `json:"pack_hint_blocks,omitempty"`
 	ToolResults       map[string]map[string]int `json:"tool_results,omitempty"`
 	ModelRequests     *modelRequestUsage        `json:"model_requests,omitempty"`
+	// PromptChoices counts prompts by what chose their rules, and
+	// RuleCoverage is keyed by that and whether the rules are the user's own
+	// or a pack's.
+	PromptChoices map[string]int                `json:"prompt_choices,omitempty"`
+	RuleCoverage  map[string]*ruleCoverageUsage `json:"rule_coverage,omitempty"`
 }
 
 type deliveryUsage struct {
@@ -43,6 +48,12 @@ type modelRequestUsage struct {
 	Tokens         map[string]int64 `json:"tokens,omitempty"`
 }
 
+type ruleCoverageUsage struct {
+	Prompts   int `json:"prompts"`
+	Needed    int `json:"needed"`
+	InContext int `json:"in_context"`
+}
+
 type packUsage struct {
 	Suggested         int            `json:"suggested"`
 	Deliveries        int            `json:"deliveries"`
@@ -58,13 +69,15 @@ type packUsage struct {
 
 func newUsageSummary(files []eventFile) UsageSummary {
 	summary := UsageSummary{
-		Hunkyard: buildinfo.Version,
-		OS:       runtime.GOOS,
-		Arch:     runtime.GOARCH,
-		Install:  buildinfo.InstallSource(),
-		Counts:   map[string]int{},
-		Delivery: map[string]*deliveryUsage{},
-		Packs:    map[string]*packUsage{},
+		Hunkyard:      buildinfo.Version,
+		OS:            runtime.GOOS,
+		Arch:          runtime.GOARCH,
+		Install:       buildinfo.InstallSource(),
+		Counts:        map[string]int{},
+		PromptChoices: map[string]int{},
+		RuleCoverage:  map[string]*ruleCoverageUsage{},
+		Delivery:      map[string]*deliveryUsage{},
+		Packs:         map[string]*packUsage{},
 	}
 	if len(files) > 0 {
 		summary.From, summary.To = files[0].date, files[len(files)-1].date
@@ -103,27 +116,32 @@ func (s *UsageSummary) addFile(name string, data []byte) error {
 	return nil
 }
 
+type usageEvent struct {
+	Kind       string           `json:"kind"`
+	Trigger    string           `json:"trigger"`
+	Rules      int              `json:"rules"`
+	Tokens     int              `json:"tokens"`
+	Omitted    int              `json:"omitted"`
+	Restored   int              `json:"restored"`
+	Session    string           `json:"session"`
+	Scope      string           `json:"pack_read_scope"`
+	Topic      string           `json:"pack_topic"`
+	Category   string           `json:"category"`
+	Outcome    string           `json:"outcome"`
+	TokenUsage map[string]int64 `json:"token_usage"`
+	Hints      map[string]int   `json:"packs"`
+	HintBlocks map[string]int   `json:"blocked_candidates"`
+	Choice     string           `json:"choice"`
+	Layer      string           `json:"layer"`
+	ruleCoverageUsage
+	ByPack map[string]struct {
+		Rules  int `json:"rules"`
+		Tokens int `json:"tokens"`
+	} `json:"by_pack"`
+}
+
 func (s *UsageSummary) addEvent(line []byte) {
-	var event struct {
-		Kind       string           `json:"kind"`
-		Trigger    string           `json:"trigger"`
-		Rules      int              `json:"rules"`
-		Tokens     int              `json:"tokens"`
-		Omitted    int              `json:"omitted"`
-		Restored   int              `json:"restored"`
-		Session    string           `json:"session"`
-		Scope      string           `json:"pack_read_scope"`
-		Topic      string           `json:"pack_topic"`
-		Category   string           `json:"category"`
-		Outcome    string           `json:"outcome"`
-		TokenUsage map[string]int64 `json:"token_usage"`
-		Hints      map[string]int   `json:"packs"`
-		HintBlocks map[string]int   `json:"blocked_candidates"`
-		ByPack     map[string]struct {
-			Rules  int `json:"rules"`
-			Tokens int `json:"tokens"`
-		} `json:"by_pack"`
-	}
+	var event usageEvent
 	if json.Unmarshal(line, &event) != nil || event.Kind == "" {
 		return
 	}
@@ -131,19 +149,25 @@ func (s *UsageSummary) addEvent(line []byte) {
 	switch event.Kind {
 	case "tool_result":
 		s.countToolResult(event.Category, event.Outcome)
-		return
 	case "model_request":
 		s.countModelRequest(event.Outcome, event.TokenUsage)
-		return
 	case "pack_hint_decision":
 		s.countPackHintDecision(event.Outcome, event.HintBlocks)
-		return
+	case "prompt_choice":
+		s.PromptChoices[event.Choice]++
+	case "rule_coverage":
+		s.countRuleCoverage(event.Choice+":"+event.Layer, event.ruleCoverageUsage)
 	case "pack_hint":
 		for name, count := range event.Hints {
 			s.pack(name).Suggested += count
 		}
+	case "delivery":
+		s.countDelivery(event)
 	}
-	if event.Kind != "delivery" || event.Trigger == "" {
+}
+
+func (s *UsageSummary) countDelivery(event usageEvent) {
+	if event.Trigger == "" {
 		return
 	}
 	delivery := s.Delivery[event.Trigger]
@@ -171,6 +195,16 @@ func (s *UsageSummary) addEvent(line []byte) {
 			pack.recordRead(event.Scope, event.Topic, event.Session != "")
 		}
 	}
+}
+
+func (s *UsageSummary) countRuleCoverage(key string, judged ruleCoverageUsage) {
+	if s.RuleCoverage[key] == nil {
+		s.RuleCoverage[key] = &ruleCoverageUsage{}
+	}
+	total := s.RuleCoverage[key]
+	total.Prompts += judged.Prompts
+	total.Needed += judged.Needed
+	total.InContext += judged.InContext
 }
 
 func (s *UsageSummary) countPackHintDecision(outcome string, blocks map[string]int) {

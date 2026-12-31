@@ -19,9 +19,8 @@ func TestDeliveriesLeaveOutOverruledPackRules(t *testing.T) {
 	}
 	submit := func(t *testing.T, s *Store, cwd string) {
 		t.Helper()
-		if got := sent(t, s, "UserPromptSubmit", map[string]any{"cwd": cwd, "prompt": prompt}); !strings.Contains(got, packRule) {
-			t.Fatalf("the session never loaded the pack rule: %q", got)
-		}
+		sent(t, s, "UserPromptSubmit", map[string]any{"cwd": cwd, "prompt": prompt})
+		loadRule(t, s, packRule)
 	}
 	for _, tc := range []struct {
 		name, tier, delivery string
@@ -64,7 +63,6 @@ func TestDeliveriesLeaveOutOverruledPackRules(t *testing.T) {
 		for _, settled := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, settled %v", tc.name, settled), func(t *testing.T) {
 				testutil.SetHome(t, t.TempDir())
-				t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packPromptPush)
 				t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", tc.delivery)
 				s := testStore(t)
 				s.hostKind = "claude"
@@ -87,6 +85,19 @@ func TestDeliveriesLeaveOutOverruledPackRules(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// loadRule marks a rule as sent to session s1 with its last prompt, as rule
+// learning sends one no word of the prompt matches.
+func loadRule(t *testing.T, s *Store, directive string) {
+	t.Helper()
+	r := storedRule(t, s, directive)
+	if err := s.updateSession("s1", func(state *sessionState) {
+		state.noteExposures([]rule{r}, "prompt")
+		state.InjectedRuleIDs = append(state.InjectedRuleIDs, textField(r["id"]))
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

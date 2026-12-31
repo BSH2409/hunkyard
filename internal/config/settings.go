@@ -199,6 +199,8 @@ var settings = []Setting{
 		Help: "The model that polishes rules, from the Yard or automatically."},
 	{Key: "preferences_adviser.polish.effort", Label: "Polish effort", Group: PreferenceSettings, WhenEmpty: "no AI chosen", Kind: SettingChoice, options: effortOptions, fallbackOf: adviserFallback(AdviserPolish, true),
 		Help: "How long the Polish model thinks."},
+	{Key: "preferences_rule_learning", Label: "Learn which rules you need", Group: PreferenceSettings, Kind: SettingSwitch, fallback: switchOff,
+		Help: "Send the rules you needed on similar prompts. Keeps your prompts here for 30 days, and twice a day has your own Claude or Codex judge which rules they needed: about 3 model calls for every 10 prompts."},
 	{Key: "restate_prompt_words", Label: "Restate prompts from", Group: PreferenceSettings, WhenZero: "off", Kind: SettingNumber, Unit: "words", fallback: "0", check: checkWithin(0, 600),
 		Help: "Ask the agent to open its answer to a prompt this long with the requests it understood. 0 never asks."},
 
@@ -206,10 +208,6 @@ var settings = []Setting{
 		options:     []SettingOption{{"ranked", "once, and again after a compaction"}, {"classic", "every rule with every prompt"}},
 		environment: "HUNKYARD_PREFERENCES_DELIVERY", fromEnv: oneOf(PreferencesDeliveryModes),
 		Help: "How your rules reach the agent."},
-	{Key: "preferences_pack_delivery", Label: "Send pack rules", Group: PreferenceSettings, IsAdvanced: true, Kind: SettingChoice, fallback: "pull",
-		options:     []SettingOption{{"pull", "the agent reads a pack when it needs it"}, {"push", "matched to each prompt"}},
-		environment: "HUNKYARD_PACK_PROMPT_DELIVERY", fromEnv: oneOf(PreferencesPackDeliveryModes),
-		Help: "How rules from installed packs reach the agent."},
 
 	{Key: "telemetry", Label: "Usage log", Group: PrivacySettings, Kind: SettingSwitch, fallback: switchOff,
 		environment: "HUNKYARD_TELEMETRY", fromEnv: switchFromDigit,

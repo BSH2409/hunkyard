@@ -108,6 +108,14 @@ func (state *sessionState) noteLoads(reasons map[string]string) {
 	}
 }
 
+func idsOf(rules []rule) []string {
+	ids := []string{}
+	for _, r := range rules {
+		ids = append(ids, textField(r["id"]))
+	}
+	return ids
+}
+
 func reasonsFor(ids []string, reason string) map[string]string {
 	reasons := map[string]string{}
 	for _, id := range ids {

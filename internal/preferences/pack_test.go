@@ -368,7 +368,6 @@ func TestDecisionsOnARepositoryPackSurviveACheckoutWithoutIt(t *testing.T) {
 }
 
 func TestPackIndexLeavesOutARepositoryPackWithoutRules(t *testing.T) {
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "pull")
 	tests := []struct {
 		name   string
 		change func(s *Store, pack, dir string) error
@@ -560,13 +559,7 @@ func TestMutedPackRuleStaysMutedAcrossUpdates(t *testing.T) {
 	if err != nil || result["status"] != "muted" {
 		t.Fatalf("mute = %v %v", result, err)
 	}
-	delivered := func() string {
-		_, picked, err := s.promptPick("add an api endpoint", "", "", selectionOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return picked.Text
-	}
+	delivered := func() string { return matchedText(t, s, "", "add an api endpoint") }
 	if text := delivered(); strings.Contains(text, "404") || !strings.Contains(text, "request ids") {
 		t.Fatalf("after mute: %q", text)
 	}

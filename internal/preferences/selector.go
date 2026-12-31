@@ -54,9 +54,11 @@ const (
 type selectionOptions struct {
 	// Held rules are left out before the budget applies, and still hide pack rules
 	// they duplicate.
-	held   func(rule) bool
-	budget int
-	placed map[string]packPlacement
+	held func(rule) bool
+	// sentApart are rules sent on top of the budget, which take no room in it.
+	sentApart []rule
+	budget    int
+	placed    map[string]packPlacement
 	// repoLanguages are the languages the repository is written in.
 	repoLanguages []string
 }
@@ -227,7 +229,7 @@ func selectPersona(rules []rule, prompt, repoKey string, options selectionOption
 	displaced := displacedPackRules(active, personalDirectives)
 	selected := []rule{}
 	for _, r := range relevant {
-		if !displaced[textField(r["id"])] {
+		if !displaced[textField(r["id"])] && !slices.Contains(idsOf(options.sentApart), textField(r["id"])) {
 			selected = append(selected, r)
 		}
 	}

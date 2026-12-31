@@ -11,7 +11,6 @@ import (
 
 func TestSubagentStartLoadsOwnRules(t *testing.T) {
 	read := telemetryOn(t)
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "pull")
 	s := testStore(t)
 	s.hostKind = "codex"
 	dir := t.TempDir()
