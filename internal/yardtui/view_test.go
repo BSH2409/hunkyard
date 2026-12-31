@@ -151,7 +151,7 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 						if w := termui.TextWidth(stripANSI(line)); w > max(0, width) {
 							t.Errorf("line %d is %d cells wide: %q", i, w, stripANSI(line))
 						}
-						if strings.Contains(line, "\x1b[") && !strings.HasSuffix(line, termui.AttrReset) {
+						if strings.Contains(placedEmoji.ReplaceAllString(line, "$1"), "\x1b[") && !strings.HasSuffix(line, termui.AttrReset) {
 							t.Errorf("line %d leaves an attribute on: %q", i, line)
 						}
 					}

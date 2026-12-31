@@ -133,6 +133,7 @@ func TestRender(t *testing.T) {
 		{"attribute last", Line{{Text: "a"}, {Text: "b", Attr: AttrDim}}, true, "a" + AttrDim + "b" + AttrReset},
 		{"attribute first", Line{{Text: "a", Attr: AttrReverse}, {Text: "b"}}, true, AttrReverse + "a" + AttrReset + "b" + AttrReset},
 		{"a run of one attribute", Line{{Text: "a", Attr: AttrDim}, {Text: "b", Attr: AttrDim}, {Text: "c"}}, true, AttrDim + "ab" + AttrReset + "c" + AttrReset},
+		{"the cursor is placed after an emoji", Line{{Text: "日 "}, {Text: "🗄️ b"}}, true, "日   \x1b[4G🗄️\x1b[6G b"},
 		{"control characters", Plain("a\x1b[2Jb\tc\n"), true, "a [2Jb c "},
 		{"colour on", Line{{Text: "a", Attr: AttrRed + AttrReverse}}, true, AttrRed + AttrReverse + "a" + AttrReset},
 		{"colour off keeps the other attributes", Line{{Text: "a", Attr: AttrRed + AttrReverse}, {Text: "b", Attr: AttrBold}}, false, AttrReverse + "a" + AttrReset + AttrBold + "b" + AttrReset},

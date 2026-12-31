@@ -18,6 +18,12 @@ describe('the Packs tab', () => {
     expect(text).toContain('    on         repo-milo-0123456789ab  2 rules · everywhere · 0 sent · 0 tokens')
   })
 
+  test('a row with an emoji fills the sidebar and no more', () => {
+    const rows = draw(keys('3'), 100, 30).map(line => line.text).filter(text => text.includes('🧱 Backend  '))
+    expect(rows.length).toBe(1)
+    expect([...rows[0]!].length).toBe(99)
+  })
+
   test("the selected pack's detail and keys", () => {
     const text = shown(draw(keys('3'), 60, 40))
     for (const want of ['source    https://example.test/packs.git', 'state     on', 'rules     1 rule · 1 muted', 'reach     everywhere', 'hidden    1 rule by personal rules', 'sent      3 rules to sessions in 7 days · 45 tokens', 'd disable']) {

@@ -11,8 +11,11 @@ import (
 
 var ansiEscape = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 
+// placedEmoji is an emoji drawn over two spaces, with the cursor placed around it.
+var placedEmoji = regexp.MustCompile("  \x1b\\[\\d+G([^\x1b]+)\x1b\\[\\d+G")
+
 func stripANSI(s string) string {
-	return ansiEscape.ReplaceAllString(s, "")
+	return ansiEscape.ReplaceAllString(placedEmoji.ReplaceAllString(s, "$1"), "")
 }
 
 func TestDistinctWords(t *testing.T) {
