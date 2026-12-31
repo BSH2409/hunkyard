@@ -19,6 +19,10 @@
 - `hunkyard tools on grill-me` has the agent interview you before it builds, in Claude Code and Codex: it reads the code first, then asks for the decisions only you can make, one at a time with a recommended answer. It starts when you type "grill me", and once in a session on a long message that asks for a change. `go` skips the rest.
 - In Claude Code, the command guard and the secret guard ask you about a call for up to two minutes before they block it. **Allow once** runs it in the same turn.
 
+### The Yard
+
+- On terminals that give some emoji one cell, such as macOS Terminal, pack names keep the space after their emoji and the columns stay straight. In the `/yard` sidebar of Claude Code, a row with an emoji is no longer a cell too wide.
+
 ### Rules and guards
 
 - A global rule about Ruby, Rails or WordPress is sent only when the prompt mentions the language or the repository is written in it.
