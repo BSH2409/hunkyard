@@ -64,10 +64,13 @@ func TestAReviewRequestsChangesOnTheChangedLines(t *testing.T) {
 			t.Errorf("%q is not in %q", part, second.Body)
 		}
 	}
-	for part, isIncluded := range map[string]bool{"A line out of sight": true, "`cart.go:90`": true, "unconfirmed": false, "Hunkyard reviewed this automatically for @octocat": true, "<!-- hunkyard-review b -->": true} {
+	for part, isIncluded := range map[string]bool{"A line out of sight": true, "`cart.go:90`": true, "unconfirmed": false, "request my review again": true, reviewMark("b"): true} {
 		if strings.Contains(sent.Body, part) != isIncluded {
 			t.Errorf("%q in the body %q: %v", part, sent.Body, !isIncluded)
 		}
+	}
+	if text := strings.ToLower(sent.Body + first.Body + second.Body); strings.Contains(text, "hunkyard") || strings.Contains(text, "automatic") {
+		t.Errorf("does not read as written by the reviewer: %q", text)
 	}
 }
 

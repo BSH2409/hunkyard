@@ -128,7 +128,7 @@ func TestOnlyProvenRulesCount(t *testing.T) {
 	for _, finding := range findings {
 		found[finding.Title] = finding.isBlocking()
 	}
-	want := map[string]bool{"a bug": true, "my rule": true, "the repository's rule": true, "a pack rule": false, "a better way": false, "cleaner": false}
+	want := map[string]bool{"a bug": true, "my rule": false, "the repository's rule": true, "a pack rule": false, "a better way": false, "cleaner": false}
 	if len(found) != len(want) {
 		t.Errorf("found %v", found)
 	}

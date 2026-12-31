@@ -255,7 +255,8 @@ func (b ruleBook) proven(reports []reported, copied checkout) []Finding {
 		if at := slices.IndexFunc(b.guides, func(guide guide) bool { return guide.path == report.Rule }); at >= 0 && contains(b.guides[at].text, report.Quote) {
 			finding.Rule, finding.Source = report.Quote, report.Rule
 		}
-		if finding.Kind == convention && strings.HasPrefix(report.Rule, "P") && finding.Source == "" {
+		// Only the repository's own rules bind its authors.
+		if finding.Kind == convention && finding.Rule != "" && finding.Source == "" {
 			finding.Kind = suggestion
 		}
 		needsRule := finding.Kind == convention || finding.Kind == guidanceConflict

@@ -70,7 +70,7 @@ func (a account) requestChanges(ctx context.Context, repository string, number i
 	return text, withheld, err
 }
 
-func reviewMark(head string) string { return "<!-- hunkyard-review " + head + " -->" }
+func reviewMark(head string) string { return "<!-- review of " + head + " -->" }
 
 // post puts a finding on its line when the diff shows it, and otherwise in the text
 // of the review.
@@ -98,7 +98,7 @@ func (a account) post(ctx context.Context, address, head string, findings []Find
 	if leftOut > 0 {
 		fmt.Fprintf(&body, "\n%d more findings are not listed here.\n", leftOut)
 	}
-	fmt.Fprintf(&body, "\nHunkyard reviewed this automatically for @%s. Push a fix and request the review again for another look.\n%s", a.login, reviewMark(head))
+	fmt.Fprintf(&body, "\nPush a fix and request my review again for another look.\n%s", reviewMark(head))
 	posted.WriteString(body.String())
 	for _, comment := range comments {
 		fmt.Fprintf(&posted, "\n\n%s:%d\n%s", comment.Path, comment.Line, comment.Body)
@@ -146,7 +146,7 @@ func (f Finding) comment() string {
 	case f.Source != "":
 		text += fmt.Sprintf("\n\nThe rule, from `%s`:\n\n> %s", f.Source, rule)
 	case rule != "":
-		text += "\n\nThe rule, from the reviewer's own standards:\n\n> " + rule
+		text += "\n\nThe rule:\n\n> " + rule
 	}
 	return text
 }

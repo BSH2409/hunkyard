@@ -68,7 +68,8 @@ Report nothing that a formatter, a linter or the compiler already reports. Repor
 | A security hole | A finding you could not confirm |
 | Lost or damaged data | Repository guidance that you disagree with |
 | Requested behavior that is missing | A problem that was there before |
-| A broken rule of the repository or of the user, quoted word for word | Personal taste, which you leave out entirely |
+| A broken rule of the repository, quoted word for word | A broken preference of the user, which is optional for others |
+| | Personal taste, which you leave out entirely |
 
 ## Writing a comment
 

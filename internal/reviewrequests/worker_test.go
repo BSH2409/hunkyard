@@ -434,6 +434,16 @@ func TestAReviewWhoseAnswerWasLostIsNotRepeated(t *testing.T) {
 	}
 }
 
+func TestTheAccountThatWasAskedPosts(t *testing.T) {
+	d := startDesk(t, posting, fakeEvent{"E1", "hubot", "octocat-work", time.Now()})
+	d.findsABug()
+	d.run()
+	d.expect("Changes requested")
+	if reviews := d.github.reviews(); len(reviews) != 1 || reviews[0].By != "octocat-work" {
+		t.Errorf("%+v", reviews)
+	}
+}
+
 func TestAReviewThatNeverArrivedIsDoneAgain(t *testing.T) {
 	d := startDesk(t, posting)
 	d.findsABug()
