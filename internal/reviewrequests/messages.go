@@ -99,13 +99,19 @@ func listed(findings []Finding) string {
 		if finding.Kind == guidanceConflict {
 			title = fmt.Sprintf("%s suggests %q. More reasonable: %s", finding.Source, finding.Rule, finding.Suggestion)
 		}
-		lines = append(lines, fmt.Sprintf("- %s: %s", finding.place(), harmless(discussion.Redact(strings.Join(strings.Fields(title), " ")), listedLength)))
+		line := fmt.Sprintf("- %s: %s", finding.place(), harmless(discussion.Redact(strings.Join(strings.Fields(title), " ")), listedLength))
+		if finding.isRaised() {
+			line += " (already in a comment)"
+		}
+		lines = append(lines, line)
 	}
 	if more := len(findings) - listedFindings; more > 0 {
 		lines = append(lines, fmt.Sprintf("- and %d more", more))
 	}
 	return strings.Join(lines, "\n")
 }
+
+func (f Finding) isRaised() bool { return f.RaisedIn != "" }
 
 func (f Finding) place() string {
 	name := strings.ReplaceAll(f.Path[strings.LastIndex(f.Path, "/")+1:], "`", "")

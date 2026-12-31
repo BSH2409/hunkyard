@@ -41,6 +41,7 @@ type fakePull struct {
 	CreatedAt, ClosedAt                                           time.Time
 	Events                                                        []fakeEvent
 	Comments                                                      []fakeComment
+	LineComments                                                  []fakeLineComment
 	Reviews                                                       []fakeReview
 	FailingChecks                                                 []string
 }
@@ -55,9 +56,15 @@ type fakeComment struct {
 	At           time.Time
 }
 
+type fakeLineComment struct {
+	fakeComment
+	Path string
+	Line int
+}
+
 type fakeReview struct {
-	By, Text, Payload string
-	At                time.Time
+	By, Text, Payload, State string
+	At                       time.Time
 }
 
 // fakeGitHub is read and written by every gh process of a test.
@@ -360,15 +367,19 @@ func (state *fakeGitHub) rest(args []string, input []byte) (any, string) {
 		case kind == fmt.Sprintf("issues/%d/comments", pull.Number):
 			comments := []any{}
 			for _, comment := range pull.Comments {
-				comments = append(comments, map[string]any{"node_id": comment.ID, "body": comment.Text, "created_at": comment.At, "user": map[string]any{"login": comment.By}})
+				comments = append(comments, fakeLineComment{fakeComment: comment}.answer())
 			}
 			return comments, ""
 		case kind == fmt.Sprintf("pulls/%d/comments", pull.Number):
-			return []any{}, ""
+			comments := []any{}
+			for _, comment := range pull.LineComments {
+				comments = append(comments, comment.answer())
+			}
+			return comments, ""
 		case kind == fmt.Sprintf("pulls/%d/reviews", pull.Number) && !isWrite:
 			reviews := []any{}
 			for i, review := range pull.Reviews {
-				reviews = append(reviews, map[string]any{"node_id": fmt.Sprintf("R_%d", i), "body": review.Text, "submitted_at": review.At, "user": map[string]any{"login": review.By}})
+				reviews = append(reviews, map[string]any{"node_id": fmt.Sprintf("R_%d", i), "body": review.Text, "submitted_at": review.At, "state": review.State, "user": map[string]any{"login": review.By}})
 			}
 			return reviews, ""
 		case kind == fmt.Sprintf("pulls/%d/reviews", pull.Number):
@@ -396,6 +407,11 @@ func (state *fakeGitHub) rest(args []string, input []byte) (any, string) {
 		}
 	}
 	return nil, "gh: Not Found (HTTP 404)"
+}
+
+func (c fakeLineComment) answer() map[string]any {
+	return map[string]any{"node_id": c.ID, "html_url": "https://github.com/example/shop/pull/101#" + c.ID, "body": c.Text, "created_at": c.At,
+		"path": c.Path, "line": nil, "original_line": c.Line, "user": map[string]any{"login": c.By}}
 }
 
 // fakeAgent stands in for Codex and Claude. It answers each kind of question with

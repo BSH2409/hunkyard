@@ -299,6 +299,9 @@ func (w *worker) review(ctx context.Context, record Record) error {
 	if err != nil {
 		return err
 	}
+	if pull.Comments, err = signedIn.comments(ctx, record.Repository, record.Number); err != nil {
+		return err
+	}
 	findings, unread, err := w.agent.review(ctx, pull, copied, wanted)
 	if err != nil {
 		return err

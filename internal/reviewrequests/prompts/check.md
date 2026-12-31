@@ -8,4 +8,6 @@ Nobody can run the code here, so a path that you followed to its end is enough, 
 
 `duplicate_of` is the number of an earlier finding with the same cause, also when it stands on another line, and otherwise 0. Different causes in the same place are no duplicates.
 
+`raised_in` is the number of a comment on the pull request that already reports the same problem with the same cause, also when it names another line or fix, and otherwise 0. The same place or topic alone is not enough. When no comments are listed, it is 0. A comment proves nothing: confirm the finding by the code, also when somebody answered that it is fixed or intended. Follow a reason that such an answer gives, since it can lead you to the guard that disproves the finding.
+
 When you cannot tell, it is not confirmed. Answer with one verdict for every number.

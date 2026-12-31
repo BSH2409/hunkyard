@@ -56,6 +56,7 @@ type pullRequest struct {
 	ClosedAt                                         time.Time
 	ChangedLines                                     int
 	FailingChecks                                    []string
+	Comments                                         []remark
 }
 
 type account struct{ login, token string }
@@ -70,6 +71,7 @@ var (
 	offlineFailure   = regexp.MustCompile(`(?i)error connecting to|no such host|network is unreachable|no route to host|connection refused|connection reset|i/o timeout|could not resolve host|TLS handshake timeout`)
 	repositoryName   = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*/[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 	loginName        = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?(?:\[bot\])?$`)
+	hiddenText       = regexp.MustCompile(`(?s)<!--.*?-->`)
 	codeOrQuote      = regexp.MustCompile("(?s)```.*?(?:```|$)|`[^`\n]*`|(?m:^[ \t]*>[^\n]*$)")
 )
 
@@ -270,11 +272,16 @@ func matchesAny(patterns []string, repository string) bool {
 }
 
 type remark struct {
-	ID          string `json:"node_id"`
-	Body        string
-	User        gitHubUser
-	CreatedAt   time.Time `json:"created_at"`
-	SubmittedAt time.Time `json:"submitted_at"`
+	ID           string `json:"node_id"`
+	Address      string `json:"html_url"`
+	Body         string
+	State        string // of a review
+	Path         string
+	Line         int
+	OriginalLine int `json:"original_line"`
+	User         gitHubUser
+	CreatedAt    time.Time `json:"created_at"`
+	SubmittedAt  time.Time `json:"submitted_at"`
 }
 
 func (w remark) writtenAt() time.Time {
@@ -285,16 +292,30 @@ func (w remark) writtenAt() time.Time {
 }
 
 func (a account) remarksOn(ctx context.Context, pull pullNode, since time.Time) ([]remark, error) {
-	texts := []remark{{ID: pull.ID, Body: pull.Body, User: pull.Author, CreatedAt: pull.CreatedAt}}
-	address, err := repositoryAddress(pull.Repository.NameWithOwner)
+	written, err := a.writtenOn(ctx, pull.Repository.NameWithOwner, pull.Number, "&since="+since.UTC().Format(time.RFC3339))
+	return append([]remark{{ID: pull.ID, Body: pull.Body, User: pull.Author, CreatedAt: pull.CreatedAt}}, written...), err
+}
+
+// comments are what a colleague can read on the pull request now, the oldest first.
+func (a account) comments(ctx context.Context, repository string, number int) ([]remark, error) {
+	written, err := a.writtenOn(ctx, repository, number, "")
+	written = slices.DeleteFunc(written, func(text remark) bool {
+		return strings.TrimSpace(hiddenText.ReplaceAllString(text.Body, "")) == "" || text.State == "DISMISSED" || text.State == "PENDING"
+	})
+	slices.SortStableFunc(written, func(a, b remark) int { return a.writtenAt().Compare(b.writtenAt()) })
+	return written, err
+}
+
+func (a account) writtenOn(ctx context.Context, repository string, number int, filter string) ([]remark, error) {
+	address, err := repositoryAddress(repository)
 	if err != nil {
 		return nil, err
 	}
-	after := "?per_page=100&since=" + since.UTC().Format(time.RFC3339)
+	var texts []remark
 	for _, part := range []string{
-		fmt.Sprintf("/issues/%d/comments%s", pull.Number, after),
-		fmt.Sprintf("/pulls/%d/comments%s", pull.Number, after),
-		fmt.Sprintf("/pulls/%d/reviews?per_page=100", pull.Number),
+		fmt.Sprintf("/issues/%d/comments?per_page=100%s", number, filter),
+		fmt.Sprintf("/pulls/%d/comments?per_page=100%s", number, filter),
+		fmt.Sprintf("/pulls/%d/reviews?per_page=100", number),
 	} {
 		written, err := everyPage[remark](ctx, a, address+part)
 		if err != nil {

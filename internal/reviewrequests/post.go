@@ -40,7 +40,7 @@ type reviewComment struct {
 func (a account) requestChanges(ctx context.Context, repository string, number int, pull pullRequest, copied checkout, findings []Finding, mark string) (string, int, error) {
 	withheld := 0
 	findings = slices.DeleteFunc(slices.Clone(findings), func(finding Finding) bool {
-		if !finding.isBlocking() && (finding.Kind != guidanceConflict || !finding.IsConfirmed) {
+		if !finding.isBlocking() && (finding.Kind != guidanceConflict || !finding.IsConfirmed || finding.isRaised()) {
 			return true
 		}
 		text := strings.Join([]string{finding.Title, finding.Explanation, finding.Suggestion, finding.Rule}, "\n")
@@ -73,13 +73,24 @@ func (a account) requestChanges(ctx context.Context, repository string, number i
 func reviewMark(mark string) string { return "<!-- review " + mark + " -->" }
 
 // post puts a finding on its line when the diff shows it, and otherwise in the text
-// of the review.
+// of the review. One that a comment already explains only gets a line there.
 func (a account) post(ctx context.Context, address, head, mark string, findings []Finding, shown map[string]map[int]bool) (string, error) {
 	var body, posted strings.Builder
 	body.WriteString("This should not be deployed yet.\n")
 	comments := []reviewComment{}
 	leftOut := 0
+	if slices.ContainsFunc(findings, Finding.isRaised) {
+		body.WriteString("\nStill open from earlier comments:\n\n")
+	}
 	for _, finding := range findings {
+		if finding.isRaised() {
+			fmt.Fprintf(&body, "- %s: %s ([comment](%s))\n", finding.place(), harmless(strings.Join(strings.Fields(finding.Title), " "), postedRuleLimit), finding.RaisedIn)
+		}
+	}
+	for _, finding := range findings {
+		if finding.isRaised() {
+			continue
+		}
 		if shown[finding.Path][finding.Line] {
 			comments = append(comments, reviewComment{finding.Path, finding.Line, "RIGHT", finding.comment()})
 		} else {

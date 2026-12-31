@@ -165,6 +165,49 @@ func TestAProblemRequestsChanges(t *testing.T) {
 	}
 }
 
+func TestAProblemInAnEarlierCommentGetsNoSecondComment(t *testing.T) {
+	d := startDesk(t, posting)
+	d.github.change(func(state *fakeGitHub) {
+		state.Pulls[0].LineComments = []fakeLineComment{{fakeComment{"C2", "octocat", "Every item is counted twice here.", time.Now()}, "cart.go", 3}}
+		state.Pulls[0].Comments = []fakeComment{{"C1", "hubot", "Nice work.", time.Now().Add(-time.Hour)}}
+		state.Pulls[0].Reviews = []fakeReview{
+			{By: "hubot", Text: "", State: "APPROVED", At: time.Now()},
+			{By: "hubot", Text: "A withdrawn review.", State: "DISMISSED", At: time.Now()},
+		}
+	})
+	d.agent.answer("findings", findingsJSON(t,
+		reported{Path: "cart.go", Line: 3, Kind: bug, Title: "The total is wrong", Explanation: "It counts twice."},
+		reported{Path: "cart.go", Line: 3, Kind: bug, Title: "The tax is lost", Explanation: "It is never added."}))
+	d.agent.answer("verdicts", `{"verdicts":[{"number":1,"is_confirmed":true,"stops_deployment":true,"duplicate_of":0,"raised_in":2},
+		{"number":2,"is_confirmed":true,"stops_deployment":true,"duplicate_of":0,"raised_in":9}]}`)
+	d.run()
+	d.expect("Changes requested")
+
+	check := d.agent.read("prompt-verdicts")
+	for text, isIncluded := range map[string]bool{`1. @hubot: "Nice work."`: true, `2. @octocat on cart.go:3: "Every item is counted twice here."`: true, "withdrawn": false} {
+		if strings.Contains(check, text) != isIncluded {
+			t.Errorf("%q in the second look: %v", text, !isIncluded)
+		}
+	}
+	if strings.Contains(d.agent.read("prompt-findings"), "counted twice here") {
+		t.Error("the readers were told what others found")
+	}
+	reviews := d.github.reviews()
+	var sent sentReview
+	if err := json.Unmarshal([]byte(reviews[len(reviews)-1].Payload), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent.Comments) != 1 || !strings.Contains(sent.Comments[0].Body, "The tax is lost") {
+		t.Errorf("%+v", sent.Comments)
+	}
+	if !strings.Contains(sent.Body, "- `cart.go:3`: The total is wrong ([comment](https://github.com/example/shop/pull/101#C2))") {
+		t.Errorf("%q", sent.Body)
+	}
+	if !strings.Contains(d.messages[0], "The total is wrong (already in a comment)") {
+		t.Errorf("%q", d.messages[0])
+	}
+}
+
 func TestATrialWritesNothingToGitHub(t *testing.T) {
 	d := startDesk(t, nil)
 	d.findsABug()
