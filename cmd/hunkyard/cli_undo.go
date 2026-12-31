@@ -31,7 +31,8 @@ before putting it back. If any of those files changed since, nothing is undone.
   --clear  Delete everything recorded for this repository
 
 An undo is listed too, so it can be undone. Entries are kept for 7 days and up to
-500 MB for each repository, in ~/.hunkyard/undo. Edits you make while a command
+500 MB for each repository, unless you change that in hunkyard tools, in
+~/.hunkyard/undo. Edits you make while a command
 runs or waits for approval count as its changes.
 
 Not covered: files Git ignores, files over 50 MB, files outside the repository,

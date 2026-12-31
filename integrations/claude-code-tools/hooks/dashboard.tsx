@@ -13,7 +13,7 @@ const SWITCH_TIMEOUT_MS = 5 * 60_000
 const NAME_COLUMNS = 26
 const CLAUDE_COLUMNS = 16
 
-type State = { state: string; detail?: string }
+type State = { state: string; detail?: string; needs_setup?: boolean }
 type Host = 'claude' | 'codex'
 type Row = { id: string; name: string; optional: boolean; optional_in_codex: boolean; claude: State; codex: State }
 
@@ -43,7 +43,7 @@ async function testCopy($: EngineInterface, surface: string) {
   $.ui.invalidate('ui.render')
 }
 
-const stateOf = ({ state, detail }: State) => (state === 'built in' && detail) || state
+const stateOf = ({ state, detail, needs_setup }: State) => (needs_setup ? 'needs setup' : (state === 'built in' && detail) || state)
 
 const isSwitchedOn = ({ state }: State) => state === 'on' || state === 'needs approval'
 
@@ -88,8 +88,8 @@ function HostCell($: EngineInterface, e: RenderInput<'Pane'>, bin: string, switc
   return (
     <Button
       key={key}
-      variant={row[host].state === 'on' ? 'primary' : undefined}
-      label={row[host].state}
+      variant={row[host].state === 'on' && !row[host].needs_setup ? 'primary' : undefined}
+      label={stateOf(row[host])}
       onPress={press => toggle($, bin, switchesFile, row, host, press.surface)}
     />
   )

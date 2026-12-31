@@ -1,0 +1,160 @@
+package tools
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type OptionKind string
+
+const (
+	SwitchOption OptionKind = "switch"
+	NumberOption OptionKind = "number"
+	ListOption   OptionKind = "list"
+	TextOption   OptionKind = "text"
+)
+
+const (
+	optionOn  = "on"
+	optionOff = "off"
+)
+
+const (
+	UsageContext   = "usage.context"
+	UsageFiveHours = "usage.five-hours"
+	UsageWeek      = "usage.week"
+	UsageCost      = "usage.cost"
+
+	UndoKeepDays     = "undo.keep-days"
+	UndoMaxMegabytes = "undo.max-megabytes"
+
+	CommandGuardChanges  = "command-guard.uncommitted-changes"
+	CommandGuardStashes  = "command-guard.stashes"
+	CommandGuardBranches = "command-guard.branches"
+	CommandGuardPushes   = "command-guard.force-pushes"
+	CommandGuardFolders  = "command-guard.folders"
+
+	SecretGuardProtect = "secret-guard.protect"
+	SecretGuardAllow   = "secret-guard.allow"
+
+	// TestCommand is kept for each repository, in Switches.TestCommands.
+	TestCommand = "tests.command"
+	TestMinutes = "tests.minutes"
+
+	// NotifyWebhook is kept in Switches.Webhook.
+	NotifyWebhook      = "notify.webhook"
+	NotifyQuietMinutes = "notify.quiet-minutes"
+)
+
+// Option is something the user can set about a tool. Every value is text.
+type Option struct {
+	// Key is the tool's ID, a dot and the option's own name.
+	Key, Label, Help string
+	Kind             OptionKind
+	Default          string
+	// Unit follows a number.
+	Unit      string
+	Low, High int
+	// WhenEmpty is shown in place of an empty value.
+	WhenEmpty string
+	// IsRequired options have no default, and their tool does nothing without them.
+	IsRequired bool
+	// IsSecret values are never shown.
+	IsSecret bool
+}
+
+// checked is the text to store.
+func (o Option) checked(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	switch o.Kind {
+	case SwitchOption:
+		if text != optionOn && text != optionOff {
+			return "", errors.New("choose on or off")
+		}
+	case NumberOption:
+		number, err := strconv.Atoi(text)
+		if err != nil || number < o.Low || number > o.High {
+			return "", fmt.Errorf("type a whole number from %d to %d", o.Low, o.High)
+		}
+		return strconv.Itoa(number), nil
+	case ListOption:
+		items := listItems(text)
+		for _, item := range items {
+			if _, err := path.Match(item, ""); err != nil {
+				return "", fmt.Errorf("%s is not a file pattern", item)
+			}
+		}
+		return strings.Join(items, ", "), nil
+	}
+	return text, nil
+}
+
+func listItems(text string) []string {
+	var items []string
+	for item := range strings.SplitSeq(text, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+func FindOption(key string) (Option, bool) {
+	for _, tool := range Catalog {
+		if at := slices.IndexFunc(tool.Options, func(option Option) bool { return option.Key == key }); at >= 0 {
+			return tool.Options[at], true
+		}
+	}
+	return Option{}, false
+}
+
+func (s Switches) Option(key string) string {
+	option, _ := FindOption(key)
+	if text, err := option.checked(s.Options[key]); err == nil && s.Options[key] != "" {
+		return text
+	}
+	return option.Default
+}
+
+// IsOptionSet is false for a stored value that cannot be used.
+func (s Switches) IsOptionSet(key string) bool {
+	option, _ := FindOption(key)
+	return s.Option(key) != option.Default
+}
+
+func (s Switches) IsOptionOn(key string) bool { return s.Option(key) == optionOn }
+
+func (s Switches) Number(key string) int {
+	number, _ := strconv.Atoi(s.Option(key))
+	return number
+}
+
+func (s Switches) List(key string) []string { return listItems(s.Option(key)) }
+
+// SetOption goes back to the default when text is empty.
+func SetOption(path, key, text string) error {
+	option, isKnown := FindOption(key)
+	if !isKnown {
+		return fmt.Errorf("there is no option %s", key)
+	}
+	if strings.TrimSpace(text) != "" {
+		var err error
+		if text, err = option.checked(text); err != nil {
+			return err
+		}
+	}
+	return change(path, func(switches *Switches) {
+		if text == "" || text == option.Default {
+			delete(switches.Options, key)
+			return
+		}
+		if switches.Options == nil {
+			switches.Options = map[string]string{}
+		}
+		switches.Options[key] = text
+	})
+}

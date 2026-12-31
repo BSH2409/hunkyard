@@ -13,13 +13,26 @@ import (
 )
 
 const (
-	// timeLimit stays below HOOK_TIMEOUT_MS in the plugin's tool-hooks.tsx.
-	timeLimit = 2 * time.Minute
-	sentLines = 50
+	// codexTimeLimit stays below the timeout in the Codex plugin's hooks.json, which
+	// cannot change without asking every user to trust the plugin again.
+	codexTimeLimit = 2 * time.Minute
+	sentLines      = 50
 )
 
 func Handle(home string, call toolhooks.Call) (toolhooks.Reply, error) {
-	return answer(home, call, timeLimit)
+	switches, err := tools.Read(tools.File(home))
+	if err != nil {
+		return toolhooks.Reply{}, err
+	}
+	return answer(home, call, timeLimit(switches, call.Host))
+}
+
+func timeLimit(switches tools.Switches, host tools.Host) time.Duration {
+	limit := time.Duration(switches.Number(tools.TestMinutes)) * time.Minute
+	if host == tools.Codex {
+		return min(limit, codexTimeLimit)
+	}
+	return limit
 }
 
 func answer(home string, call toolhooks.Call, limit time.Duration) (toolhooks.Reply, error) {

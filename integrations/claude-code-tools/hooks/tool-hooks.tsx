@@ -3,11 +3,13 @@ import type { EngineInterface, On, ToolCallInput } from 'claude-code'
 import { DeniedRow, allow, allowOnce } from './denied-row'
 import { ALLOW, KEEP, askToAllow } from './guard-question'
 import { isRecord, runHunkyard } from './hunkyard'
-import { type ToolId, isOn } from './switches'
+import { type ToolId, isOn, optionNumber } from './switches'
 import { UndoRow } from './undo-row'
 
-/** A tool's test command may take two minutes; everything else is quick. */
 const HOOK_TIMEOUT_MS = 150_000
+
+/** The test command stops by itself before this. */
+const testsTimeoutMs = () => optionNumber('tests.minutes') * 60_000 + 30_000
 
 const TOOL_USERS: Record<'PreToolUse' | 'PostToolUse' | 'Stop', ToolId[]> = {
   PreToolUse: ['command-guard', 'secret-guard', 'undo', 'tests'],
@@ -27,7 +29,8 @@ const undoEntries = new Map<string, UndoEntry>()
 
 export async function askTools($: EngineInterface, bin: string, event: keyof typeof TOOL_USERS, input: Record<string, unknown>): Promise<HookReply> {
   if (!TOOL_USERS[event].some(isOn)) return {}
-  const { reply } = await runHunkyard($, bin, ['_tools-hook', '--host', 'claude', '--event', event], HOOK_TIMEOUT_MS, JSON.stringify(input))
+  const timeoutMs = event === 'Stop' ? testsTimeoutMs() : HOOK_TIMEOUT_MS
+  const { reply } = await runHunkyard($, bin, ['_tools-hook', '--host', 'claude', '--event', event], timeoutMs, JSON.stringify(input))
   return isRecord(reply) ? (reply as HookReply) : {}
 }
 

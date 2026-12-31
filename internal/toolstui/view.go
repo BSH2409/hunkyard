@@ -11,110 +11,117 @@ import (
 )
 
 const (
-	nameWidth   = 28
-	claudeWidth = 16
+	nameWidth = 23
+	hostWidth = 13
+	// listWidth is what termui.NewLayout gives the narrowest list beside an area.
+	listWidth = nameWidth + 2*hostWidth
 	// Below this only the column being switched stays, so the tools keep their names.
 	bothHostsWidth = 60
+	// Longer lines are hard to read on a wide screen.
+	textWidth = 90
 )
 
 func (m Model) frame(width, height int) termui.Frame {
 	if width <= 0 || height <= 0 {
 		return termui.Frame{Lines: make([]termui.Line, max(0, height))}
 	}
-	if m.isSettingWebhook {
-		return m.webhookFrame(width, height)
+	layout := termui.NewLayout(width).WithListWidth(listWidth)
+	area := m.areaLines(layout, height)
+	if m.showHelp && !layout.Side {
+		layout.ListRows = max(0, height-2)
+	} else {
+		need := 0
+		if m.focus != onTools {
+			need = len(area)
+		}
+		layout = layout.Allocate(max(0, height-2), max(1, len(m.rows)), len(area), need, 1)
 	}
-	area := m.areaLines(max(1, width-2))
-	screen := []termui.Line{m.hostLine(width, " Hunkyard tools", m.heading(tools.Claude), m.heading(tools.Codex))}
-	if height > 6 {
-		screen = append(screen, nil)
+	screen := []termui.Line{m.header(width)}
+	if layout.Rules {
+		screen = append(screen, layout.RuleLine(width, "┬", ""))
 	}
-	const footerRows = 1
-	listRows := min(len(m.rows), max(1, height-len(screen)-footerRows-min(len(area)+1, height/2)))
+	screen = append(screen, layout.Body(width, m.listLines(layout), func(_, rows int) []termui.Line { return m.areaLines(layout, rows) })...)
+	if layout.Rules {
+		screen = append(screen, layout.RuleLine(width, "┴", ""))
+	}
+	if height > 1 {
+		screen = append(screen, m.footer(width))
+	}
+	return termui.NewFrame(screen, width)
+}
+
+func (m Model) header(width int) termui.Line {
+	heading := func(host tools.Host) termui.Line {
+		if host == m.host {
+			return termui.Line{{Text: host.Name(), Attr: termui.AttrBold}}
+		}
+		return termui.Dim(host.Name())
+	}
+	return m.columns(width, termui.Plain(" Hunkyard tools"), heading(tools.Claude), heading(tools.Codex))
+}
+
+func (m Model) columns(width int, name, claude, codex termui.Line) termui.Line {
+	name = termui.Pad(name, nameWidth)
+	switch {
+	case width >= bothHostsWidth:
+		return slices.Concat(name, termui.Pad(claude, hostWidth), termui.Pad(codex, hostWidth))
+	case m.host == tools.Codex:
+		return slices.Concat(name, termui.Pad(codex, hostWidth))
+	}
+	return slices.Concat(name, termui.Pad(claude, hostWidth))
+}
+
+// hostAt is the host whose column is at x.
+func (m Model) hostAt(x, width int) (host tools.Host, ok bool) {
+	column := (x - nameWidth) / hostWidth
+	switch {
+	case x < nameWidth:
+		return "", false
+	case width < bothHostsWidth:
+		return m.host, column == 0
+	case column == 0:
+		return tools.Claude, true
+	}
+	return tools.Codex, column == 1
+}
+
+func (m Model) listLines(layout termui.Layout) []termui.Line {
+	if m.showHelp {
+		return helpLines(layout.ListWidth)
+	}
+	if len(m.rows) == 0 {
+		return nil
+	}
 	entries := make([]termui.ListEntry, len(m.rows))
 	for i := range m.rows {
 		entries[i].Index = i
 	}
-	screen = append(screen, termui.ListWindow(entries, m.cursor, width, listRows, true, func(entry termui.ListEntry, selected bool) termui.Line {
-		return m.row(entry.Index, selected, width)
-	})...)
-	if len(area) > 0 && len(screen)+footerRows+len(area) < height {
-		screen = append(screen, nil)
-	}
-	for _, line := range area {
-		screen = append(screen, slices.Concat(termui.Plain(" "), line))
-	}
-	screen = screen[:min(len(screen), height-footerRows)]
-	for len(screen) < height-footerRows {
-		screen = append(screen, nil)
-	}
-	return termui.NewFrame(append(screen, m.footer(width)), width)
+	return termui.ListWindow(entries, m.cursor, layout.ListWidth, layout.ListRows, m.focus == onEditor, func(entry termui.ListEntry, selected bool) termui.Line {
+		return m.row(layout, m.rows[entry.Index], entry.Index, selected)
+	})
 }
 
-func (m Model) webhookFrame(width, height int) termui.Frame {
-	room := max(1, width-2)
-	content := []termui.Line{{{Text: "Notify", Attr: termui.AttrBold}}, nil, termui.Plain("In Google Chat:")}
-	for i, step := range webhook.GoogleChatSteps {
-		number := fmt.Sprintf("%d. ", i+1)
-		for _, text := range termui.Wrap(step, max(1, room-len(number))) {
-			content = append(content, termui.Plain(number+text))
-			number = strings.Repeat(" ", len(number))
+// row marks the name and the cell that enter switches, so that it is plain which
+// agent is about to change.
+func (m Model) row(layout termui.Layout, row Row, index int, selected bool) termui.Line {
+	name, cell := termui.Plain("  "+row.Name), map[tools.Host]termui.Line{}
+	for _, host := range []tools.Host{tools.Claude, tools.Codex} {
+		cell[host] = m.cell(row, host)
+	}
+	if selected {
+		name = termui.Pad(termui.Plain("❯ "+row.Name), nameWidth-1)
+		if m.focus == onTools {
+			name = termui.Styled(name, termui.AttrReverse)
+			cell[m.host] = termui.Styled(termui.Pad(cell[m.host], hostWidth-1), termui.AttrReverse)
 		}
 	}
-	content = append(content, nil)
-	content = append(content, termui.EditorLines("Webhook URL", m.webhook, room)...)
-	if m.failure != "" {
-		content = append(content, nil)
-		content = append(content, m.areaLines(room)...)
+	width := layout.ListWidth
+	if layout.Side {
+		width = bothHostsWidth
 	}
-	// The end, where the user types, stays on a short screen.
-	content = content[max(0, len(content)-(height-1)):]
-	screen := make([]termui.Line, height-1, height)
-	for i, line := range content {
-		screen[i] = slices.Concat(termui.Plain(" "), line)
-	}
-	message := ""
-	if m.busy != "" {
-		message = "Sending a test message…"
-	}
-	hints := []termui.KeyHint{{Key: "enter", Label: "send a test and save"}, {Key: "esc", Label: "cancel"}}
-	return termui.NewFrame(append(screen, termui.Footer(message, hints, nil, width)), width)
-}
-
-func (m Model) hostLine(width int, name string, claude, codex termui.Line) termui.Line {
-	line := termui.Plain(termui.PadRight(name, nameWidth))
-	switch {
-	case width >= bothHostsWidth:
-		return slices.Concat(line, termui.Pad(claude, claudeWidth), codex)
-	case m.host == tools.Codex:
-		return slices.Concat(line, codex)
-	}
-	return slices.Concat(line, claude)
-}
-
-func (m Model) heading(host tools.Host) termui.Line {
-	if host == m.host {
-		return termui.Line{{Text: host.Name(), Attr: termui.AttrBold}}
-	}
-	return termui.Dim(host.Name())
-}
-
-// hostAt is the host whose column is at x.
-func hostAt(x, width int) (host tools.Host, ok bool) {
-	switch {
-	case width < bothHostsWidth || x < nameWidth:
-		return "", false
-	case x < nameWidth+claudeWidth:
-		return tools.Claude, true
-	}
-	return tools.Codex, true
-}
-
-func (m Model) row(index int, selected bool, width int) termui.Line {
-	row := m.rows[index]
-	line := termui.Pad(m.hostLine(width, "  "+row.Name, m.cell(row, tools.Claude), m.cell(row, tools.Codex)), width)
-	if selected {
-		line = termui.Styled(line, termui.AttrReverse)
+	line := termui.Pad(m.columns(width, name, cell[tools.Claude], cell[tools.Codex]), layout.ListWidth)
+	if m.focus == onEditor {
+		return line
 	}
 	return termui.Clickable(line, termui.Click{Kind: termui.ClickRow, Index: index})
 }
@@ -122,32 +129,193 @@ func (m Model) row(index int, selected bool, width int) termui.Line {
 func (m Model) cell(row Row, host tools.Host) termui.Line {
 	state, _ := row.on(host)
 	switch {
-	case m.busy == row.ID && m.host == host:
+	case m.running != nil && m.running.switches && m.running.id == row.ID && m.running.host == host:
 		return termui.Dim("…")
+	case state.NeedsSetup || state.State == NeedsApproval:
+		return termui.Line{{Text: "needs setup", Attr: termui.AttrYellow}}
 	case state.State == On:
 		return termui.Line{{Text: string(On), Attr: termui.AttrBold + termui.AttrCyan}}
-	case state.State == NeedsApproval:
-		return termui.Line{{Text: string(NeedsApproval), Attr: termui.AttrYellow}}
-	case state.State == BuiltIn:
-		return termui.Dim(state.Detail)
+	case state.State == NotAvailable:
+		return termui.Dim("–")
 	}
 	return termui.Dim(string(state.State))
 }
 
+func (m Model) areaLines(layout termui.Layout, rows int) []termui.Line {
+	if len(m.rows) == 0 || m.showHelp && !layout.Side {
+		return colored(m.failure, termui.AttrRed, layout.AreaWidth)
+	}
+	width := min(textWidth, layout.AreaWidth)
+	row := m.selected()
+	var head []termui.Line
+	if layout.Side {
+		// Under the list, the selected row is the heading.
+		head = termui.Heading(row.Name, width)
+	}
+	if m.focus == onEditor {
+		return m.editorLines(head, width, rows)
+	}
+	about := slices.Concat(head, termui.Paragraph(row.Summary, width), m.hostLines(row, width))
+	options := m.optionLines(row, width, rows)
+	if m.focus == onTools {
+		if len(options) > 0 {
+			about = append(about, nil)
+		}
+		return append(about, options...)
+	}
+	help := append([]termui.Line{nil}, termui.Paragraph(m.selectedOption().Help, width)...)
+	if len(about)+1+len(row.Options)+len(help) <= rows {
+		return slices.Concat(about, []termui.Line{nil}, options, help)
+	}
+	return append(m.optionLines(row, width, max(1, rows-len(help))), help...)
+}
+
+// hostLines has what to know about the selected agent, and why a change failed.
+func (m Model) hostLines(row Row, width int) []termui.Line {
+	state, _ := row.on(m.host)
+	var lines []termui.Line
+	switch {
+	case m.failure != "":
+		lines = colored(m.failure, termui.AttrRed, width)
+	case state.State == BuiltIn:
+		lines = termui.Paragraph("In "+m.host.Name()+": "+state.Detail, width)
+	case state.NeedsSetup:
+		// The option says that it is not set.
+	case state.Detail != "":
+		lines = colored(state.Detail, termui.AttrYellow, width)
+	case state.State == NotAvailable:
+		lines = termui.Paragraph("Not available in "+m.host.Name()+".", width)
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return append([]termui.Line{nil}, lines...)
+}
+
+func colored(text, attr string, width int) []termui.Line {
+	lines := termui.Paragraph(text, width)
+	for i, line := range lines {
+		lines[i] = termui.Styled(line, attr)
+	}
+	return lines
+}
+
+func (m Model) optionLines(row Row, width, rows int) []termui.Line {
+	labelWidth := 0
+	for _, option := range row.Options {
+		labelWidth = max(labelWidth, termui.TextWidth(option.Label))
+	}
+	var lines []termui.Line
+	start := 0
+	if m.focus == onOptions {
+		start = termui.WindowStart(m.option, len(row.Options), rows)
+	}
+	for i := start; i < min(len(row.Options), start+rows); i++ {
+		option := row.Options[i]
+		text, attr := option.Shown(), termui.AttrDim
+		switch {
+		case m.running != nil && m.running.option == option.Key:
+			text = "…"
+		case option.IsRequired && !option.IsSet:
+			attr = termui.AttrYellow
+		case option.IsSet:
+			attr = termui.AttrBold
+		}
+		marker, isSelected := "  ", m.focus == onOptions && i == m.option
+		if isSelected {
+			marker = "▸ "
+		}
+		line := termui.Line{{Text: marker + termui.PadRight(option.Label, labelWidth) + "  "}, {Text: text, Attr: attr}}
+		if isSelected {
+			line = termui.Styled(line, termui.AttrReverse)
+		}
+		lines = append(lines, termui.Clickable(termui.Clip(line, width), termui.Click{Kind: termui.ClickChoice, Index: i}))
+	}
+	return lines
+}
+
+func (m Model) editorLines(head []termui.Line, width, rows int) []termui.Line {
+	option := m.selectedOption()
+	lines := slices.Concat(head, termui.Paragraph(option.Help, width))
+	if option.Key == tools.NotifyWebhook {
+		lines = append(lines, nil, termui.Plain("In Google Chat:"))
+		for i, step := range webhook.GoogleChatSteps {
+			number := fmt.Sprintf("%d. ", i+1)
+			for _, text := range termui.Wrap(step, max(1, width-len(number))) {
+				lines = append(lines, termui.Plain(number+text))
+				number = strings.Repeat(" ", len(number))
+			}
+		}
+	}
+	lines = append(lines, nil)
+	lines = append(lines, termui.EditorLines(option.Label, m.input, width)...)
+	lines = append(lines, colored(m.failure, termui.AttrRed, width)...)
+	// The end, where the user types, stays on a short screen.
+	return lines[max(0, len(lines)-rows):]
+}
+
+func helpLines(width int) []termui.Line {
+	return slices.Concat(
+		termui.HelpSection("Tools", []termui.KeyHint{{Key: "↑↓ j k", Label: "move"}, {Key: "←→ h l tab", Label: "the agent to change"}, {Key: "enter", Label: "turn on or off"}, {Key: "e", Label: "options"}}, width),
+		termui.HelpSection("Options", []termui.KeyHint{{Key: "enter", Label: "change"}, {Key: "u", Label: "back to the default"}, {Key: "esc", Label: "back to the tools"}}, width),
+		termui.HelpSection("Leave", []termui.KeyHint{{Key: "q", Label: "quit"}, {Key: "ctrl+c", Label: "quit"}}, width))
+}
+
+func (m Model) progress() string {
+	switch {
+	case m.running == nil:
+		return ""
+	case m.running.option == tools.NotifyWebhook && m.running.text != "":
+		return "Sending a test message…"
+	case m.running.switches:
+		return m.running.host.Name() + " is updating its plugins…"
+	}
+	return "Saving…"
+}
+
 func (m Model) footer(width int) termui.Line {
+	var hints, trailing []termui.KeyHint
+	add := func(key, label string) { hints = append(hints, termui.KeyHint{Key: key, Label: label}) }
 	message := m.message
-	if m.busy != "" {
-		message = m.host.Name() + " is updating its plugins…"
-	}
-	var hints []termui.KeyHint
-	if len(m.rows) > 0 {
-		if _, hasSwitch := m.rows[m.cursor].on(m.host); hasSwitch {
-			hints = append(hints, termui.KeyHint{Key: "enter", Label: "switch"})
+	row, option := m.selected(), m.selectedOption()
+	state, hasSwitch := row.on(m.host)
+	switch {
+	case m.running != nil:
+		message = m.progress()
+	case m.showHelp:
+		add("any key", "closes help")
+	case m.focus == onEditor:
+		save := "save"
+		if option.Key == tools.NotifyWebhook {
+			save = "send a test and save"
 		}
-		if m.canChangeWebhook() && !m.rows[m.cursor].NeedsWebhook {
-			hints = append(hints, termui.KeyHint{Key: "w", Label: "change webhook"})
+		add("enter", save)
+		add("esc", "cancel")
+	case m.focus == onOptions:
+		if option.Kind == tools.SwitchOption {
+			add("enter", map[string]string{"on": "turn off", "off": "turn on"}[option.Value])
+		} else {
+			add("enter", "change")
 		}
-		hints = append(hints, termui.KeyHint{Key: "tab", Label: "other agent"})
+		if option.IsSet {
+			add("u", "default")
+		}
+		add("esc", "back")
+	default:
+		if hasSwitch && state.State != NotAvailable {
+			verb := "turn off"
+			if state.State == Off {
+				verb = "turn on"
+			}
+			add("enter", verb+" in "+m.host.Name())
+		}
+		switch {
+		case row.missingOption() >= 0:
+			add("e", "set up")
+		case len(row.Options) > 0:
+			add("e", "options")
+		}
+		trailing = []termui.KeyHint{{Key: "←→", Label: "agent"}, {Key: "?", Label: "help"}, {Key: "q", Label: "quit"}}
 	}
-	return termui.Footer(message, hints, []termui.KeyHint{{Key: "q", Label: "quit"}}, width)
+	return termui.Footer(message, hints, trailing, width)
 }

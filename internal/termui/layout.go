@@ -36,6 +36,16 @@ func NewLayout(width int) Layout {
 	return Layout{Side: true, ListWidth: listWidth, AreaWidth: width - listWidth - 2}
 }
 
+// WithListWidth gives a list that needs no more than listWidth columns only those,
+// where the area is beside it.
+func (l Layout) WithListWidth(listWidth int) Layout {
+	if l.Side && l.ListWidth > listWidth {
+		l.AreaWidth += l.ListWidth - listWidth
+		l.ListWidth = listWidth
+	}
+	return l
+}
+
 func (l Layout) Allocate(rest, listLength, areaLength, need, keep int) Layout {
 	l.ListRows = min(1, rest)
 	rest -= l.ListRows

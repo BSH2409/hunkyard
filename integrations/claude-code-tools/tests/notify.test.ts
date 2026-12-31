@@ -31,6 +31,15 @@ describe('the system prompt', () => {
     expect(sections[1]!.text).toContain('hunkyard notify --kind')
     expect(sections[1]!.text).toContain('Only write when they seem to be away')
     expect(sections[1]!.text).not.toContain('fixture')
+    expect(sections[1]!.text).toContain('in the last 3 minutes')
+  })
+
+  test('has the quiet time the user set', OPTIONS, async ($, on) => {
+    world(on, { ...ON, options: { 'notify.quiet-minutes': '20' } })
+    await $.session.start(SESSION)
+    const { sections } = await $.prompt.compose(REQUEST)
+    expect(sections[1]!.text).toContain('in the last 20 minutes')
+    expect(sections[1]!.text).toContain('20 minutes have passed')
   })
 
   for (const [name, switches, tools] of [

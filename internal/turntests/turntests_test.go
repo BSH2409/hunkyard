@@ -287,3 +287,26 @@ func TestStateIsPrivateAndRemoved(t *testing.T) {
 		t.Errorf("left %v", entries)
 	}
 }
+
+func TestTheTimeLimitIsTheUsersAndCodexHasItsOwn(t *testing.T) {
+	home := t.TempDir()
+	limits := func() [2]time.Duration {
+		var limits [2]time.Duration
+		for i, host := range []tools.Host{tools.Claude, tools.Codex} {
+			switches, err := tools.Read(tools.File(home))
+			if err != nil {
+				t.Fatal(err)
+			}
+			limits[i] = timeLimit(switches, host)
+		}
+		return limits
+	}
+	for text, want := range map[string][2]time.Duration{"": {2 * time.Minute, 2 * time.Minute}, "1": {time.Minute, time.Minute}, "9": {9 * time.Minute, 2 * time.Minute}} {
+		if err := tools.SetOption(tools.File(home), tools.TestMinutes, text); err != nil {
+			t.Fatal(err)
+		}
+		if got := limits(); got != want {
+			t.Errorf("%q: %v, want %v", text, got, want)
+		}
+	}
+}

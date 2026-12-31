@@ -122,7 +122,7 @@ func TestNotifyIsForAUserWhoIsAway(t *testing.T) {
 		strconv.FormatInt(now.Add(-4*time.Minute).UnixMilli(), 10):  0,
 	} {
 		t.Setenv("HUNKYARD_USER_ACTIVE_AT", activeAt)
-		ago, isHere := userActiveAgo(now)
+		ago, isHere := userActiveAgo(now, 3*time.Minute)
 		if isHere != (want > 0) || ago.Round(time.Second) != want {
 			t.Errorf("%q: %v, %v", activeAt, ago, isHere)
 		}

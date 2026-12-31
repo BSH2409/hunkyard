@@ -740,6 +740,10 @@ func TestEntriesExpire(t *testing.T) {
 		t.Fatal(err)
 	}
 	object := s.objectFile(recorded.Changes[0].Before.Object)
+	if err := tools.SetOption(tools.File(a.home), tools.UndoKeepDays, "3"); err != nil {
+		t.Fatal(err)
+	}
+	const keptFor = 3 * 24 * time.Hour
 	recorded.FinishedAt = time.Now().Add(-keptFor - time.Minute)
 	if err := errors.Join(writeJSON(s.entryFile(old), recorded), Sweep(a.home)); err != nil {
 		t.Fatal(err)
