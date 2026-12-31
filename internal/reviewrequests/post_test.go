@@ -30,8 +30,7 @@ type sentReview struct {
 
 func posted(t *testing.T, github gitHubFolder, findings ...Finding) (sentReview, int) {
 	t.Helper()
-	pull := examplePull
-	_, withheld, err := octocat.requestChanges(context.Background(), "example/shop", 101, pull, exampleCheckout(t), findings, "mark")
+	_, withheld, err := octocat.requestChanges(context.Background(), "example/shop", 101, examplePull.Head, exampleCheckout(t).shown, findings, "mark")
 	if err != nil {
 		t.Fatal(err)
 	}

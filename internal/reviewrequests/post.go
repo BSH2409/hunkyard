@@ -36,8 +36,9 @@ type reviewComment struct {
 
 // requestChanges is the only thing that is ever written to GitHub. It returns the
 // text it posted, or nothing when no finding stops the deployment, and how many
-// findings it kept back because they seem to have a credential in them.
-func (a account) requestChanges(ctx context.Context, repository string, number int, pull pullRequest, copied checkout, findings []Finding, mark string) (string, int, error) {
+// findings it kept back because they seem to have a credential in them. Shown has the
+// lines of the diff that can take a comment.
+func (a account) requestChanges(ctx context.Context, repository string, number int, head string, shown map[string]map[int]bool, findings []Finding, mark string) (string, int, error) {
 	withheld := 0
 	findings = slices.DeleteFunc(slices.Clone(findings), func(finding Finding) bool {
 		if !finding.isBlocking() && (finding.Kind != guidanceConflict || !finding.IsConfirmed || finding.isRaised()) {
@@ -62,10 +63,10 @@ func (a account) requestChanges(ctx context.Context, repository string, number i
 		return "", withheld, err
 	}
 	address = fmt.Sprintf("%s/pulls/%d/reviews", address, number)
-	text, err := a.post(ctx, address, pull.Head, mark, findings, copied.shown)
+	text, err := a.post(ctx, address, head, mark, findings, shown)
 	if err != nil && strings.Contains(err.Error(), "HTTP 422") {
 		// GitHub refuses the whole review for one line that its own diff leaves out.
-		text, err = a.post(ctx, address, pull.Head, mark, findings, nil)
+		text, err = a.post(ctx, address, head, mark, findings, nil)
 	}
 	return text, withheld, err
 }
@@ -84,7 +85,7 @@ func (a account) post(ctx context.Context, address, head, mark string, findings 
 	}
 	for _, finding := range findings {
 		if finding.isRaised() {
-			fmt.Fprintf(&body, "- %s: %s ([comment](%s))\n", finding.place(), harmless(strings.Join(strings.Fields(finding.Title), " "), postedRuleLimit), finding.RaisedIn)
+			fmt.Fprintf(&body, "- %s: %s ([comment](%s))\n", finding.place(), harmless(oneLine(finding.Title), postedRuleLimit), finding.RaisedIn)
 		}
 	}
 	for _, finding := range findings {
@@ -145,11 +146,11 @@ func (a account) arrived(ctx context.Context, repository string, number int, mar
 
 func (f Finding) comment() string {
 	explanation, fix := harmless(f.Explanation, postedPartLimit), harmless(f.Suggestion, postedPartLimit)
-	rule := harmless(strings.Join(strings.Fields(f.Rule), " "), postedRuleLimit)
+	rule := harmless(oneLine(f.Rule), postedRuleLimit)
 	if f.Kind == guidanceConflict {
 		return fmt.Sprintf("`%s` suggests this:\n\n> %s\n\nA more reasonable approach here: %s\n\n%s\n\nOptional: this does not hold up the pull request.", f.Source, rule, fix, explanation)
 	}
-	text := "**" + harmless(strings.Join(strings.Fields(f.Title), " "), postedRuleLimit) + "**\n\n" + explanation
+	text := "**" + harmless(oneLine(f.Title), postedRuleLimit) + "**\n\n" + explanation
 	if fix != "" {
 		text += "\n\n**Suggested fix:** " + fix
 	}

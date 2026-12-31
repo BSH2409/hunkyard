@@ -37,9 +37,11 @@ type accountState struct {
 	IsSignedOut bool      `json:"is_signed_out,omitempty"`
 }
 
+func pollStateFile(home string) string { return filepath.Join(folderIn(home), "poller.json") }
+
 func readPollState(home string) (pollState, error) {
 	state := pollState{Accounts: map[string]accountState{}}
-	data, err := atomicfile.ReadFile(filepath.Join(folderIn(home), "poller.json"))
+	data, err := atomicfile.ReadFile(pollStateFile(home))
 	if errors.Is(err, os.ErrNotExist) {
 		return state, nil
 	}
@@ -70,7 +72,17 @@ func changePollState(home string, change func(*pollState)) error {
 	if err := os.MkdirAll(folderIn(home), 0o700); err != nil {
 		return err
 	}
-	return atomicfile.Replace(filepath.Join(folderIn(home), "poller.json"), data, 0o600)
+	return atomicfile.Replace(pollStateFile(home), data, 0o600)
+}
+
+// signOut has the worker tell the user, once, that gh lost the login.
+// The state does not have a new login yet, so watched comes from the caller.
+func (s *pollState) signOut(login string, watched accountState) {
+	if !watched.IsSignedOut {
+		s.SignedOut = append(s.SignedOut, login)
+	}
+	watched.IsSignedOut = true
+	s.Accounts[login] = watched
 }
 
 // CountFrom makes requests count from now on.
@@ -137,13 +149,7 @@ func pollAccount(ctx context.Context, home, login string, switches tools.Switche
 	}
 	requests, err := requestsFor(ctx, login, since, switches)
 	if errors.Is(err, errSignedOut) {
-		return changePollState(home, func(state *pollState) {
-			if !watched.IsSignedOut {
-				state.SignedOut = append(state.SignedOut, login)
-			}
-			watched.IsSignedOut = true
-			state.Accounts[login] = watched
-		})
+		return changePollState(home, func(state *pollState) { state.signOut(login, watched) })
 	}
 	if err != nil {
 		return err

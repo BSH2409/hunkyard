@@ -44,7 +44,7 @@ func clean(ctx context.Context, home string, now time.Time) error {
 
 // whileIdle does nothing during a review, which uses the copies.
 func whileIdle(home string, do func() error) (isIdle bool, err error) {
-	unlock, err := config.TryLockFile(filepath.Join(home, ".hunkyard", "locks", "review-requests-worker.lock"))
+	unlock, err := config.TryLockFile(workerLock(home))
 	if err != nil || unlock == nil {
 		return false, err
 	}
@@ -60,7 +60,7 @@ type clone struct {
 
 func cleanClones(ctx context.Context, home string, now time.Time) error {
 	_, err := whileIdle(home, func() error {
-		folder := filepath.Join(folderIn(home), "clones")
+		folder := clonesFolder(home)
 		entries, err := os.ReadDir(folder)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -162,7 +162,7 @@ func cleanLogsAndDamaged(home string, now time.Time) error {
 			return err
 		}
 	}
-	damaged, err := filepath.Glob(filepath.Join(folderIn(home), "pulls", "*.damaged"))
+	damaged, err := filepath.Glob(filepath.Join(pullsFolder(home), "*.damaged"))
 	if err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func cleanLogsAndDamaged(home string, now time.Time) error {
 }
 
 func removeCopies(home string) error {
-	return errors.Join(os.RemoveAll(filepath.Join(folderIn(home), "clones")), os.RemoveAll(filepath.Join(folderIn(home), "checkouts")))
+	return errors.Join(os.RemoveAll(clonesFolder(home)), os.RemoveAll(checkoutsFolder(home)))
 }
 
 // dropWork deletes the private copies and what waits for a review, which must not
@@ -228,7 +228,7 @@ func Clear(home string, now time.Time) error {
 		}); err != nil {
 			return err
 		}
-		return errors.Join(removeCopies(home), os.RemoveAll(filepath.Join(folderIn(home), "pulls")), removeLogs(home))
+		return errors.Join(removeCopies(home), os.RemoveAll(pullsFolder(home)), removeLogs(home))
 	})
 	if err == nil && !isIdle {
 		return errors.New("a review is running. Try again when it has finished, or switch the tool off first")

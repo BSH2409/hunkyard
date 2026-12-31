@@ -39,6 +39,11 @@ func (r *Record) message(status webhook.Status, sections ...webhook.Section) web
 	}
 }
 
+// tell leaves a message for the worker to send.
+func (r *Record) tell(status webhook.Status, sections ...webhook.Section) {
+	r.Unsent = append(r.Unsent, r.message(status, sections...))
+}
+
 // resultMessage tells how a finished review of the commit head went.
 func (r *Record) resultMessage(status webhook.Status, asked Request, head string, findings []Finding, pull pullRequest, notes []string) webhook.Message {
 	var blocking, optional, unconfirmed []Finding
@@ -99,7 +104,7 @@ func findingList(findings []Finding) string {
 		if finding.Kind == guidanceConflict {
 			title = fmt.Sprintf("%s suggests %q. More reasonable: %s", finding.Source, finding.Rule, finding.Suggestion)
 		}
-		line := fmt.Sprintf("- %s: %s", finding.place(), harmless(discussion.Redact(strings.Join(strings.Fields(title), " ")), listedLength))
+		line := fmt.Sprintf("- %s: %s", finding.place(), harmless(discussion.Redact(oneLine(title)), listedLength))
 		if finding.isRaised() {
 			line += " (already in a comment)"
 		}

@@ -50,10 +50,14 @@ type worker struct {
 	sentAt   time.Time
 }
 
+func workerLock(home string) string {
+	return filepath.Join(home, ".hunkyard", "locks", "review-requests-worker.lock")
+}
+
 // Work answers what the poller recorded, one pull request at a time and the
 // longest waiting first. Only one worker runs on the computer.
 func Work(ctx context.Context, home string) error {
-	unlock, err := config.TryLockFile(filepath.Join(home, ".hunkyard", "locks", "review-requests-worker.lock"))
+	unlock, err := config.TryLockFile(workerLock(home))
 	if err != nil || unlock == nil {
 		return err
 	}
@@ -92,7 +96,7 @@ func Work(ctx context.Context, home string) error {
 // cleanUpAfterCrash clears what a worker that crashed left behind. This one holds the lock,
 // so nothing can really be running.
 func (w *worker) cleanUpAfterCrash() error {
-	if err := os.RemoveAll(filepath.Join(folderIn(w.home), "checkouts")); err != nil {
+	if err := os.RemoveAll(checkoutsFolder(w.home)); err != nil {
 		return err
 	}
 	records, err := w.store.all()
@@ -111,6 +115,11 @@ func (w *worker) cleanUpAfterCrash() error {
 
 func (w *worker) change(record Record, change func(*Record)) error {
 	return w.store.update(record.Repository, record.Number, change)
+}
+
+// keep is change for the steps of a review, where a failure ends the worker.
+func (w *worker) keep(record Record, change func(*Record)) error {
+	return storeFailure(w.change(record, change))
 }
 
 // send posts the messages of a record and then forgets them.
@@ -166,12 +175,7 @@ func (w *worker) answer(ctx context.Context, record Record) error {
 	case errors.Is(err, errSignedOut):
 		login := record.first().Account
 		if err := changePollState(w.home, func(state *pollState) {
-			watched := state.Accounts[login]
-			if !watched.IsSignedOut {
-				state.SignedOut = append(state.SignedOut, login)
-			}
-			watched.IsSignedOut = true
-			state.Accounts[login] = watched
+			state.signOut(login, state.Accounts[login])
 		}); err != nil {
 			return err
 		}
@@ -184,7 +188,7 @@ func (w *worker) answer(ctx context.Context, record Record) error {
 		return w.waitForAgent(record, statusUsageLimit, "Your review requests are tried again every 30 minutes.")
 	case errors.Is(err, errTooLarge):
 		return w.change(record, func(record *Record) {
-			record.Unsent = append(record.Unsent, record.message(reviewFailed, webhook.Section{Heading: "Why", Text: "It is too large: " + err.Error() + ". Review this one yourself."}))
+			record.tell(reviewFailed, webhook.Section{Heading: "Why", Text: "It is too large: " + err.Error() + ". Review this one yourself."})
 			record.dismiss(time.Now())
 		})
 	}
@@ -223,8 +227,8 @@ func (w *worker) fail(record Record, cause error, tryAgainAt time.Time) error {
 			return
 		}
 		reason := harmless(discussion.Redact(cause.Error()), listedLength)
-		record.Unsent = append(record.Unsent, record.message(reviewFailed, webhook.Section{Heading: "Why", Text: reason},
-			webhook.Section{Heading: "What I need", Text: "I tried three times. Review this one yourself, or ask for the review again."}))
+		record.tell(reviewFailed, webhook.Section{Heading: "Why", Text: reason},
+			webhook.Section{Heading: "What I need", Text: "I tried three times. Review this one yourself, or ask for the review again."})
 		record.dismiss(time.Now())
 	})
 }
@@ -240,7 +244,7 @@ func (w *worker) review(ctx context.Context, record Record) error {
 		return err
 	}
 	if latest != intentAsks {
-		return storeFailure(w.change(record, func(record *Record) { record.dismiss(time.Now()) }))
+		return w.keep(record, func(record *Record) { record.dismiss(time.Now()) })
 	}
 	signedIn, err := signIn(ctx, asked.Account)
 	if err != nil {
@@ -250,7 +254,6 @@ func (w *worker) review(ctx context.Context, record Record) error {
 	if err != nil {
 		return err
 	}
-	end := func(change func(*Record)) error { return storeFailure(w.change(record, change)) }
 	if record.Posting != nil && pull.IsOpen {
 		if hasArrived, err := w.resume(ctx, record, pull); err != nil || hasArrived {
 			return err
@@ -258,20 +261,20 @@ func (w *worker) review(ctx context.Context, record Record) error {
 	}
 	switch {
 	case !pull.IsOpen:
-		return end(func(record *Record) { record.dismiss(time.Now()) })
+		return w.keep(record, func(record *Record) { record.dismiss(time.Now()) })
 	case pull.Head == record.HandledHead && !slices.ContainsFunc(record.Waiting, Request.isOwn):
-		return end(func(record *Record) {
+		return w.keep(record, func(record *Record) {
 			if record.RepeatedHead != pull.Head {
-				record.Unsent = append(record.Unsent, record.message(nothingChanged,
+				record.tell(nothingChanged,
 					webhook.Section{Heading: "Review", Text: "There are no new commits since my last answer, so it still stands."},
-					askedBy(asked)))
+					askedBy(asked))
 			}
 			record.finish(pull.Head, time.Now())
 		})
 	case pull.ChangedLines > w.switches.Number(tools.ReviewLargest):
-		return end(func(record *Record) {
-			record.Unsent = append(record.Unsent, record.message(reviewFailed, webhook.Section{Heading: "Why", Text: fmt.Sprintf(
-				"It changes %d lines, and your limit is %d. Review this one yourself, or raise the limit in `hunkyard tools`.", pull.ChangedLines, w.switches.Number(tools.ReviewLargest))}))
+		return w.keep(record, func(record *Record) {
+			record.tell(reviewFailed, webhook.Section{Heading: "Why", Text: fmt.Sprintf(
+				"It changes %d lines, and your limit is %d. Review this one yourself, or raise the limit in `hunkyard tools`.", pull.ChangedLines, w.switches.Number(tools.ReviewLargest))})
 			record.finish(pull.Head, time.Now())
 		})
 	}
@@ -282,7 +285,7 @@ func (w *worker) review(ctx context.Context, record Record) error {
 	if free, err := freeSpace(w.home); err == nil && free < spaceNeeded {
 		return errDiskFull
 	}
-	if err := end(func(record *Record) {
+	if err := w.keep(record, func(record *Record) {
 		record.start()
 		record.Title, record.Head = pull.Title, pull.Head
 		record.ReviewedAt = append(record.ReviewedAt, time.Now())
@@ -367,17 +370,17 @@ func (w *worker) postponeIfLimited(record Record) (bool, error) {
 	if all < limit && own < reviewsPerPull {
 		return false, nil
 	}
-	return true, storeFailure(w.change(record, func(record *Record) {
+	return true, w.keep(record, func(record *Record) {
 		if !record.IsLimitTold {
 			reason := fmt.Sprintf("I did %d reviews today, which is your limit. You can raise it in `hunkyard tools`.", all)
 			if own >= reviewsPerPull {
 				reason = fmt.Sprintf("I reviewed this pull request %d times today.", own)
 			}
-			record.Unsent = append(record.Unsent, record.message(statusWaitsForTomorrow, webhook.Section{Heading: "Why", Text: reason}))
+			record.tell(statusWaitsForTomorrow, webhook.Section{Heading: "Why", Text: reason})
 		}
 		record.IsLimitTold = true
 		record.retry(today.AddDate(0, 0, 1))
-	}))
+	})
 }
 
 func userRulesFor(repository string, files []string) (userRules, error) {
@@ -417,18 +420,18 @@ func (w *worker) deliver(ctx context.Context, signedIn account, record Record, r
 	hasNewCommits := pull.Head != reviewed.Head
 	switch {
 	case !pull.IsOpen || !switches.IsOn(tools.Claude, tools.ReviewRequests):
-		return storeFailure(w.change(record, func(record *Record) { record.dismiss(time.Now()) }))
+		return w.keep(record, func(record *Record) { record.dismiss(time.Now()) })
 	case latest == intentHold:
-		return storeFailure(w.change(record, func(record *Record) {
-			record.Unsent = append(record.Unsent, record.message(onHold, webhook.Section{Heading: "Review", Text: "Somebody asked to wait while I was reviewing, so I posted nothing. Another request starts it again."}))
+		return w.keep(record, func(record *Record) {
+			record.tell(onHold, webhook.Section{Heading: "Review", Text: "Somebody asked to wait while I was reviewing, so I posted nothing. Another request starts it again."})
 			record.dismiss(time.Now())
-		}))
+		})
 	case hasNewCommits && record.Pushes == 0:
-		return storeFailure(w.change(record, func(record *Record) {
+		return w.keep(record, func(record *Record) {
 			record.Pushes++
 			record.Head = pull.Head
 			record.retry(time.Time{})
-		}))
+		})
 	}
 	return w.conclude(ctx, signedIn, record, reviewed, pull, copied, findings, notRead, switches.IsOptionOn(tools.ReviewPosts))
 }
@@ -454,12 +457,12 @@ func (w *worker) conclude(ctx context.Context, signedIn account, record Record, 
 		return w.finish(record, trial, reviewed.Head, pull, findings, "", notes)
 	}
 	mark := strings.ToLower(rand.Text())
-	if err := storeFailure(w.change(record, func(record *Record) {
+	if err := w.keep(record, func(record *Record) {
 		record.Findings, record.Posting = findings, &Posting{Account: signedIn.login, Head: reviewed.Head, Mark: mark}
-	})); err != nil {
+	}); err != nil {
 		return err
 	}
-	posted, withheld, err := signedIn.requestChanges(ctx, record.Repository, record.Number, reviewed, copied, findings, mark)
+	posted, withheld, err := signedIn.requestChanges(ctx, record.Repository, record.Number, reviewed.Head, copied.shown, findings, mark)
 	if err != nil {
 		return err
 	}
@@ -485,13 +488,13 @@ func (w *worker) resume(ctx context.Context, record Record, pull pullRequest) (h
 		return false, err
 	}
 	if !hasArrived {
-		return false, storeFailure(w.change(record, func(record *Record) { record.Posting = nil }))
+		return false, w.keep(record, func(record *Record) { record.Posting = nil })
 	}
 	return true, w.finish(record, changesRequested, record.Posting.Head, pull, record.Findings, posted, nil)
 }
 
 func (w *worker) finish(record Record, status webhook.Status, head string, pull pullRequest, findings []Finding, posted string, notes []string) error {
-	return storeFailure(w.change(record, func(now *Record) {
+	return w.keep(record, func(now *Record) {
 		now.Findings, now.PostedReview = findings, posted
 		now.Unsent = append(now.Unsent, now.resultMessage(status, record.first(), head, findings, pull, notes))
 		if now.State != Running {
@@ -499,5 +502,5 @@ func (w *worker) finish(record Record, status webhook.Status, head string, pull 
 			now.Next = now.Waiting
 		}
 		now.finish(head, time.Now())
-	}))
+	})
 }
