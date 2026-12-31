@@ -1,0 +1,92 @@
+package reviewrequests
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/webhook"
+)
+
+var (
+	readyToApprove   = webhook.Status{Label: "Ready to approve", Color: "#188038", Icon: "check_circle"}
+	changesRequested = webhook.Status{Label: "Changes requested", Color: "#b06000", Icon: "rate_review"}
+	trial            = webhook.Status{Label: "Trial, nothing posted", Color: "#1a73e8", Icon: "science"}
+	reviewFailed     = webhook.Status{Label: "Review failed", Color: "#c5221f", Icon: "error"}
+	nothingChanged   = webhook.Status{Label: "Asked again, nothing changed", Color: "#5f6368", Icon: "history"}
+	waitsForTomorrow = webhook.Status{Label: "Waiting until tomorrow", Color: "#5f6368", Icon: "schedule"}
+	onHold           = webhook.Status{Label: "Review on hold", Color: "#5f6368", Icon: "pause_circle"}
+	signInAgain      = webhook.Status{Label: "Sign in again", Color: "#c5221f", Icon: "error"}
+	usageLimit       = webhook.Status{Label: "Usage limit reached", Color: "#5f6368", Icon: "schedule"}
+)
+
+const (
+	listedFindings = 5
+	listedLength   = 200
+)
+
+func (r *Record) message(status webhook.Status, sections ...webhook.Section) webhook.Message {
+	return webhook.Message{
+		Status:   status,
+		Title:    fmt.Sprintf("#%d %s", r.Number, r.Title),
+		Link:     r.URL,
+		Project:  r.Repository,
+		Thread:   fmt.Sprintf("hunkyard-review-%s-%d", strings.ReplaceAll(r.Repository, "/", "-"), r.Number),
+		Sections: sections,
+	}
+}
+
+// resultMessage tells how a finished review went.
+func (r *Record) resultMessage(status webhook.Status, asked Request, findings []Finding, pull pullRequest, notes []string) webhook.Message {
+	var blocking, optional, unconfirmed []Finding
+	for _, finding := range findings {
+		switch {
+		case finding.isBlocking():
+			blocking = append(blocking, finding)
+		case finding.Kind == suggestion || finding.IsConfirmed:
+			optional = append(optional, finding)
+		default:
+			unconfirmed = append(unconfirmed, finding)
+		}
+	}
+	review := webhook.Section{Heading: "Review", Text: "Nothing stops a deployment. Approve it on GitHub if you agree."}
+	if len(blocking) > 0 {
+		review = webhook.Section{Heading: "Stops a deployment", Text: listed(blocking)}
+	}
+	sections := []webhook.Section{review}
+	if len(optional) > 0 {
+		sections = append(sections, webhook.Section{Heading: "Optional", Text: listed(optional)})
+	}
+	if len(unconfirmed) > 0 {
+		sections = append(sections, webhook.Section{Heading: "Could not confirm", Text: listed(unconfirmed)})
+	}
+	if len(pull.FailingChecks) > 0 {
+		sections = append(sections, webhook.Section{Heading: "Failing checks", Text: harmless(strings.Join(pull.FailingChecks, ", "), listedLength)})
+	}
+	for _, note := range notes {
+		sections = append(sections, webhook.Section{Heading: "Note", Text: note})
+	}
+	return r.message(status, append(sections, webhook.Section{Heading: "Asked by", Text: fmt.Sprintf("@%s, for @%s", asked.By, asked.Account)})...)
+}
+
+func listed(findings []Finding) string {
+	var lines []string
+	for _, finding := range findings[:min(len(findings), listedFindings)] {
+		title := finding.Title
+		if finding.Kind == guidanceConflict {
+			title = fmt.Sprintf("%s suggests %q. More reasonable: %s", finding.Source, finding.Rule, finding.Suggestion)
+		}
+		lines = append(lines, fmt.Sprintf("- %s: %s", finding.place(), harmless(strings.Join(strings.Fields(title), " "), listedLength)))
+	}
+	if more := len(findings) - listedFindings; more > 0 {
+		lines = append(lines, fmt.Sprintf("- and %d more", more))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (f Finding) place() string {
+	name := strings.ReplaceAll(f.Path[strings.LastIndex(f.Path, "/")+1:], "`", "")
+	if f.Line == 0 {
+		return "`" + name + "`"
+	}
+	return fmt.Sprintf("`%s:%d`", name, f.Line)
+}

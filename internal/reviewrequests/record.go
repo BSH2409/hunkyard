@@ -92,6 +92,13 @@ func (r *Record) finish(head string, now time.Time) {
 	r.LastActivity = now
 }
 
+// dismiss ends a run without an answer, so the next request gets a review.
+func (r *Record) dismiss(now time.Time) {
+	r.Waiting, r.Next, r.State = nil, nil, Idle
+	r.Tries, r.Pushes, r.NotBefore, r.IsLimitTold = 0, 0, time.Time{}, false
+	r.LastActivity = now
+}
+
 func (r *Record) retry(notBefore time.Time) {
 	r.Waiting = append(r.Waiting, r.Next...)
 	r.Next = nil

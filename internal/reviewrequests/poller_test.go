@@ -24,6 +24,9 @@ func switchedOn(t *testing.T, at time.Time, options map[string]string) string {
 			t.Fatal(err)
 		}
 	}
+	if err := tools.Switch(tools.File(home), tools.Claude, tools.ReviewRequests, true); err != nil {
+		t.Fatal(err)
+	}
 	if err := Begin(home, []string{"octocat", "octocat-work"}, at); err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +152,17 @@ func TestASecondPollAtTheSameTimeDoesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
+	if poll(t, home, noon.Add(time.Minute)) || len(github.calls()) != 0 {
+		t.Errorf("calls %q", github.calls())
+	}
+}
+
+func TestASwitchedOffToolDoesNotPoll(t *testing.T) {
+	github := startGitHub(t, fakeGitHub{})
+	home := switchedOn(t, noon, nil)
+	if err := tools.Switch(tools.File(home), tools.Claude, tools.ReviewRequests, false); err != nil {
+		t.Fatal(err)
+	}
 	if poll(t, home, noon.Add(time.Minute)) || len(github.calls()) != 0 {
 		t.Errorf("calls %q", github.calls())
 	}

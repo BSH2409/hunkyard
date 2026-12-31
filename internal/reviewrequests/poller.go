@@ -25,8 +25,10 @@ const (
 type pollState struct {
 	Accounts map[string]accountState `json:"accounts"`
 	// SignedOut are the logins that the worker still has to tell the user about.
-	SignedOut []string  `json:"signed_out,omitempty"`
-	CleanedAt time.Time `json:"cleaned_at,omitzero"`
+	SignedOut []string `json:"signed_out,omitempty"`
+	// AgentProblem is what the user was last told about the agent, until it works.
+	AgentProblem string    `json:"agent_problem,omitempty"`
+	CleanedAt    time.Time `json:"cleaned_at,omitzero"`
 }
 
 type accountState struct {
@@ -95,6 +97,9 @@ func Poll(ctx context.Context, home string, now time.Time) (bool, error) {
 	switches, err := tools.Read(tools.File(home))
 	if err != nil {
 		return false, err
+	}
+	if !switches.IsOn(tools.Claude, tools.ReviewRequests) {
+		return false, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, pollTimeout)
 	defer cancel()

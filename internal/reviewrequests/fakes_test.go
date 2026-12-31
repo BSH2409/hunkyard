@@ -419,4 +419,23 @@ func answerAsAgent(folder string, args []string) int {
 }
 
 // duringReview is what can happen on GitHub while the agent reviews.
-var duringReview = map[string]func(gitHub, home string) error{}
+var duringReview = map[string]func(gitHub, home string) error{
+	"push": func(gitHub, _ string) error {
+		return changeGitHub(gitHub, func(state *fakeGitHub) { state.Pulls[0].Head = os.Getenv("FAKE_NEW_HEAD") })
+	},
+	"close": func(gitHub, _ string) error {
+		return changeGitHub(gitHub, func(state *fakeGitHub) { state.Pulls[0].ClosedAt = time.Now() })
+	},
+	"ask": func(_, home string) error {
+		return store{home}.update("example/shop", 101, func(record *Record) {
+			for i := range 5 {
+				record.add(Request{ID: fmt.Sprintf("later-%d", i), Kind: Requested, Repository: "example/shop", Number: 101, Head: record.Head, Account: "octocat", By: "hubot", At: time.Now()}, time.Now())
+			}
+		})
+	},
+	"hold": func(_, home string) error {
+		return store{home}.update("example/shop", 101, func(record *Record) {
+			record.add(Request{ID: "hold", Kind: Mentioned, Repository: "example/shop", Number: 101, Head: record.Head, Account: "octocat", By: "hubot", Text: "@octocat please wait", At: time.Now()}, time.Now())
+		})
+	},
+}
