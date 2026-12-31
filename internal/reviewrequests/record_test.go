@@ -153,3 +153,14 @@ func TestThePollerAndTheWorkerKeepEachOthersUpdates(t *testing.T) {
 		t.Errorf("%+v, %v", records, err)
 	}
 }
+
+func TestAMessageNamesWhoAskedForTheReview(t *testing.T) {
+	for by, want := range map[string]string{
+		"mona":    "@mona, for @octocat",
+		"Octocat": "You, as @octocat",
+	} {
+		if got := askedBy(Request{By: by, Account: "octocat"}).Text; got != want {
+			t.Errorf("asked by %s: %q, want %q", by, got, want)
+		}
+	}
+}

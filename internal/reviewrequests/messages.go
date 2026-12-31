@@ -81,7 +81,15 @@ func (r *Record) resultMessage(status webhook.Status, asked Request, head string
 	for _, note := range notes {
 		sections = append(sections, webhook.Section{Heading: "Note", Text: note})
 	}
-	return r.message(status, append(sections, webhook.Section{Heading: "Asked by", Text: fmt.Sprintf("@%s, for @%s", asked.By, asked.Account)})...)
+	return r.message(status, append(sections, askedBy(asked))...)
+}
+
+func askedBy(asked Request) webhook.Section {
+	by := fmt.Sprintf("@%s, for @%s", asked.By, asked.Account)
+	if asked.isOwn() {
+		by = "You, as @" + asked.Account
+	}
+	return webhook.Section{Heading: "Asked by", Text: by}
 }
 
 func listed(findings []Finding) string {

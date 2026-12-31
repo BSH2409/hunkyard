@@ -264,7 +264,7 @@ func (w *worker) review(ctx context.Context, record Record) error {
 			if record.RepeatedHead != pull.Head {
 				record.Unsent = append(record.Unsent, record.message(nothingChanged,
 					webhook.Section{Heading: "Review", Text: "There are no new commits since my last answer, so it still stands."},
-					webhook.Section{Heading: "Asked by", Text: fmt.Sprintf("@%s, for @%s", asked.By, asked.Account)}))
+					askedBy(asked)))
 			}
 			record.finish(pull.Head, time.Now())
 		})
