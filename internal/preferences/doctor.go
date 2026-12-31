@@ -47,16 +47,23 @@ func HookFile(host string) (string, error) {
 	return s.hookPath(host)
 }
 
+func (s *Store) storeCheck() (status, detail string) {
+	if !s.isStarted() {
+		return "ok", "no rules yet; the first one you keep starts the store"
+	}
+	if audit := s.audit(false); audit.Status != "success" {
+		return "fail", "audit errors: " + strings.Join(audit.Errors, ", ")
+	}
+	return "ok", "audit passed"
+}
+
 func (s *Store) doctor() []DoctorCheck {
 	checks := []DoctorCheck{}
 	add := func(name, status, detail string) {
 		checks = append(checks, DoctorCheck{Name: name, Status: status, Detail: detail})
 	}
-	if audit := s.audit(false); audit.Status == "success" {
-		add("store", "ok", "audit passed")
-	} else {
-		add("store", "fail", "audit errors: "+strings.Join(audit.Errors, ", "))
-	}
+	status, detail := s.storeCheck()
+	add("store", status, detail)
 	if format, err := s.loadStoreFormat(); err != nil {
 		add("store_format", "fail", err.Error())
 	} else {

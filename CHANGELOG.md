@@ -13,6 +13,10 @@
 - `hunkyard tools`, `hunkyard doctor` and `M` in the Yard list the models your installed Codex offers, with what each is for, and the list for Claude has Opus 5.6 and Sonnet 5.6.
 - `hunkyard doctor` chooses the models for the review chat and for rule learning, which were fixed before. They are under `agent_models` in your own config file.
 
+### Preferences
+
+- `hunkyard preferences doctor` no longer reports a failed store on a new installation, where there are no rules yet.
+
 ### Reviews
 
 - The `hunkyard` skill has a review method for when you ask your agent to review code: what to check, whose rule wins, and how to prove a finding.
