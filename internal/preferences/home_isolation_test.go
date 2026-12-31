@@ -16,6 +16,8 @@ func TestMain(m *testing.M) {
 	}
 	networkUp = func() bool { return true }
 	sleptSince = func(time.Time) bool { return false }
+	// The detached command would be this test binary, which runs every test again.
+	startDetached = func([]string, string) error { return nil }
 	home, err := os.MkdirTemp("", "preferences-test-home-")
 	if err != nil {
 		panic(err)
