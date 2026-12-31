@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"slices"
 	"strings"
 
@@ -134,43 +133,19 @@ func distinct(names []string) []string {
 	return kept
 }
 
-// ModelChoices are the models that the agent offers this user, its default first.
-// Claude Code cannot list them, and an older Codex neither.
-func ModelChoices(ctx context.Context, host string) []tools.Choice {
-	var choices []tools.Choice
+// ModelChoices are the models of the agent, its default first.
+func ModelChoices(host string) []tools.Choice {
 	if host == "codex" {
-		choices = codexModels(ctx)
-	}
-	if len(choices) == 0 {
-		for _, model := range config.AdviserModels[host] {
-			choices = append(choices, tools.Choice{Value: model})
-		}
+		config.LoadCodexModels()
 	}
 	first := tools.Choice{Value: DefaultModel(host), Detail: "default"}
-	if at := slices.IndexFunc(choices, func(choice tools.Choice) bool { return choice.Value == first.Value }); at >= 0 {
-		if choices[at].Detail != "" {
-			first.Detail += ". " + choices[at].Detail
-		}
-		choices = slices.Delete(choices, at, at+1)
+	if note := config.ModelNotes[first.Value]; note != "" {
+		first.Detail += ". " + note
 	}
-	return slices.Insert(choices, 0, first)
-}
-
-func codexModels(ctx context.Context) []tools.Choice {
-	output, err := exec.CommandContext(ctx, "codex", "debug", "models").Output()
-	if err != nil {
-		return nil
-	}
-	var catalog struct {
-		Models []struct{ Slug, Description, Visibility string }
-	}
-	if json.Unmarshal(output, &catalog) != nil {
-		return nil
-	}
-	var choices []tools.Choice
-	for _, model := range catalog.Models {
-		if model.Visibility == "list" {
-			choices = append(choices, tools.Choice{Value: model.Slug, Detail: model.Description})
+	choices := []tools.Choice{first}
+	for _, model := range config.AdviserModels[host] {
+		if model != first.Value {
+			choices = append(choices, tools.Choice{Value: model, Detail: config.ModelNotes[model]})
 		}
 	}
 	return choices

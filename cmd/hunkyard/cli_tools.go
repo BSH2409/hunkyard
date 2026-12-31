@@ -139,7 +139,7 @@ func (h hostTools) Choices(key string) ([]tools.Choice, error) {
 		return nil, err
 	}
 	if key == tools.ReviewModel {
-		return reviewrequests.ModelChoices(ctx, switches.Option(tools.ReviewAgent)), nil
+		return reviewrequests.ModelChoices(switches.Option(tools.ReviewAgent)), nil
 	}
 	return reviewrequests.RepositoryChoices(ctx, switches.List(tools.ReviewAccounts))
 }

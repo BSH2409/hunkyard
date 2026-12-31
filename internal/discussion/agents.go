@@ -24,7 +24,7 @@ var credential = regexp.MustCompile(`(?i)(bearer\s+|(?:api[_-]?key|(?:access[_-]
 
 func Redact(text string) string { return credential.ReplaceAllString(text, "${1}[redacted]") }
 
-func Run(ctx context.Context, agent, prompt string) Result {
+func Run(ctx context.Context, agent, model, prompt string) Result {
 	directory, err := os.MkdirTemp("", "hunkyard-discussion-")
 	if err != nil {
 		return Result{Status: "unavailable", Body: "Could not prepare the discussion request."}
@@ -35,11 +35,11 @@ func Run(ctx context.Context, agent, prompt string) Result {
 	var args []string
 	switch agent {
 	case "codex":
-		args = []string{"exec", "--ignore-user-config", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check", "--model", "gpt-6.1-sol", "-c", `model_reasoning_effort="medium"`, "--output-last-message", filepath.Join(directory, "reply.txt"), "-"}
+		args = []string{"exec", "--ignore-user-config", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check", "--model", model, "-c", `model_reasoning_effort="medium"`, "--output-last-message", filepath.Join(directory, "reply.txt"), "-"}
 	case "claude":
 		// Claude can load OAuth credentials from user settings.
 		args = []string{
-			"--print", "--model", "haiku", "--effort", "low", "--output-format", "json",
+			"--print", "--model", model, "--effort", "low", "--output-format", "json",
 			"--tools", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
 			"--setting-sources", "user", "--settings", `{"disableAllHooks":true}`, "--safe-mode",
 			"--disable-slash-commands", "--no-session-persistence",

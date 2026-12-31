@@ -143,7 +143,7 @@ In the list, `←` and `→` choose the agent, `enter` turns the selected tool o
 | `review-requests.repositories` | | where a request counts: `my-company/*, octocat/shop` |
 | `review-requests.post` | `off` | request changes on GitHub instead of only telling you |
 | `review-requests.agent` | `codex` | which agent reviews: `codex` or `claude` |
-| `review-requests.model` | | the model, `gpt-6.2-sol` for Codex and `claude-opus-5-5` for Claude when empty |
+| `review-requests.model` | | the model, `gpt-6.2-sol` for Codex and `claude-opus-5-5` for Claude when empty; `hunkyard tools` lists those of the chosen agent, and choosing another agent there empties it |
 | `review-requests.effort` | `medium` | `low`, `medium` or `high` |
 | `review-requests.largest` | `5000` | the most changed lines it reviews, 100 to 20000; a diff over 600 KB is never reviewed |
 | `review-requests.daily` | `20` | the most reviews in a day, 1 to 100; one pull request gets at most 5 |
@@ -246,11 +246,21 @@ Your settings are in `~/.hunkyard.config.json`. A repository can add a `.hunkyar
 
 | Area | A project can set | Your own file only |
 | --- | --- | --- |
-| Reviews | `port`, `no_open`, `quiet`, `output`, `author`, `base_branch`, `ignore_patterns`, `auto_viewed_patterns`, `risk_patterns`, `default_markdown_view`, `notify_on_round_ready`, `cleanup_on_approve` | `host`, `public_url`, `open_cmd`, `idle_pause_minutes`, `stale_review_days`, `close_on_approve_after_ms`, `plan_approve_mode`, `review_suggestions` |
+| Reviews | `port`, `no_open`, `quiet`, `output`, `author`, `base_branch`, `ignore_patterns`, `auto_viewed_patterns`, `risk_patterns`, `default_markdown_view`, `notify_on_round_ready`, `cleanup_on_approve` | `host`, `public_url`, `open_cmd`, `idle_pause_minutes`, `stale_review_days`, `close_on_approve_after_ms`, `plan_approve_mode`, `review_suggestions`, `agent_models.review_chat` |
 | Live mode | `live_cookie`, `live_cookie_file`, `live_cdp_url` | |
 | Prompts and commands | `prompts`, `hooks`, once you trust the project | |
-| Preferences | | `preferences_maintenance`, `preferences_adviser`, `preferences_delivery`, `preferences_rule_learning`, `restate_prompt_words` |
+| Preferences | | `preferences_maintenance`, `preferences_adviser`, `agent_models.rule_learning`, `preferences_delivery`, `preferences_rule_learning`, `restate_prompt_words` |
 | Privacy and checks | `disable_stats`, `no_integration_check` | `telemetry`, `telemetry_model_requests`, `no_update_check`, `auto_update` |
+
+Wherever you choose a model (`hunkyard tools`, `hunkyard doctor` and `M` in the Yard), the list for Codex comes from your installed Codex. Claude Code cannot list its models, so Hunkyard brings that list; you can type a model that is not in it.
+
+`agent_models` chooses the model of two jobs that run on both agents. A model you leave out keeps the default shown here:
+
+```json
+{"agent_models": {"review_chat": {"claude": "haiku", "codex": "gpt-6.1-sol"}, "rule_learning": {"claude": "claude-sonnet-5-5", "codex": "gpt-6.2-sol"}}}
+```
+
+`review_chat` answers when you invite an agent to the chat of a review. `rule_learning` judges which rules your prompts needed.
 
 ## Reviews
 

@@ -337,15 +337,7 @@ func (m Model) clicked(x, y, width, height int) (Model, *effect) {
 	case m.running != nil:
 		return m, nil
 	case target.Kind == termui.ClickChoice && m.focus == onPicker:
-		m.message, m.failure = "", ""
-		isAgain := m.picker.cursor == target.Index
-		m.picker = m.picker.moved(target.Index)
-		if m.picker.takesOne && isAgain {
-			return m.usePicked()
-		} else if m.picker.takesOne {
-			return m, nil
-		}
-		return m.toggled(), nil
+		return m.clickedChoice(target.Index)
 	case target.Kind == termui.ClickChoice:
 		isSelected := m.focus == onOptions && m.option == target.Index
 		m.message, m.failure, m.focus, m.option = "", "", onOptions, target.Index

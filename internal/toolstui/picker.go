@@ -163,6 +163,20 @@ func (m Model) pick(key termui.Key) (Model, *effect) {
 	return m, nil
 }
 
+// clickedChoice ticks a value. Where the list takes one, the second click uses it.
+func (m Model) clickedChoice(index int) (Model, *effect) {
+	m.message, m.failure = "", ""
+	isAgain := m.picker.cursor == index
+	m.picker = m.picker.moved(index)
+	switch {
+	case !m.picker.takesOne:
+		return m.toggled(), nil
+	case isAgain:
+		return m.usePicked()
+	}
+	return m, nil
+}
+
 // usePicked saves the value at the cursor of a list that takes one.
 func (m Model) usePicked() (Model, *effect) {
 	p := m.picker
