@@ -378,7 +378,7 @@ func ruleDetail(rule preferences.InventoryRule, width int) []termui.Line {
 	if reason := rule.NotDelivered; reason != "" {
 		fields = append(fields, field{"not sent", cmp.Or(notDeliveredText[reason], reason), termui.AttrYellow})
 	}
-	lines := append(termui.PlainLines(termui.Wrap(rule.Directive, width)), exampleLines(rule.Example, width)...)
+	lines := append(termui.Paragraph(rule.Directive, width), exampleLines(rule.Example, width)...)
 	lines = append(lines, nil)
 	// What the developer said is evidence for the rule, not its example.
 	for _, example := range rule.Examples[:min(len(rule.Examples), maxExamples)] {

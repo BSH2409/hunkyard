@@ -67,7 +67,7 @@ func (m Model) polishQuestion(width int) []termui.Line {
 	batches := preferences.PolishBatches(m.inventory, m.polishScope())
 	rules, scopes := polishExtent(batches)
 	covers := termui.Plural(rules, "rule") + " in " + strconv.Itoa(scopes) + " scopes go to " + m.polishAdviserLabel + " in " + termui.Plural(len(batches), "call") + "."
-	lines := append([]termui.Line{termui.Plain("Polish every scope?")}, termui.PlainLines(termui.Wrap(covers, width))...)
+	lines := append([]termui.Line{termui.Plain("Polish every scope?")}, termui.Paragraph(covers, width)...)
 	for _, text := range termui.Wrap("To polish one scope, show it with o first. No rule changes until you apply a proposal.", width) {
 		lines = append(lines, termui.Dim(text))
 	}

@@ -156,10 +156,8 @@ func (m Model) adviserChoices() (texts []string, notes map[int]string, unavailab
 			}
 		case stepModel, stepEffort:
 			notes[i] = defaultMark(jobs, f.step, f.adviser.Host, option)
-			if use := config.ModelNotes[option]; use != "" && notes[i] != "" {
-				notes[i] += ". " + use
-			} else if use != "" {
-				notes[i] = use
+			if note := config.ModelNotes[option]; note != "" {
+				notes[i] = strings.TrimPrefix(notes[i]+". "+note, ". ")
 			}
 		}
 	}

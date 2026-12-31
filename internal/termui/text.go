@@ -53,14 +53,6 @@ func Clickable(ln Line, c Click) Line {
 	return result
 }
 
-func PlainLines(texts []string) []Line {
-	lines := make([]Line, 0, len(texts))
-	for _, text := range texts {
-		lines = append(lines, Plain(text))
-	}
-	return lines
-}
-
 func TextWidth(s string) int {
 	width := 0
 	clusters := uniseg.NewGraphemes(s)
@@ -254,4 +246,10 @@ func Heading(text string, width int) []Line {
 	return append(lines, nil)
 }
 
-func Paragraph(text string, width int) []Line { return PlainLines(Wrap(text, width)) }
+func Paragraph(text string, width int) []Line {
+	lines := []Line{}
+	for _, wrapped := range Wrap(text, width) {
+		lines = append(lines, Plain(wrapped))
+	}
+	return lines
+}

@@ -36,15 +36,10 @@ func (m AgentModels) RuleLearningOn(host string) string {
 }
 
 func checkedAgentModels(m AgentModels, path string) AgentModels {
-	for name, model := range map[string]*string{
-		"review_chat.claude": &m.ReviewChat.Claude, "review_chat.codex": &m.ReviewChat.Codex,
-		"rule_learning.claude": &m.RuleLearning.Claude, "rule_learning.codex": &m.RuleLearning.Codex,
-	} {
-		if *model != "" && !ValidAdviserModel(*model) {
-			warnf("invalid agent_models.%s %q in %s (letters, digits, '.', '-', '_' and ':' only); using the default", name, *model, path)
-			*model = ""
-		}
-	}
+	dropInvalidModel("agent_models.review_chat.claude", &m.ReviewChat.Claude, path)
+	dropInvalidModel("agent_models.review_chat.codex", &m.ReviewChat.Codex, path)
+	dropInvalidModel("agent_models.rule_learning.claude", &m.RuleLearning.Claude, path)
+	dropInvalidModel("agent_models.rule_learning.codex", &m.RuleLearning.Codex, path)
 	return m
 }
 
