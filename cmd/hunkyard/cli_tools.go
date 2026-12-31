@@ -16,6 +16,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/denials"
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/reviewrequests"
 	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/tools"
 	"github.com/BSH2409/hunkyard/internal/toolstui"
@@ -28,6 +29,7 @@ var toolsUsage = `Usage: hunkyard tools [--json] [--no-mouse]
        hunkyard tools set [OPTION [VALUE | --clear]]
        hunkyard tools tests [COMMAND | --clear]
        hunkyard tools notify [URL | --clear]
+       hunkyard tools reviews [--json | --clear]
        hunkyard tools allow ID
 
 List Hunkyard's tools for Claude Code and Codex, switch the optional ones and
@@ -41,10 +43,12 @@ Always on:
 ` + toolSummaries(false) + `
 set lists the options; with an OPTION it shows or changes that one, and --clear
 goes back to its default. tests and notify do the same for tests.command and
-notify.webhook.
+notify.webhook. reviews lists what review-requests has done, and --clear deletes
+its files.
 
 allow lets a call that a guard blocked through once, within 10 minutes. Only you
-can run allow, set, tests and notify: Hunkyard's hooks refuse them from an agent.
+can run allow, set, tests, notify, reviews --clear and on review-requests:
+Hunkyard's hooks refuse them from an agent.
 
 In Claude Code, /hunkyard tools opens the same list.
 To review a folder named tools, use hunkyard ./tools.`
@@ -68,7 +72,11 @@ func toolSummaries(isOptional bool) string {
 type hostTools struct{ home string }
 
 func (h hostTools) Switch(host tools.Host, id string, on bool) error {
-	if on && tools.Find(id).IsInPreferenceHooks {
+	tool := tools.Find(id)
+	if tool.IsScheduledJob {
+		return switchReviewRequests(h.home, on)
+	}
+	if on && tool.IsInPreferenceHooks {
 		if state := preferenceHookState(host); state.State != toolstui.On {
 			return errors.New(state.Detail)
 		}
@@ -105,6 +113,8 @@ func (h hostTools) options(tool tools.Tool, switches tools.Switches) []toolstui.
 			cwd, _ := os.Getwd()
 			value.Value, _ = turntests.Command(h.home, cwd)
 			value.IsSet = value.Value != ""
+		case tools.ReviewModel:
+			value.WhenEmpty = reviewrequests.DefaultModel(switches.Option(tools.ReviewAgent)) + " (default)"
 		case tools.NotifyWebhook:
 			value.IsSet = switches.Webhook != ""
 			if value.IsSet {
@@ -131,8 +141,10 @@ func (h hostTools) Tools() ([]toolstui.Row, error) {
 	for _, tool := range tools.Catalog {
 		row := toolstui.Row{ID: tool.ID, Name: tool.Name, IsOptional: tool.IsOptional, IsOptionalInCodex: tool.IsOptionalInCodex,
 			Claude: claudeToolState(tool, switches, isPluginEnabled), Codex: codexStates[tool.ID],
-			Summary: tool.Summary, Options: h.options(tool, switches)}
-		if claudeErr != nil {
+			Summary: tool.Summary, RunsAlone: tool.IsScheduledJob, Options: h.options(tool, switches)}
+		if tool.IsScheduledJob {
+			row.IsOptionalInCodex, row.Codex = true, row.Claude
+		} else if claudeErr != nil {
 			row.Claude = toolstui.HostState{State: toolstui.NotAvailable, Detail: "The claude command is not on PATH"}
 		}
 		for _, option := range row.Options {
@@ -151,6 +163,11 @@ func claudeToolState(tool tools.Tool, switches tools.Switches, isPluginEnabled b
 	switch {
 	case tool.IsOptional && !switches.IsOn(tools.Claude, tool.ID):
 		return toolstui.HostState{State: toolstui.Off}
+	case tool.IsScheduledJob:
+		if !reviewrequests.HasCron() {
+			return toolstui.HostState{State: toolstui.Off, Detail: "The cron job is missing. Switch the tool on again"}
+		}
+		return toolstui.HostState{State: toolstui.On}
 	case tool.IsInPreferenceHooks:
 		return preferenceHookState(tools.Claude)
 	case !isPluginEnabled:
@@ -210,6 +227,7 @@ func codexToolStates(home string, switches tools.Switches) map[string]toolstui.H
 var toolsSubcommands = map[string]func(args []string){
 	"allow":         runToolsAllow,
 	"set":           runToolsSet,
+	"reviews":       runToolsReviews,
 	tools.Notify:    runToolsNotify,
 	tools.TurnTests: runToolsTests,
 }

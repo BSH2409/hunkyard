@@ -118,7 +118,7 @@ var Catalog = []Tool{
 			{Key: GrillMeWords, Label: "Long from", Kind: NumberOption, Default: "80", Unit: "words", Low: 20, High: 600, Help: "How many words you type make a message long, from 20 to 600."},
 			{Key: GrillMeQuestions, Label: "Questions", Kind: NumberOption, Default: "1", Unit: "at a time", Low: 1, High: 5, Help: "How many questions one message may ask, from 1 to 5."},
 		}},
-	{ID: ReviewRequests, Name: "Review requests", IsOptional: true, IsScheduledJob: true, InCodex: "hunkyard tools on review-requests",
+	{ID: ReviewRequests, Name: "Review requests", IsOptional: true, IsScheduledJob: true,
 		Summary: "Reviews a pull request when someone asks for your review on GitHub, and messages your chat. It can request changes for you, never approve.",
 		Options: []Option{
 			{Key: ReviewAccounts, Label: "Accounts", Kind: ListOption, IsRequired: true, WhenEmpty: "not set", Help: "Your GitHub logins to watch, separated by commas. Each must be signed in with gh auth login."},
@@ -127,7 +127,7 @@ var Catalog = []Tool{
 			{Key: ReviewAgent, Label: "Agent", Kind: ChoiceOption, Default: "codex", Choices: []string{"codex", "claude"}, Help: "Which of your agents reviews: codex or claude."},
 			{Key: ReviewModel, Label: "Model", Kind: TextOption, WhenEmpty: "the default for the agent", Help: "The model that reviews. Empty is gpt-6.2-sol for Codex and claude-opus-5-5 for Claude."},
 			{Key: ReviewEffort, Label: "Effort", Kind: ChoiceOption, Default: "medium", Choices: []string{"low", "medium", "high"}, Help: "How long the model thinks: low, medium or high."},
-			{Key: ReviewLargest, Label: "Largest", Kind: NumberOption, Default: "5000", Unit: "lines", Low: 100, High: 20_000, Help: "A pull request with more changed lines is not reviewed, and your chat says so. From 100 to 20000."},
+			{Key: ReviewLargest, Label: "Largest size", Kind: NumberOption, Default: "5000", Unit: "lines", Low: 100, High: 20_000, Help: "A pull request with more changed lines is not reviewed, and your chat says so. From 100 to 20000."},
 			{Key: ReviewDaily, Label: "Reviews a day", Kind: NumberOption, Default: "20", Low: 1, High: 100, Help: "The most reviews in a day, from 1 to 100. The rest wait until tomorrow."},
 		}},
 	{ID: Yard, Name: "Yard sidebar", InCodex: "hunkyard yard",

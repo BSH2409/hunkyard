@@ -33,6 +33,7 @@ type Record struct {
 	Author     string `json:"author"`
 	Head       string `json:"head"`
 	State      State  `json:"state"`
+	Account    string `json:"account"` // the last one that was asked
 
 	Waiting []Request `json:"waiting,omitempty"` // the next run answers them
 	Next    []Request `json:"next,omitempty"`    // arrived during a run
@@ -59,7 +60,7 @@ func (r *Record) add(request Request, now time.Time) {
 		return
 	}
 	r.SeenIDs = append(r.SeenIDs, request.ID)
-	r.Title, r.URL, r.Author, r.Head = request.Title, request.URL, request.Author, request.Head
+	r.Title, r.URL, r.Author, r.Head, r.Account = request.Title, request.URL, request.Author, request.Head, request.Account
 	r.LastActivity = now
 	switch {
 	case r.State == Running:

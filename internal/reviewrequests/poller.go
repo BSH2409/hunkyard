@@ -91,8 +91,9 @@ func Poll(ctx context.Context, home string, now time.Time) (bool, error) {
 		return false, err
 	}
 	defer unlock()
+	cleanErr := cleanDaily(ctx, home, now)
 	if !preferences.IsNetworkUp() {
-		return false, nil
+		return false, cleanErr
 	}
 	switches, err := tools.Read(tools.File(home))
 	if err != nil {
@@ -103,7 +104,7 @@ func Poll(ctx context.Context, home string, now time.Time) (bool, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, pollTimeout)
 	defer cancel()
-	var failures []error
+	failures := []error{cleanErr}
 	for _, login := range switches.List(tools.ReviewAccounts) {
 		if err := pollAccount(ctx, home, login, switches.List(tools.ReviewRepositories), now); err != nil && !errors.Is(err, errOffline) {
 			failures = append(failures, fmt.Errorf("%s: %w", login, err))

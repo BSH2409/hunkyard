@@ -46,6 +46,10 @@ func (v OptionValue) Shown() string {
 	return v.Value
 }
 
+func (v OptionValue) nextChoice() string {
+	return v.Choices[(slices.Index(v.Choices, v.Value)+1)%len(v.Choices)]
+}
+
 type Row struct {
 	ID                string    `json:"id"`
 	Name              string    `json:"name"`
@@ -54,7 +58,9 @@ type Row struct {
 	Claude            HostState `json:"claude"`
 	Codex             HostState `json:"codex"`
 	// Summary and Options are for the user's eyes: agents can read the JSON.
-	Summary string        `json:"-"`
+	Summary string `json:"-"`
+	// RunsAlone tools belong to no agent, so both columns show the same switch.
+	RunsAlone bool          `json:"-"`
 	Options []OptionValue `json:"-"`
 }
 
@@ -254,6 +260,9 @@ func (m Model) changeOption() (Model, *effect) {
 		flipped := map[string]string{"on": "off", "off": "on"}[option.Value]
 		return m.started(effect{option: option.Key, text: flipped})
 	}
+	if option.Kind == tools.ChoiceOption {
+		return m.started(effect{option: option.Key, text: option.nextChoice()})
+	}
 	m.focus, m.input = onEditor, ""
 	if option.IsSet && !option.IsSecret {
 		m.input = option.Value
@@ -273,7 +282,10 @@ func (m Model) edit(key termui.Key) (Model, *effect) {
 		return m.leftEditor(), nil
 	}
 	change := effect{option: option.Key, text: strings.TrimSpace(m.input)}
-	if m.isTurningOn {
+	isLastMissing := !slices.ContainsFunc(m.selected().Options, func(another OptionValue) bool {
+		return another.IsRequired && !another.IsSet && another.Key != option.Key
+	})
+	if m.isTurningOn && isLastMissing {
 		change.switches, change.host, change.id, change.on = true, m.host, m.selected().ID, true
 	}
 	return m.started(change)
@@ -323,7 +335,10 @@ func (m Model) applied(change effect, err error) Model {
 	if err != nil {
 		return m
 	}
-	if m.focus == onEditor {
+	if missing := m.selected().missingOption(); m.isTurningOn && !change.switches && missing >= 0 {
+		m.option = missing
+		m, _ = m.changeOption()
+	} else if m.focus == onEditor {
 		m = m.leftEditor()
 	}
 	switch {

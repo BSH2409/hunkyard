@@ -1,6 +1,6 @@
 ---
 name: hunkyard
-description: Opens work for the user to read and comment on in the browser, and saves the user's coding preferences. Use when the user names Hunkyard, wants to look at or comment on changes, a commit range, a plan, a running web app or an HTML file themselves, has published review feedback, has a review open while there is a choice or a list of screens to put to them, corrects the work in a way that applies beyond this task, states a convention, or asks about their rules. For a request to review code, read its review method and review the code yourself; never open Hunkyard unasked.
+description: Opens work for the user to read and comment on in the browser, and saves the user's coding preferences. Use when the user names Hunkyard, wants to look at or comment on changes, a commit range, a plan, a running web app or an HTML file themselves, has published review feedback, has a review open while there is a choice or a list of screens to put to them, corrects the work in a way that applies beyond this task, states a convention, or asks about their rules. A generic review request is not one of these: review the code yourself, by references/reviewing.md, and never open Hunkyard unasked.
 ---
 
 # Hunkyard

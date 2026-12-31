@@ -423,3 +423,9 @@ func (a account) pull(ctx context.Context, repository string, number int) (pullR
 	pull.MergeBase = comparison.MergeBase.SHA
 	return pull, err
 }
+
+// CheckLogin fails unless gh has the login, whichever account is active there.
+func CheckLogin(ctx context.Context, login string) error {
+	_, err := signIn(ctx, login)
+	return err
+}

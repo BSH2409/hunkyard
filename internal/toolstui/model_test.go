@@ -286,3 +286,56 @@ func TestTheWebhookIsNeverShownOrClearedByAccident(t *testing.T) {
 		t.Errorf("an empty address asked for %+v", asked)
 	}
 }
+
+func reviewsRow(state State, accounts, repositories, effort string) Row {
+	required := func(key, label, value string) OptionValue {
+		return OptionValue{tools.Option{Key: key, Label: label, Kind: tools.ListOption, IsRequired: true, WhenEmpty: "not set"}, value, value != ""}
+	}
+	return Row{ID: tools.ReviewRequests, Name: "Review requests", IsOptional: true, IsOptionalInCodex: true, RunsAlone: true, Claude: HostState{State: state}, Codex: HostState{State: state}, Options: []OptionValue{
+		required(tools.ReviewAccounts, "Accounts", accounts), required(tools.ReviewRepositories, "Repositories", repositories),
+		{tools.Option{Key: tools.ReviewEffort, Label: "Effort", Kind: tools.ChoiceOption, Default: "medium", Choices: []string{"low", "medium", "high"}}, effort, effort != "medium"},
+	}}
+}
+
+func TestEveryMissingOptionIsAskedBeforeTurningOn(t *testing.T) {
+	m, _ := press(Model{host: tools.Claude}.loaded([]Row{reviewsRow(Off, "", "", "medium")}, nil), "enter")
+	m, asked := press(typed(m, "octocat"), "enter")
+	if want := (effect{option: tools.ReviewAccounts, text: "octocat"}); asked == nil || *asked != want {
+		t.Fatalf("asked %+v, want %+v", asked, want)
+	}
+	m = m.loaded([]Row{reviewsRow(Off, "octocat", "", "medium")}, nil).applied(*asked, nil)
+	if text := screenText(m, 80, 24); !strings.Contains(text, "Repositories: █") {
+		t.Fatalf("the second option is not asked:\n%s", text)
+	}
+	m, asked = press(typed(m, "example/*"), "enter")
+	if want := (effect{option: tools.ReviewRepositories, text: "example/*", switches: true, host: tools.Claude, id: tools.ReviewRequests, on: true}); asked == nil || *asked != want {
+		t.Fatalf("asked %+v, want %+v", asked, want)
+	}
+	if m = m.loaded([]Row{reviewsRow(On, "octocat", "example/*", "medium")}, nil).applied(*asked, nil); m.focus != onTools {
+		t.Errorf("after switching on:\n%s", screenText(m, 80, 24))
+	}
+}
+
+func TestAChoiceShowsAllValuesAndEnterTakesTheNext(t *testing.T) {
+	for effort, next := range map[string]string{"medium": "high", "high": "low"} {
+		m, asked := press(Model{host: tools.Claude}.loaded([]Row{reviewsRow(On, "octocat", "example/*", effort)}, nil), "e", "end")
+		text := screenText(m, 80, 24)
+		if asked != nil || !strings.Contains(text, "● "+effort) || !strings.Contains(text, "○ "+next) || !strings.Contains(text, "enter use "+next) {
+			t.Errorf("%s:\n%s", effort, text)
+		}
+		if _, asked = press(m, "enter"); asked == nil || asked.option != tools.ReviewEffort || asked.text != next {
+			t.Errorf("%s: asked %+v", effort, asked)
+		}
+	}
+}
+
+func TestAToolOfItsOwnNamesNoAgent(t *testing.T) {
+	m := Model{host: tools.Codex}.loaded([]Row{reviewsRow(On, "octocat", "example/*", "medium")}, nil)
+	if text := screenText(m, 80, 24); !strings.Contains(text, "turn off") || strings.Contains(text, "turn off in") {
+		t.Errorf("footer:\n%s", text)
+	}
+	m, _ = press(m, "enter")
+	if text := screenText(m, 80, 24); strings.Contains(text, "plugins") {
+		t.Errorf("while switching:\n%s", text)
+	}
+}

@@ -53,7 +53,7 @@ func Work(ctx context.Context, home string) error {
 			return err
 		}
 		if !w.switches.IsOn(tools.Claude, tools.ReviewRequests) {
-			return nil
+			return removeCopies(home)
 		}
 		w.agent = agentOf(w.switches)
 		if err := w.tellSignedOut(); err != nil {

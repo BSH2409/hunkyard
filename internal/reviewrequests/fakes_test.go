@@ -23,6 +23,8 @@ func TestMain(m *testing.M) {
 	switch filepath.Base(os.Args[0]) {
 	case "gh":
 		os.Exit(answerAsGitHub(folder, os.Args[1:]))
+	case "crontab":
+		os.Exit(answerAsCrontab(folder, os.Args[1:]))
 	case "codex", "claude":
 		os.Exit(answerAsAgent(folder, os.Args[1:]))
 	}
@@ -133,6 +135,22 @@ func changeGitHub(folder string, apply func(*fakeGitHub)) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(folder, "state"), data, 0o600)
+}
+
+func answerAsCrontab(folder string, args []string) int {
+	table := filepath.Join(folder, "table")
+	if args[0] == "-" {
+		text, _ := io.ReadAll(os.Stdin)
+		_ = os.WriteFile(table, text, 0o600)
+		return 0
+	}
+	text, err := os.ReadFile(table)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "no crontab for octocat")
+		return 1
+	}
+	fmt.Print(string(text))
+	return 0
 }
 
 func answerAsGitHub(folder string, args []string) int {

@@ -225,13 +225,33 @@ func (m Model) optionLines(row Row, width, rows int) []termui.Line {
 		if isSelected {
 			marker = "▸ "
 		}
-		line := termui.Line{{Text: marker + termui.PadRight(option.Label, labelWidth) + "  "}, {Text: text, Attr: attr}}
+		value := termui.Line{{Text: text, Attr: attr}}
+		if option.Kind == tools.ChoiceOption && text != "…" {
+			value = choiceLine(option)
+		}
+		line := append(termui.Line{{Text: marker + termui.PadRight(option.Label, labelWidth) + "  "}}, value...)
 		if isSelected {
 			line = termui.Styled(line, termui.AttrReverse)
 		}
 		lines = append(lines, termui.Clickable(termui.Clip(line, width), termui.Click{Kind: termui.ClickChoice, Index: i}))
 	}
 	return lines
+}
+
+func choiceLine(option OptionValue) termui.Line {
+	var line termui.Line
+	for i, choice := range option.Choices {
+		gap := "  "
+		if i == 0 {
+			gap = ""
+		}
+		if choice == option.Value {
+			line = append(line, termui.Line{{Text: gap}, {Text: "● " + choice, Attr: termui.AttrBold}}...)
+		} else {
+			line = append(line, termui.Dim(gap+"○ "+choice)...)
+		}
+	}
+	return line
 }
 
 func (m Model) editorLines(head []termui.Line, width, rows int) []termui.Line {
@@ -267,6 +287,8 @@ func (m Model) progress() string {
 		return ""
 	case m.running.option == tools.NotifyWebhook && m.running.text != "":
 		return "Sending a test message…"
+	case m.running.switches && m.selected().RunsAlone:
+		return "Checking your logins and the cron job…"
 	case m.running.switches:
 		return m.running.host.Name() + " is updating its plugins…"
 	}
@@ -292,9 +314,12 @@ func (m Model) footer(width int) termui.Line {
 		add("enter", save)
 		add("esc", "cancel")
 	case m.focus == onOptions:
-		if option.Kind == tools.SwitchOption {
+		switch option.Kind {
+		case tools.SwitchOption:
 			add("enter", map[string]string{"on": "turn off", "off": "turn on"}[option.Value])
-		} else {
+		case tools.ChoiceOption:
+			add("enter", "use "+option.nextChoice())
+		default:
 			add("enter", "change")
 		}
 		if option.IsSet {
@@ -307,7 +332,10 @@ func (m Model) footer(width int) termui.Line {
 			if state.State == Off {
 				verb = "turn on"
 			}
-			add("enter", verb+" in "+m.host.Name())
+			if !row.RunsAlone {
+				verb += " in " + m.host.Name()
+			}
+			add("enter", verb)
 		}
 		switch {
 		case row.missingOption() >= 0:

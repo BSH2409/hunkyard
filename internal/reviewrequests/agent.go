@@ -31,10 +31,15 @@ var (
 // agent is the user's own Codex or Claude. It sees one folder and no credentials.
 type agent struct{ host, model, effort string }
 
+// DefaultModel reviews when the user chose none.
+func DefaultModel(host string) string {
+	return map[string]string{"codex": "gpt-6.2-sol", "claude": "claude-opus-5-5"}[host]
+}
+
 func agentOf(switches tools.Switches) agent {
 	chosen := agent{host: switches.Option(tools.ReviewAgent), model: switches.Option(tools.ReviewModel), effort: switches.Option(tools.ReviewEffort)}
 	if chosen.model == "" {
-		chosen.model = map[string]string{"codex": "gpt-6.2-sol", "claude": "claude-opus-5-5"}[chosen.host]
+		chosen.model = DefaultModel(chosen.host)
 	}
 	return chosen
 }
