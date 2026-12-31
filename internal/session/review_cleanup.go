@@ -74,7 +74,7 @@ func removeStaleReviewPath(path string) bool {
 		return false
 	}
 	if info.IsDir() {
-		if _, err := os.Lstat(filepath.Join(path, "feedback", "state.json")); err == nil {
+		if _, err := os.Lstat(feedback.JournalPath(path)); err == nil {
 			return removeAllButFeedback(path)
 		} else if !os.IsNotExist(err) {
 			return false
@@ -105,7 +105,7 @@ func removeAllButFeedback(folder string) bool {
 }
 
 func awaitsDelivery(reviewPath string) bool {
-	if _, err := os.Lstat(filepath.Join(reviewPath, "feedback", "state.json")); err != nil {
+	if _, err := os.Lstat(feedback.JournalPath(reviewPath)); err != nil {
 		return false
 	}
 	store, err := feedback.Open(reviewPath)

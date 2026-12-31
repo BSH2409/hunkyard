@@ -30,11 +30,19 @@ type journal struct {
 	Preferences  map[string]preferenceCheckpoint `json:"preferences,omitempty"`
 }
 
+const journalName = "state.json"
+
+// JournalPath lets a caller see whether a review published feedback without
+// Open, which creates the folder.
+func JournalPath(reviewDir string) string {
+	return filepath.Join(reviewDir, "feedback", journalName)
+}
+
 func Open(reviewDir string) (*Store, error) {
 	if reviewDir == "" {
 		return nil, fmt.Errorf("missing review directory")
 	}
-	root := filepath.Join(reviewDir, "feedback")
+	root := filepath.Dir(JournalPath(reviewDir))
 	if err := privateDirectory(root); err != nil {
 		return nil, err
 	}
@@ -67,14 +75,14 @@ func (s *Store) transaction(update func(*journal) error) error {
 		if len(after) > 64<<20 {
 			return fmt.Errorf("feedback journal exceeds limit")
 		}
-		return atomicfile.ReplaceDurably(filepath.Join(s.root, "state.json"), after, 0600)
+		return atomicfile.ReplaceDurably(filepath.Join(s.root, journalName), after, 0600)
 	})
 }
 
 //nolint:gocyclo // Journal validation and publication preserve one atomic state boundary.
 func (s *Store) read() (journal, error) {
 	state := journal{Version: 1, Publications: []publication{}}
-	name := filepath.Join(s.root, "state.json")
+	name := filepath.Join(s.root, journalName)
 	info, err := os.Lstat(name)
 	if os.IsNotExist(err) {
 		return state, nil

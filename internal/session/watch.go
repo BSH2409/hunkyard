@@ -203,9 +203,7 @@ func buildRefreshedFileList(existing map[string]*FileEntry, changes []vcs.FileCh
 			populateLazyFile(fe, fc, numstats, true)
 		} else if fc.Status != "deleted" {
 			if data, err := os.ReadFile(absPath); err == nil {
-				fe.Content = string(data)
-				fe.FileHash = fileHash(data)
-				fe.FileType = fileTypeOf(fc.Path, fe.Content)
+				fe.setText(data, fileHash(data))
 			}
 		}
 
@@ -470,9 +468,7 @@ func (s *Session) watchFileMtimes(stop <-chan struct{}) {
 					copy(f.PreviousComments, f.Comments)
 					f.roundBaseline = true
 				}
-				f.Content = string(data)
-				f.FileHash = hash
-				f.FileType = fileTypeOf(f.Path, f.Content)
+				f.setText(data, hash)
 				s.mu.Unlock()
 				changed = true
 			}
@@ -614,9 +610,7 @@ func (s *Session) rereadFileContents(snapshotMarkdown bool) {
 			f.PreviousContent = f.Content
 			f.roundBaseline = true
 		}
-		f.Content = string(data)
-		f.FileHash = hash
-		f.FileType = fileTypeOf(f.Path, f.Content)
+		f.setText(data, hash)
 	}
 }
 
@@ -984,26 +978,17 @@ func (s *Session) carryForwardFileComments(f *FileEntry) {
 		if current, ok := latest[c.ID]; ok {
 			c.Replies, c.Resolved, c.ResolvedRound = current.Replies, current.Resolved, current.ResolvedRound
 		}
-		if c.DOMAnchor != nil {
-			carried := carryForwardComment(c, now)
-			carried.DOMAnchor = c.DOMAnchor
-			f.Comments = append(f.Comments, carried)
-			continue
-		}
-
 		if !followsNewText(c) {
 			f.Comments = append(f.Comments, carryForwardComment(c, now))
 			continue
 		}
 		carried := placeComment(carryForwardComment(c, now), lineMap, newLines)
-		if c.Anchor != "" {
-			if agentClaimedFixInRound(c, round) {
-				carried.ClaimUnchangedRound = 0
-				if linesEqualAnchor(newLines, carried.StartLine, carried.EndLine, c.Anchor) {
-					carried.ClaimUnchangedRound = round
-					carried.Resolved = false
-					carried.ResolvedRound = 0
-				}
+		if c.Anchor != "" && agentClaimedFixInRound(c, round) {
+			carried.ClaimUnchangedRound = 0
+			if linesEqualAnchor(newLines, carried.StartLine, carried.EndLine, c.Anchor) {
+				carried.ClaimUnchangedRound = round
+				carried.Resolved = false
+				carried.ResolvedRound = 0
 			}
 		}
 

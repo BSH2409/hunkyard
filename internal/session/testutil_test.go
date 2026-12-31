@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/testutil"
+	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
 func mustMkdirAll(path string) string {
@@ -38,6 +39,26 @@ func init() {
 func initTestRepo(t *testing.T) string {
 	t.Helper()
 	return testutil.InitTestRepo(t)
+}
+
+func newFeatureRepo(t *testing.T) string {
+	t.Helper()
+	dir := initTestRepo(t)
+	t.Chdir(dir)
+	setHome(t, t.TempDir())
+	gitT(t, dir, "checkout", "-b", "feature")
+	return dir
+}
+
+func openGitSession(t *testing.T) *Session {
+	t.Helper()
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ReviewDir = filepath.Join(t.TempDir(), "review")
+	t.Cleanup(s.QuiesceForTest)
+	return s
 }
 
 func gitT(t *testing.T, dir string, args ...string) string {

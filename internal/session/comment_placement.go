@@ -24,9 +24,7 @@ func placeComment(c Comment, lineMap map[int]int, newLines []string) Comment {
 			c.StartLine = found
 		}
 	}
-	drift := 0
-	c.StartLine, c.EndLine, drift = verifyAndCorrectPosition(newLines, c.Anchor, c.StartLine, max(c.StartLine, c.EndLine))
-	c.Drifted = drift != 0
+	c.StartLine, c.EndLine, c.Drifted = verifyAndCorrectPosition(newLines, c.Anchor, c.StartLine, max(c.StartLine, c.EndLine))
 	return c
 }
 
@@ -71,29 +69,29 @@ func abs(x int) int {
 	return x
 }
 
-func verifyAndCorrectPosition(newLines []string, anchor string, lcsStart, lcsEnd int) (start, end, drifted int) {
+func verifyAndCorrectPosition(newLines []string, anchor string, lcsStart, lcsEnd int) (start, end int, drifted bool) {
 	anchorLines := strings.Split(anchor, "\n")
 	anchorLen := len(anchorLines)
 
 	if lcsStart >= 1 && lcsStart+anchorLen-1 <= len(newLines) {
 		candidate := strings.Join(newLines[lcsStart-1:lcsStart+anchorLen-1], "\n")
 		if candidate == anchor {
-			return lcsStart, lcsStart + anchorLen - 1, 0
+			return lcsStart, lcsStart + anchorLen - 1, false
 		}
 		// Edited-but-recognizable: if LCS predicts the same row and the line
 		// is still close enough to the original, treat as anchored. Avoids
 		// false drift when text was appended/trimmed/tweaked in place.
 		if anchorSimilar(candidate, anchor) {
-			return lcsStart, lcsStart + anchorLen - 1, 0
+			return lcsStart, lcsStart + anchorLen - 1, false
 		}
 	}
 
 	found := findAnchorInLines(newLines, anchor, lcsStart)
 	if found > 0 {
-		return found, found + anchorLen - 1, 0
+		return found, found + anchorLen - 1, false
 	}
 
-	return lcsStart, lcsEnd, 1
+	return lcsStart, lcsEnd, true
 }
 
 func anchorSimilar(candidate, anchor string) bool {
@@ -231,6 +229,7 @@ func (s *Session) moveCommentsLocked(f *FileEntry, from string) (moved bool) {
 		return false
 	}
 	if f.roundBaseline {
+		// Also without comments: one added now refers to this text.
 		f.refreshedContent = f.Content
 	}
 	if len(f.Comments) == 0 {

@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -48,7 +47,7 @@ func reviewClosedState(key string) (closedReview, bool) {
 	if err != nil {
 		return closedReview{}, false
 	}
-	if _, err := os.Lstat(filepath.Join(dir, "feedback", "state.json")); err != nil {
+	if _, err := os.Lstat(feedback.JournalPath(dir)); err != nil {
 		return closedReview{}, false
 	}
 	store, err := feedback.Open(dir)

@@ -85,10 +85,7 @@ func (r *placementReview) expect(step, id string, line int, drifted bool) {
 
 func newPlacementReview(t *testing.T, mode, path string, others int, text string) *placementReview {
 	t.Helper()
-	dir := initTestRepo(t)
-	t.Chdir(dir)
-	setHome(t, t.TempDir())
-	gitT(t, dir, "checkout", "-b", "feature")
+	dir := newFeatureRepo(t)
 	r := &placementReview{t: t, path: path, file: filepath.Join(dir, path)}
 	for i := range others {
 		writeFile(t, filepath.Join(dir, fmt.Sprintf("a%02d.go", i)), "x\n")

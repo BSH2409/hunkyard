@@ -390,10 +390,7 @@ func TestCommitRangeRemainsAvailableWithGitFilters(t *testing.T) {
 }
 
 func TestNewBinaryFileWithoutAKnownExtensionHasNoLines(t *testing.T) {
-	dir := initTestRepo(t)
-	t.Chdir(dir)
-	setHome(t, t.TempDir())
-	gitT(t, dir, "checkout", "-b", "feature")
+	dir := newFeatureRepo(t)
 	const program = "\x7fELF\x00\x01\nlooks\nlike\nlines\n"
 	const count = lazyFileThreshold + 3
 	writeFile(t, filepath.Join(dir, "committed"), program)
@@ -416,12 +413,7 @@ func TestNewBinaryFileWithoutAKnownExtensionHasNoLines(t *testing.T) {
 			}
 		}
 	}
-	s, err := NewGitSession(&vcs.GitVCS{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.ReviewDir = filepath.Join(t.TempDir(), "review")
-	t.Cleanup(s.QuiesceForTest)
+	s := openGitSession(t)
 	check("the review", s.GetSessionInfo().Files, count)
 	check("Unstaged", s.GetSessionInfoScoped(context.Background(), "unstaged", "").Files, count-2)
 	check("Staged", s.GetSessionInfoScoped(context.Background(), "staged", "").Files, 1)

@@ -157,12 +157,7 @@ func TestRefreshKeepsStartingCommitOnDefaultBranch(t *testing.T) {
 	t.Cleanup(resetDefaultBranch)
 	start := gitT(t, dir, "rev-parse", "HEAD")
 	writeFile(t, filepath.Join(dir, "a.go"), "package a\n\nfunc A() {}\n")
-	sess, err := NewGitSession(&vcs.GitVCS{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sess.ReviewDir = filepath.Join(t.TempDir(), "review")
-	t.Cleanup(sess.QuiesceForTest)
+	sess := openGitSession(t)
 	if _, ok := sess.AddComment("a.go", 3, 3, "", "why?", "", ""); !ok {
 		t.Fatal("comment rejected")
 	}

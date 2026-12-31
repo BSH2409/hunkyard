@@ -160,7 +160,7 @@ func tallyPublishedComments(folder string, t *reviewTally, out *ReviewInsights) 
 			Batch feedback.Batch `json:"batch"`
 		} `json:"publications"`
 	}
-	data, err := os.ReadFile(filepath.Join(folder, "feedback", "state.json"))
+	data, err := os.ReadFile(feedback.JournalPath(folder))
 	if err != nil || json.Unmarshal(data, &state) != nil {
 		return
 	}
@@ -211,7 +211,7 @@ func capturedObservations(folder string) []string {
 			} `json:"outcome"`
 		} `json:"preferences"`
 	}
-	data, err := os.ReadFile(filepath.Join(folder, "feedback", "state.json"))
+	data, err := os.ReadFile(feedback.JournalPath(folder))
 	if err != nil || json.Unmarshal(data, &state) != nil {
 		return nil
 	}

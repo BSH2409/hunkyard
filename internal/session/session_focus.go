@@ -477,9 +477,7 @@ func (s *Session) buildFilesForFocus(f Focus, v vcs.VCS, repoRoot string) ([]*Fi
 			if readErr != nil {
 				return nil, "", fmt.Errorf("read %s at %s: %w", fc.Path, f.HeadSHA, readErr)
 			}
-			fe.Content = string(data)
-			fe.FileHash = fileHash(data)
-			fe.FileType = fileTypeOf(fc.Path, fe.Content)
+			fe.setText(data, fileHash(data))
 		}
 		switch {
 		case fe.FileType == "binary":

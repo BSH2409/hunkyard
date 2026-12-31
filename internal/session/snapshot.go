@@ -14,6 +14,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
+const reviewSnapshotsDirName = "review-snapshots"
+
 type ReviewSnapshotFile struct {
 	Path        string         `json:"path"`
 	OldPath     string         `json:"old_path,omitempty"`
@@ -245,7 +247,7 @@ func SaveReviewSnapshot(reviewDir string, snapshot ReviewSnapshot) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(reviewDir, "review-snapshots")
+	dir := filepath.Join(reviewDir, reviewSnapshotsDirName)
 	for _, parent := range []string{reviewDir, dir} {
 		info, err := os.Lstat(parent)
 		if os.IsNotExist(err) && parent == dir {
@@ -285,7 +287,7 @@ func LoadReviewSnapshot(reviewDir, id string) (ReviewSnapshot, error) {
 	if !reviewSnapshotIDPattern.MatchString(id) {
 		return snapshot, fmt.Errorf("invalid review snapshot identity")
 	}
-	data, err := os.ReadFile(filepath.Join(reviewDir, "review-snapshots", id+".json"))
+	data, err := os.ReadFile(filepath.Join(reviewDir, reviewSnapshotsDirName, id+".json"))
 	if err != nil {
 		return snapshot, err
 	}
