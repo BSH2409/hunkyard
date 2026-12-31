@@ -2,13 +2,15 @@ package yardtui
 
 import (
 	"reflect"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 	"github.com/BSH2409/hunkyard/internal/termui"
+	"github.com/rivo/uniseg"
 )
 
 func packInventory() preferences.Inventory {
@@ -89,20 +91,56 @@ func TestPackActions(t *testing.T) {
 	}
 }
 
+// Terminals disagree on how far emoji such as "🗄️" and "#️⃣" move the cursor:
+// one cell in macOS Terminal, two in most others.
 func TestPackDividerWithEmoji(t *testing.T) {
 	inventory := packInventory()
 	inventory.Packs[1].Emoji = "#️⃣"
 	m, _ := press(NewModel(inventory), keys("3"))
-	emojiCells := strings.NewReplacer("🧱", "xx", "#️⃣", "xx")
-	for _, ln := range plainScreen(m.View(262, 15)) {
-		prefix, _, found := strings.Cut(ln, "│")
-		if !found {
-			continue
+	for _, emojiCells := range []int{1, 2} {
+		dividers := 0
+		for _, line := range m.View(262, 15) {
+			column, found := columnOf(line, "│", emojiCells)
+			if !found {
+				continue
+			}
+			dividers++
+			if column != 130 {
+				t.Errorf("emoji of %d cells: divider at column %d, want 130: %q", emojiCells, column, line)
+			}
 		}
-		if column := utf8.RuneCountInString(emojiCells.Replace(prefix)); column != 130 {
-			t.Errorf("divider at column %d, want 130: %q", column, ln)
+		if dividers == 0 {
+			t.Error("no divider")
 		}
 	}
+}
+
+var cursorOrStyle = regexp.MustCompile(`^\x1b\[(\d*)([A-Za-z])`)
+
+// columnOf plays the line on a terminal that moves emojiCells for an emoji and
+// returns where text starts, counted from 0.
+func columnOf(line, text string, emojiCells int) (column int, found bool) {
+	for line != "" {
+		if escape := cursorOrStyle.FindStringSubmatch(line); escape != nil {
+			if escape[2] == "G" {
+				column, _ = strconv.Atoi(escape[1])
+				column--
+			}
+			line = line[len(escape[0]):]
+			continue
+		}
+		if strings.HasPrefix(line, text) {
+			return column, true
+		}
+		cluster, rest, _, _ := uniseg.FirstGraphemeClusterInString(line, -1)
+		if cluster == "🧱" || cluster == "#️⃣" {
+			column += emojiCells
+		} else {
+			column++
+		}
+		line = rest
+	}
+	return 0, false
 }
 
 func TestPackMenuStaysVisibleAfterEnter(t *testing.T) {

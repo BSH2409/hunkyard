@@ -1,10 +1,12 @@
 package termui
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 )
@@ -192,9 +194,10 @@ func Pad(ln Line, width int) Line {
 	return append(slices.Clone(clipped), Span{Text: strings.Repeat(" ", width-LineWidth(clipped))})
 }
 
+// Render expects the line to start in the first column.
 func Render(ln Line, color bool) string {
 	var b strings.Builder
-	open, styled := "", false
+	open, styled, column := "", false, 0
 	for _, s := range ln {
 		attr := s.Attr
 		if !color {
@@ -207,12 +210,32 @@ func Render(ln Line, color bool) string {
 			b.WriteString(attr)
 			open, styled = attr, styled || attr != ""
 		}
-		b.WriteString(printable(s.Text))
+		column = writeCells(&b, s.Text, column)
 	}
 	if styled && !strings.HasSuffix(b.String(), AttrReset) {
 		b.WriteString(AttrReset)
 	}
 	return b.String()
+}
+
+// writeCells returns the column after text. Terminals disagree on how far some
+// emoji move the cursor (macOS Terminal: one cell for "🗄️"), so the cursor is
+// placed after each emoji. The spaces under it carry the style to a cell
+// the terminal would skip.
+func writeCells(b *strings.Builder, text string, column int) int {
+	clusters := uniseg.NewGraphemes(text)
+	for clusters.Next() {
+		cluster := clusters.Str()
+		width := clusterWidth(cluster, clusters.Width())
+		first, size := utf8.DecodeRuneInString(cluster)
+		if isEmoji := first >= 0x1F000 || size < len(cluster); isEmoji && width > 1 && !unicode.IsControl(first) {
+			fmt.Fprintf(b, "%s\033[%dG%s\033[%dG", strings.Repeat(" ", width), column+1, cluster, column+width+1)
+		} else {
+			b.WriteString(printable(cluster))
+		}
+		column += width
+	}
+	return column
 }
 
 func Plural(count int, noun string) string {

@@ -1,15 +1,28 @@
-// Width is counted in characters (code points), as the hunkyard-tui mod's model
-// does.
-
 import type { Click, Line, Region } from '../types'
 
-export const widthOf = (text: string) => [...text].length
+const graphemes = new Intl.Segmenter()
+const WIDE = /\p{Emoji_Presentation}|\uFE0F|\u20E3|[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u3000-\u303E\uFF01-\uFF60]/u
+
+const clustersOf = (text: string) => Array.from(graphemes.segment(text), ({ segment }) => segment)
+const cellsOf = (cluster: string) => (WIDE.test(cluster) ? 2 : 1)
+
+// Width is counted in terminal cells.
+export const widthOf = (text: string) => clustersOf(text).reduce((width, cluster) => width + cellsOf(cluster), 0)
+
+function cut(text: string, width: number): string {
+  let head = ''
+  for (const cluster of clustersOf(text)) {
+    width -= cellsOf(cluster)
+    if (width < 0) break
+    head += cluster
+  }
+  return head
+}
 
 export function fit(text: string, width: number): string {
-  const chars = [...text]
-  if (chars.length <= width) return text
-  if (width <= 1) return chars.slice(0, Math.max(0, width)).join('')
-  return chars.slice(0, width - 1).join('') + '…'
+  if (widthOf(text) <= width) return text
+  if (width <= 1) return cut(text, width)
+  return cut(text, width - 1) + '…'
 }
 
 export const padRight = (text: string, width: number) => text + ' '.repeat(Math.max(0, width - widthOf(text)))
@@ -26,23 +39,22 @@ export function wrap(text: string, width: number): string[] {
       continue
     }
     if (current !== '') lines.push(current)
-    let rest = [...word]
-    while (rest.length > room) {
-      lines.push(rest.slice(0, room).join(''))
-      rest = rest.slice(room)
-    }
-    current = rest.join('')
+    const parts = hardWrap(word, room)
+    current = parts.pop()!
+    lines.push(...parts)
   }
   if (current !== '') lines.push(current)
   return lines
 }
 
 export function hardWrap(text: string, width: number): string[] {
-  const chars = [...text]
-  const room = Math.max(1, width)
   const lines: string[] = []
-  for (let at = 0; at < chars.length; at += room) lines.push(chars.slice(at, at + room).join(''))
-  return lines.length > 0 ? lines : ['']
+  while (widthOf(text) > Math.max(1, width)) {
+    const head = cut(text, width) || clustersOf(text)[0]!
+    lines.push(head)
+    text = text.slice(head.length)
+  }
+  return text === '' && lines.length > 0 ? lines : [...lines, text]
 }
 
 export const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
