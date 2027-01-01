@@ -54,7 +54,7 @@ func splitNames(list []byte) []string {
 func (s store) snapshot(repo repository, extra []string) (snapshot, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), snapshotTimeout)
 	defer cancel()
-	taken, isFirst, err := s.record(ctx, repo, extra)
+	taken, isFirst, err := s.takeSnapshot(ctx, repo, extra)
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = tooCostlyError{fmt.Sprintf("a snapshot takes over %d seconds", int(snapshotTimeout.Seconds()))}
 	}
@@ -70,7 +70,7 @@ func (s store) snapshot(repo repository, extra []string) (snapshot, error) {
 	return taken, err
 }
 
-func (s store) record(ctx context.Context, repo repository, extra []string) (taken snapshot, isFirst bool, err error) {
+func (s store) takeSnapshot(ctx context.Context, repo repository, extra []string) (taken snapshot, isFirst bool, err error) {
 	if isFirst, err = s.createGitFolder(ctx, repo); err != nil {
 		return snapshot{}, isFirst, err
 	}

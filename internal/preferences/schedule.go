@@ -11,7 +11,8 @@ import (
 const (
 	JobMaintenance  = "maintenance"
 	JobPolish       = "polish"
-	JobRuleLearning = "rule-learning"
+	jobRuleLearning = "rule-learning"
+	jobGrading      = "grading"
 )
 
 const (
@@ -75,7 +76,7 @@ func (s *Store) maintenanceTiming(pending int, p config.PreferencesMaintenance) 
 		timing.State, timing.Next = timingOff, "off"
 	case pending == 0:
 		timing.State, timing.Next = timingIdle, "idle"
-	case readJSONFile(s.dataPath("state.json"))["last_success_local_date"] != local.Format("2006-01-02"):
+	case !s.maintainedToday(now):
 		timing.State, timing.Next = timingDue, "due now"
 	default:
 		midnight := time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, local.Location())
@@ -102,6 +103,12 @@ func (s *Store) polishTiming(p config.PreferencesMaintenance) jobTiming {
 		timing.State, timing.At = timingScheduled, run.NextPolishAt
 	}
 	return timing
+}
+
+func localDate(t time.Time) string { return t.Local().Format(time.DateOnly) }
+
+func (s *Store) maintainedToday(now time.Time) bool {
+	return readJSONFile(s.dataPath("state.json"))["last_success_local_date"] == localDate(now)
 }
 
 func inHours(wait time.Duration) string {
@@ -154,7 +161,7 @@ func (s *Store) StartAutoRun(p config.PreferencesMaintenance, job string) map[st
 	case p.Host == "":
 		result["status"], result["reason"] = RunDisabled, "no_maintenance_host"
 		return result
-	case s.jobRunning(JobMaintenance) || s.jobRunning(JobPolish) || s.jobRunning(JobRuleLearning):
+	case s.jobRunning(JobMaintenance) || s.jobRunning(JobPolish) || s.jobRunning(jobRuleLearning):
 		result["status"] = RunAlreadyRunning
 		return result
 	}
@@ -162,7 +169,7 @@ func (s *Store) StartAutoRun(p config.PreferencesMaintenance, job string) map[st
 	if job == JobPolish {
 		flag = "--polish-now"
 	}
-	log, err := s.startAutoMaintenance(flag, "--trigger", "background")
+	log, err := s.startAutoJobs(flag, "--trigger", "background")
 	if err != nil {
 		result["status"], result["error_class"] = "failed", "start_failed"
 		return result
@@ -171,7 +178,7 @@ func (s *Store) StartAutoRun(p config.PreferencesMaintenance, job string) map[st
 	return result
 }
 
-func (s *Store) startAutoMaintenance(extra ...string) (string, error) {
+func (s *Store) startAutoJobs(extra ...string) (string, error) {
 	binary, err := os.Executable()
 	if err != nil {
 		return "", err

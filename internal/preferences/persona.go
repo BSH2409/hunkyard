@@ -13,6 +13,10 @@ const personaHeader = generatedHeader + "\n<!-- Defaults only: current user inst
 const coreBudgetTokens = 600
 
 func estimatedTokens(text string) int { return (len(text) + 3) / 4 }
+
+// isActiveRule is false for a rule that no agent gets.
+func isActiveRule(r rule) bool { return r["status"] == "active" || r["status"] == "core" }
+
 func isCoreRule(r rule) bool {
 	return r["status"] == "core" || importedDefault(r) && r["load_tier"] == "core"
 }
@@ -55,7 +59,7 @@ func rendererPrecedence(r rule) []string {
 func renderPersona(rules []rule) (map[string]string, map[string]any) {
 	active := []rule{}
 	for _, r := range rules {
-		if r["status"] == "active" || r["status"] == "core" {
+		if isActiveRule(r) {
 			active = append(active, r)
 		}
 	}

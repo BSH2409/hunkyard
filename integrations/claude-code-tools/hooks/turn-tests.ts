@@ -1,18 +1,18 @@
 import type { EngineInterface } from 'claude-code'
 
-import { type HookReply, askTools } from './tool-hooks'
+import { type HookReply, runToolsHook } from './tool-hooks'
 
 /** Without tests to run, the hook answers well before this. */
 const STATUS_AFTER_MS = 1000
 
 /** The status text stands under the prompt while the test command runs. */
-export async function askAfterTurn($: EngineInterface, bin: string, input: Record<string, unknown>): Promise<HookReply> {
+export async function runTestsAfterTurn($: EngineInterface, input: Record<string, unknown>): Promise<HookReply> {
   let isShown = false
   const status = $.clock.after(STATUS_AFTER_MS, () => {
     isShown = true
     $.ui.status('running tests…')
   })
-  const reply = await askTools($, bin, 'Stop', input)
+  const reply = await runToolsHook($, 'Stop', input)
   status.cancel()
   if (isShown) $.ui.status(undefined)
   return reply

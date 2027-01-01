@@ -9,9 +9,9 @@ const FRAME_MS = 100
 const FRESH_MS = 5000
 
 let playing: { motion: Motion; frame: number; line: string } | null = null
-let lastSignal = 0
+let lastSignalAt = 0
 
-let outdated = ''
+let outdatedLine = ''
 
 function play($: EngineInterface, motion: Motion) {
   const animation = { motion, frame: 0, line: '' }
@@ -23,7 +23,7 @@ function play($: EngineInterface, motion: Motion) {
       $.clock.after(FRAME_MS, step)
     } else {
       playing = null
-      outdated = motion === 'tick' ? animation.line : ''
+      outdatedLine = motion === 'tick' ? animation.line : ''
     }
     $.ui.invalidate('ui.render')
   }
@@ -40,8 +40,8 @@ export async function playSignal($: EngineInterface, signalDir: string, session:
     return
   }
   const signal = parseSignal(text)
-  if (!signal || signal.at <= lastSignal) return
-  lastSignal = signal.at
+  if (!signal || signal.at <= lastSignalAt) return
+  lastSignalAt = signal.at
   if ((await $.clock.now()) - signal.at < FRESH_MS) play($, signal.motion)
 }
 
@@ -70,7 +70,7 @@ export function addStatuslineAnimation(on: On, signalDir: string) {
   on('ui.render', { component: 'StatusLine' }, ($, e, next) => {
     const text = e.props.text ?? ''
     if (!playing) {
-      return next(text !== '' && text === outdated ? { ...e, props: { ...e.props, text: settledOf(text, 'tick') } } : e)
+      return next(text !== '' && text === outdatedLine ? { ...e, props: { ...e.props, text: settledOf(text, 'tick') } } : e)
     }
     playing.line ||= text
     return next({ ...e, props: { ...e.props, text: frameOf(playing.line, playing.motion, playing.frame) } })

@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
@@ -16,9 +15,7 @@ func interviewed(t *testing.T, host tools.Host) (say func(prompt string) string,
 	home := t.TempDir()
 	testutil.SetHome(t, home)
 	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
-	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"restate_prompt_words":40}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	setGlobalConfig(t, `{"restate_prompt_words":40}`)
 	if err := tools.Switch(tools.File(home), host, tools.DevilsAdvocate, true); err != nil {
 		t.Fatal(err)
 	}

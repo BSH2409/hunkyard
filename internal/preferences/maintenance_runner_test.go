@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 func storeWithPending(t *testing.T) *Store {
@@ -138,12 +138,8 @@ func TestMaintenanceArgv(t *testing.T) {
 
 func writeGlobalConfig(t *testing.T, body string) {
 	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	if err := os.WriteFile(filepath.Join(home, ".hunkyard.config.json"), []byte(body), 0600); err != nil {
-		t.Fatal(err)
-	}
+	testutil.SetHome(t, t.TempDir())
+	setGlobalConfig(t, body)
 }
 
 func TestSessionStartStartsMaintenanceWhenDue(t *testing.T) {

@@ -48,17 +48,6 @@ Options:
 
 To review a folder named notify, use hunkyard ./notify.`
 
-const toolsNotifyUsage = `Usage: hunkyard tools notify [URL | --clear]
-
-Set the chat webhook that hunkyard notify posts to, and switch Notify on. A test
-message goes there first. Quote the URL. Without one, show which host is set, or
-how to get a webhook in Google Chat. --clear removes it.
-
-Any other webhook that accepts {"text": "…"} works too, without the layout and
-the threads.`
-
-var errToolsNotifyUsage = errors.New("unknown arguments")
-
 func runNotify(args []string) {
 	parser := flag.NewFlagSet("notify", flag.ContinueOnError)
 	parser.SetOutput(io.Discard)
@@ -68,20 +57,14 @@ func runNotify(args []string) {
 		clicmd.ExitCode(2)
 	}
 	home, err := os.UserHomeDir()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(err)
 	// notifyFrom reports a file that cannot be read.
 	switches, _ := tools.Read(tools.File(home))
 	if ago, isHere := userActiveAgo(time.Now(), time.Duration(switches.Number(tools.NotifyQuietMinutes))*time.Minute); isHere {
 		fmt.Printf("Not sent: the user was active in this session %s ago, so tell them there\n", ago.Round(time.Second))
 		return
 	}
-	if err := notifyFrom(home, os.Stdin, webhook.Kind(*kind)); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(notifyFrom(home, os.Stdin, webhook.Kind(*kind)))
 	fmt.Println("Sending in the background")
 }
 
@@ -130,7 +113,7 @@ func startNotification(home, cwd string, message webhook.Message) error {
 	case !switches.IsOn(tools.Claude, tools.Notify):
 		return errors.New("notify is off. The user can switch it on: hunkyard tools on notify")
 	}
-	encoded, err := json.Marshal(fromSession(cwd, message))
+	encoded, err := json.Marshal(withOrigin(cwd, message))
 	if err != nil {
 		return err
 	}
@@ -195,7 +178,7 @@ func takeNotifyFailure(home string) string {
 	return string(failure)
 }
 
-func fromSession(cwd string, message webhook.Message) webhook.Message {
+func withOrigin(cwd string, message webhook.Message) webhook.Message {
 	message.Project, message.Branch = projectOf(cwd)
 	message.Thread = feedback.LaunchingSession()
 	return message
@@ -209,66 +192,4 @@ func projectOf(cwd string) (name, branch string) {
 	}
 	current, _ := exec.Command("git", "-C", cwd, "branch", "--show-current").Output()
 	return strings.TrimSuffix(filepath.Base(strings.TrimSuffix(strings.TrimSpace(string(common)), "/.git")), ".git"), strings.TrimSpace(string(current))
-}
-
-func runToolsNotify(args []string) {
-	home, err := os.UserHomeDir()
-	if err == nil {
-		err = toolsNotify(os.Stdout, home, args)
-	}
-	switch {
-	case errors.Is(err, errToolsNotifyUsage):
-		fmt.Fprintln(os.Stderr, toolsNotifyUsage)
-		clicmd.ExitCode(2)
-	case err != nil:
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
-}
-
-func toolsNotify(stdout io.Writer, home string, args []string) error {
-	switch {
-	case len(args) == 0:
-		switches, err := tools.Read(tools.File(home))
-		if err != nil {
-			return err
-		}
-		if switches.Webhook == "" {
-			fmt.Fprintln(stdout, "No webhook is set. In Google Chat:")
-			for i, step := range append(webhook.GoogleChatSteps, "Run: hunkyard tools notify 'URL'") {
-				fmt.Fprintf(stdout, "  %d. %s\n", i+1, step)
-			}
-			return nil
-		}
-		fmt.Fprintln(stdout, "Messages go to a webhook on "+webhook.Host(switches.Webhook))
-		if failure := takeNotifyFailure(home); failure != "" {
-			fmt.Fprintln(stdout, failure)
-		}
-		return nil
-	case len(args) == 1 && args[0] == "--clear":
-		return tools.SetWebhook(tools.File(home), "")
-	case len(args) == 1 && !strings.HasPrefix(args[0], "-"):
-		if err := setWebhook(home, args[0]); err != nil {
-			return err
-		}
-		fmt.Fprintln(stdout, "Sent a test message. Claude Code can now message you there.")
-		return nil
-	}
-	return errToolsNotifyUsage
-}
-
-// setWebhook keeps an address only once it has taken a message.
-func setWebhook(home, address string) error {
-	address = strings.TrimSpace(address)
-	test := webhook.Message{Kind: webhook.Done, Title: "Notify is set up", Sections: []webhook.Section{
-		{Heading: "What comes here", Text: "Claude Code messages you here when it needs your answer, and when long work has finished or failed."},
-		{Heading: "Turn it off", Text: "`hunkyard tools off notify`"},
-	}}
-	if err := webhook.Send(address, test); err != nil {
-		return err
-	}
-	if err := tools.SetWebhook(tools.File(home), address); err != nil {
-		return err
-	}
-	return switchClaudeTool(home, tools.Notify, true)
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/shellscript"
 	"github.com/BSH2409/hunkyard/internal/tools"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
@@ -34,9 +35,9 @@ type Changes struct {
 	Problem            string
 }
 
-// CurrentChanges leaves the process in the root of the folder's repository,
-// because vcs works on the current directory.
-func CurrentChanges(folder string) Changes {
+// EnterRepository returns what changed in the folder's repository. It leaves the process in its
+// root, because vcs works on the current directory.
+func EnterRepository(folder string) Changes {
 	root, err := repositoryRoot(folder)
 	if err == nil {
 		err = os.Chdir(root)
@@ -92,10 +93,10 @@ func DeleteExpired(home string, now time.Time) error {
 
 func handoffFolder(home string) string { return filepath.Join(home, ".hunkyard", "handoffs") }
 
-var outsideFileNames = regexp.MustCompile(`[^A-Za-z0-9._]+`)
+var unsafeFileNameCharacters = regexp.MustCompile(`[^A-Za-z0-9._]+`)
 
 func fileName(session Session, now time.Time) string {
-	folder := outsideFileNames.ReplaceAllString(filepath.Base(session.Folder), "-")
+	folder := unsafeFileNameCharacters.ReplaceAllString(filepath.Base(session.Folder), "-")
 	folder = strings.Trim(folder[:min(len(folder), folderNameLength)], "-.")
 	// The end of an ID is random; a Codex ID starts with the time.
 	id := session.ID[max(0, len(session.ID)-shortIDLength):]
@@ -179,7 +180,7 @@ func startCommand(goos, home string, target tools.Host, folder, file string) str
 	if inHome, isInHome := strings.CutPrefix(file, home+"/"); isInHome {
 		file = "~/" + inHome
 	}
-	command := string(target) + " " + shellQuote("Continue from "+file)
+	command := string(target) + " " + shellscript.Quote("Continue from "+file)
 	if folder != "" {
 		command = "cd " + shellPath(home, folder) + " && " + command
 	}
@@ -187,8 +188,6 @@ func startCommand(goos, home string, target tools.Host, folder, file string) str
 }
 
 func powershellQuote(text string) string { return "'" + strings.ReplaceAll(text, "'", "''") + "'" }
-
-func shellQuote(text string) string { return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'" }
 
 var plainPath = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
 
@@ -204,5 +203,5 @@ func shellPath(home, path string) string {
 	if plainPath.MatchString(path) {
 		return prefix + path
 	}
-	return prefix + shellQuote(path)
+	return prefix + shellscript.Quote(path)
 }

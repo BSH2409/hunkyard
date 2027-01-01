@@ -1,6 +1,6 @@
 import type { EngineInterface, On, SessionUsage } from 'claude-code'
 
-import { isRecord } from './hunkyard'
+import { isRecord } from '../yard/hooks/json'
 import { isOn, isOptionOn } from './switches'
 
 type Measured = Pick<SessionUsage, 'context' | 'rateLimits' | 'cost'>

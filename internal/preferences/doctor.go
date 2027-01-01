@@ -115,7 +115,7 @@ func (s *Store) doctor() []DoctorCheck {
 
 func (s *Store) inactiveGuardsDetail() string {
 	names := []string{}
-	for _, g := range s.guardsWithoutActiveRule() {
+	for _, g := range s.guardsOffByAccident(s.loadGuards()) {
 		names = append(names, fmt.Sprintf("%s (%s, rule %s)", g.ID, g.Kind, g.RuleID))
 	}
 	if len(names) == 0 {

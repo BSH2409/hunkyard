@@ -21,7 +21,7 @@ func attempt(t *testing.T, home string, change func(*toolhooks.Call)) *toolhooks
 	if change != nil {
 		change(&call)
 	}
-	reply, err := Deny(home, call, secretCommand, "discards uncommitted changes in 4 files")
+	reply, err := DenyUnlessAllowed(home, call, secretCommand, "discards uncommitted changes in 4 files")
 	if err != nil {
 		t.Fatal(err)
 	}

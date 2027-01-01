@@ -9,13 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"slices"
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/detached"
 	"github.com/BSH2409/hunkyard/internal/reviewrequests"
+	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
@@ -31,9 +30,9 @@ func runReviewRequestsPoll([]string) {
 	if err != nil {
 		failReviewRequests(err)
 	}
-	second := time.Now().Add(reviewrequests.PollInterval)
+	secondPollAt := time.Now().Add(reviewrequests.PollInterval)
 	err = pollReviewRequests(home)
-	time.Sleep(time.Until(second))
+	time.Sleep(time.Until(secondPollAt))
 	if err = errors.Join(err, pollReviewRequests(home)); err != nil {
 		failReviewRequests(err)
 	}
@@ -94,13 +93,16 @@ func switchReviewRequests(home string, on bool) error {
 	if err != nil {
 		return err
 	}
-	executable, err := reviewRequestsReady(switches)
+	if err := checkReviewRequestsSetup(switches); err != nil {
+		return err
+	}
+	executable, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	// Switching on what is on already must not skip the requests of today.
 	if !switches.IsOn(tools.Claude, tools.ReviewRequests) {
-		if err := reviewrequests.Begin(home, switches.List(tools.ReviewAccounts), time.Now()); err != nil {
+		if err := reviewrequests.CountFrom(home, switches.List(tools.ReviewAccounts), time.Now()); err != nil {
 			return err
 		}
 	}
@@ -110,15 +112,15 @@ func switchReviewRequests(home string, on bool) error {
 	return tools.Switch(path, tools.Claude, tools.ReviewRequests, true)
 }
 
-// reviewRequestsReady names the first thing that is missing and how to get it.
-func reviewRequestsReady(switches tools.Switches) (executable string, err error) {
+// checkReviewRequestsSetup names the first thing that is missing and how to get it.
+func checkReviewRequestsSetup(switches tools.Switches) error {
 	switch {
 	case switches.Webhook == "":
-		return "", errors.New("set the chat that gets the messages first: hunkyard tools notify URL")
+		return errors.New("set the chat that gets the messages first: hunkyard tools notify URL")
 	case len(switches.List(tools.ReviewAccounts)) == 0:
-		return "", errors.New("set your GitHub logins first: hunkyard tools set review-requests.accounts 'octocat, octocat-work'")
+		return errors.New("set your GitHub logins first: hunkyard tools set review-requests.accounts 'octocat, octocat-work'")
 	case len(switches.List(tools.ReviewRepositories)) == 0:
-		return "", errors.New("set the repositories first: hunkyard tools set review-requests.repositories 'my-company/*'")
+		return errors.New("set the repositories first: hunkyard tools set review-requests.repositories 'my-company/*'")
 	}
 	host := switches.Option(tools.ReviewAgent)
 	for _, needed := range []struct{ program, help string }{
@@ -127,15 +129,15 @@ func reviewRequestsReady(switches tools.Switches) (executable string, err error)
 		{"crontab", "install cron: it runs the check every 30 seconds"},
 	} {
 		if _, err := exec.LookPath(needed.program); err != nil {
-			return "", fmt.Errorf("%s is not on PATH: %s", needed.program, needed.help)
+			return fmt.Errorf("%s is not on PATH: %s", needed.program, needed.help)
 		}
 	}
 	for _, login := range switches.List(tools.ReviewAccounts) {
 		if err := reviewrequests.CheckLogin(context.Background(), login); err != nil {
-			return "", fmt.Errorf("gh is not signed in as %s. Run: gh auth login", login)
+			return fmt.Errorf("gh is not signed in as %s. Run: gh auth login", login)
 		}
 	}
-	return os.Executable()
+	return nil
 }
 
 func runToolsReviews(args []string) {
@@ -143,19 +145,12 @@ func runToolsReviews(args []string) {
 	if err == nil {
 		err = toolsReviews(os.Stdout, home, args)
 	}
-	switch {
-	case errors.Is(err, errToolsSetUsage):
-		fmt.Fprintln(os.Stderr, toolsReviewsUsage)
-		clicmd.ExitCode(2)
-	case err != nil:
-		fmt.Fprintln(os.Stderr, err)
-		clicmd.ExitCode(1)
-	}
+	clicmd.Exit(err)
 }
 
 func toolsReviews(stdout io.Writer, home string, args []string) error {
 	if len(args) > 1 || len(args) == 1 && !slices.Contains([]string{"--json", "--clear"}, args[0]) {
-		return errToolsSetUsage
+		return toolsUsageError(toolsReviewsUsage)
 	}
 	if slices.Contains(args, "--clear") {
 		if err := reviewrequests.Clear(home, time.Now()); err != nil {
@@ -179,18 +174,15 @@ func toolsReviews(stdout io.Writer, home string, args []string) error {
 	if len(records) == 0 {
 		fmt.Fprintln(stdout, "No review requests yet.")
 	}
+	name := func(record reviewrequests.Record) string {
+		return fmt.Sprintf("%s#%d", record.Repository, record.Number)
+	}
 	width := 0
 	for _, record := range records {
-		width = max(width, len(fmt.Sprintf("%s#%d", record.Repository, record.Number)))
+		width = max(width, len(name(record)))
 	}
 	for _, record := range records {
-		title := strings.Map(func(r rune) rune {
-			if unicode.IsControl(r) {
-				return ' '
-			}
-			return r
-		}, record.Title)
-		fmt.Fprintf(stdout, "%-8s %s  %-*s  %s\n", record.State, record.LastActivity.Local().Format("2006-01-02 15:04"), width, fmt.Sprintf("%s#%d", record.Repository, record.Number), title)
+		fmt.Fprintf(stdout, "%-8s %s  %-*s  %s\n", record.State, record.LastActivity.Local().Format("2006-01-02 15:04"), width, name(record), termui.Printable(record.Title))
 	}
 	fmt.Fprintf(stdout, "\n%.1f MB used in ~/.hunkyard/review-requests\n", float64(size)/(1<<20))
 	return nil

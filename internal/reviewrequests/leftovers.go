@@ -17,20 +17,20 @@ const (
 	leftoverNames  = 150
 	leftoverPlaces = 6
 	// A name that stands in more places than this is a common word, such as execute.
-	commonName      = 40
-	searchedFile    = 1_000_000
-	leftoverLineCut = 200
+	commonNamePlaces  = 40
+	searchedFileLimit = 1_000_000
+	leftoverLineCut   = 200
 )
 
 var (
 	// Keywords of common languages, and of frameworks that define a name by a call.
 	definition = regexp.MustCompile(`(?:^|[\s(])(?:def(?:\s+self\.)?|func(?:\s+\([^)]*\))?|fun|fn|function\*?|class|module|interface|protocol|struct|enum|trait|record|type|const|let|var|val|scope|attribute|page_action|member_action|collection_action|has_many|has_one|belongs_to|attr_accessor|attr_reader|attr_writer|define_method|alias_method|namespace|task)[\s.(]+[:"']?([A-Za-z_]\w{3,})`)
 	// A method that has modifiers and a return type but no keyword, as in Java and C#.
-	method    = regexp.MustCompile(`^\s*(?:(?:public|private|protected|internal|static|final|abstract|override|virtual|async)\s+)+(?:[\w<>\[\],.?]+\s+)?([A-Za-z_]\w{3,})\s*\(`)
-	constant  = regexp.MustCompile(`^\s*([A-Z][A-Z0-9_]{3,})\s*=`)
-	word      = regexp.MustCompile(`[A-Za-z_]\w{3,}`)
-	prose     = []string{".md", ".txt", ".rst", ".lock", ".svg", ".map"}
-	otherCode = []string{".git", "node_modules", "vendor"}
+	method               = regexp.MustCompile(`^\s*(?:(?:public|private|protected|internal|static|final|abstract|override|virtual|async)\s+)+(?:[\w<>\[\],.?]+\s+)?([A-Za-z_]\w{3,})\s*\(`)
+	constant             = regexp.MustCompile(`^\s*([A-Z][A-Z0-9_]{3,})\s*=`)
+	word                 = regexp.MustCompile(`[A-Za-z_]\w{3,}`)
+	unsearchedExtensions = []string{".md", ".txt", ".rst", ".lock", ".svg", ".map"}
+	unsearchedFolders    = []string{".git", "node_modules", "vendor"}
 )
 
 // leftover is a name whose definition the pull request removes, while other code
@@ -44,7 +44,7 @@ type leftover struct {
 func removedNames(sections map[string]string, files []string) map[string]string {
 	removed, added := map[string]string{}, map[string]bool{}
 	for _, file := range files {
-		if slices.Contains(prose, path.Ext(file)) {
+		if slices.Contains(unsearchedExtensions, path.Ext(file)) {
 			continue
 		}
 		section := sections[file]
@@ -84,7 +84,7 @@ type nameSearch struct {
 	places  map[string][]string
 }
 
-func (s nameSearch) readFile(shown string, text []byte) {
+func (s nameSearch) searchFile(shown string, text []byte) {
 	number := 0
 	for line := range bytes.Lines(text) {
 		number++
@@ -123,7 +123,7 @@ func (s nameSearch) nameIn(text string) string {
 }
 
 func isSearched(info fs.FileInfo) bool {
-	return info.Mode().IsRegular() && info.Size() <= searchedFile && !slices.Contains(prose, path.Ext(info.Name())) && !strings.HasSuffix(info.Name(), ".min.js")
+	return info.Mode().IsRegular() && info.Size() <= searchedFileLimit && !slices.Contains(unsearchedExtensions, path.Ext(info.Name())) && !strings.HasSuffix(info.Name(), ".min.js")
 }
 
 // leftovers searches the whole private copy for the names that the pull request removes.
@@ -137,7 +137,7 @@ func (c checkout) leftovers(sections map[string]string) ([]leftover, error) {
 			return err
 		}
 		if entry.IsDir() {
-			if slices.Contains(otherCode, entry.Name()) {
+			if slices.Contains(unsearchedFolders, entry.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -150,7 +150,7 @@ func (c checkout) leftovers(sections map[string]string) ([]leftover, error) {
 		if err != nil || bytes.IndexByte(text, 0) >= 0 {
 			return err
 		}
-		search.readFile(filepath.ToSlash(strings.TrimPrefix(file, c.folder+string(filepath.Separator))), text)
+		search.searchFile(filepath.ToSlash(strings.TrimPrefix(file, c.folder+string(filepath.Separator))), text)
 		return nil
 	})
 	if err != nil {
@@ -158,7 +158,7 @@ func (c checkout) leftovers(sections map[string]string) ([]leftover, error) {
 	}
 	var left []leftover
 	for name, count := range search.found {
-		if count <= commonName {
+		if count <= commonNamePlaces {
 			left = append(left, leftover{name, search.removed[name], search.places[name]})
 		}
 	}
@@ -169,7 +169,7 @@ func (c checkout) leftovers(sections map[string]string) ([]leftover, error) {
 	return left[:min(len(left), leftoverNames)], nil
 }
 
-func listOf(left []leftover) string {
+func leftoverList(left []leftover) string {
 	var text strings.Builder
 	text.WriteString("# What is removed and still named\n\n")
 	for _, one := range left {

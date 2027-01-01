@@ -96,15 +96,15 @@ func (m Model) confirmSummary(width int) []termui.Line {
 		if rule, ok := m.rule(f.ruleID); ok {
 			directive = rule.Directive
 		}
-		return append([]termui.Line{termui.Plain("Retire this rule?")}, termui.PlainLines(termui.Wrap(directive, width))...)
+		return append([]termui.Line{termui.Plain("Retire this rule?")}, termui.Paragraph(directive, width)...)
 	case formMerge:
-		lines := append([]termui.Line{termui.Plain("Merge " + strconv.Itoa(len(f.members)) + " rules into this one:")}, termui.PlainLines(termui.Wrap(f.directive, width))...)
+		lines := append([]termui.Line{termui.Plain("Merge " + strconv.Itoa(len(f.members)) + " rules into this one:")}, termui.Paragraph(f.directive, width)...)
 		lines = append(lines, exampleLines(f.example, width)...)
 		return append(lines, termui.Labelled("scope", scopeName(f.scope), width)...)
 	case formPolish:
 		return m.polishQuestion(width)
 	}
-	lines := append([]termui.Line{termui.Plain("Create this rule:")}, termui.PlainLines(termui.Wrap(f.directive, width))...)
+	lines := append([]termui.Line{termui.Plain("Create this rule:")}, termui.Paragraph(f.directive, width)...)
 	lines = append(lines, exampleLines(f.example, width)...)
 	lines = append(lines, termui.Labelled("scope", scopeName(f.scope), width)...)
 	return append(lines, termui.Labelled("load", strings.Join(f.checked, ", "), width)...)
@@ -116,7 +116,7 @@ func (m Model) retireBatchSummary(width int) []termui.Line {
 	if skipped := len(m.marks()) - len(f.batch); skipped > 0 {
 		question = "Retire " + strconv.Itoa(len(f.batch)) + " of the " + strconv.Itoa(len(m.marks())) + " marked rules? The others cannot be retired."
 	}
-	lines := termui.PlainLines(termui.Wrap(question, width))
+	lines := termui.Paragraph(question, width)
 	for _, id := range f.batch {
 		if rule, ok := m.markedRule(id); ok {
 			lines = append(lines, termui.Plain(termui.Truncate("· "+termui.Collapsed(rule.Directive), width)))

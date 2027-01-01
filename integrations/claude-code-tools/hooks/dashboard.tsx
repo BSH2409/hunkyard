@@ -1,10 +1,9 @@
 import type { EngineInterface, On, RenderInput } from 'claude-code'
 
-import { openYard } from '../yard/hooks/register'
-import { openHandoff } from './handoff'
-import { isRecord, runHunkyard } from './hunkyard'
+import { isRecord } from '../yard/hooks/json'
+import { runHunkyard } from './hunkyard'
 import { readSwitches } from './switches'
-import { forgetInstalled, installUpdate, updateRows } from './updates'
+import { forgetInstalled, installUpdate, updatesShown } from './updates'
 
 const PANE = 'hunkyard-tools-dashboard'
 const TEST_TEXT = 'Hunkyard copy works'
@@ -28,14 +27,14 @@ let problem = ''
 let switching = ''
 let clipboard: 'untested' | 'asking' | 'failed' = 'untested'
 
-async function runTools($: EngineInterface, bin: string, argv: string[]) {
-  const { failure, reply } = await runHunkyard($, bin, ['tools', ...argv, '--json'], SWITCH_TIMEOUT_MS)
+async function runTools($: EngineInterface, argv: string[]) {
+  const { failure, reply } = await runHunkyard($, ['tools', ...argv, '--json'], SWITCH_TIMEOUT_MS)
   if (isRecord(reply) && Array.isArray(reply.tools)) rows = reply.tools.filter(isRow)
   problem = failure
 }
 
 /** Why tools do not work, once each: every tool of a host has the same reason. */
-const details = () => [...new Set(rows.flatMap(({ claude, codex }) => [claude, codex]).flatMap(({ state, detail }) => (detail && state !== 'built in' ? [detail] : [])))]
+const problemDetails = () => [...new Set(rows.flatMap(({ claude, codex }) => [claude, codex]).flatMap(({ state, detail }) => (detail && state !== 'built in' ? [detail] : [])))]
 
 async function testCopy($: EngineInterface, surface: string) {
   const result = await $.ui.copy({ text: TEST_TEXT, surface: surface as never })
@@ -51,28 +50,14 @@ const hasSwitch = (row: Row, host: Host) => (host === 'codex' ? row.optional_in_
 
 const switchKey = (row: Row, host: Host) => (host === 'codex' ? `${row.id}-codex` : row.id)
 
-/** The review skill's command: its own name, or the one the hunkyard plugin gives it. */
-const SKILL_COMMANDS = ['hunkyard', 'hunkyard:hunkyard']
-
-let isWithoutSkill = false
-
-/** `/hunkyard` belongs to the skill; where nobody installed that, this plugin adds the command. */
-export async function registerToolsCommand($: EngineInterface) {
-  const others = (await $.command.list()).filter(({ plugin }) => plugin !== 'hunkyard-tools')
-  isWithoutSkill = !others.some(({ name }) => SKILL_COMMANDS.includes(name))
-  if (isWithoutSkill) {
-    await $.command.register({ name: 'hunkyard', description: "hunkyard: open Hunkyard's tools or the Yard, or hand off to Codex", argumentHint: 'tools | yard | handoff', immediate: true })
-  }
-}
-
-async function toggle($: EngineInterface, bin: string, switchesFile: string, row: Row, host: Host, surface: string) {
+async function toggle($: EngineInterface, row: Row, host: Host, surface: string) {
   if (switching) return
   const isTurningOn = !isSwitchedOn(row[host])
   switching = switchKey(row, host)
   $.ui.invalidate('ui.render')
-  await runTools($, bin, [isTurningOn ? 'on' : 'off', row.id, ...(host === 'codex' ? ['--host', 'codex'] : [])])
+  await runTools($, [isTurningOn ? 'on' : 'off', row.id, ...(host === 'codex' ? ['--host', 'codex'] : [])])
   switching = ''
-  await readSwitches($, switchesFile)
+  await readSwitches($)
   if (row.id === 'copy' && host === 'claude') {
     clipboard = 'untested'
     if (isTurningOn && !problem) await testCopy($, surface)
@@ -80,7 +65,7 @@ async function toggle($: EngineInterface, bin: string, switchesFile: string, row
   $.ui.invalidate('ui.render')
 }
 
-function HostCell($: EngineInterface, e: RenderInput<'Pane'>, bin: string, switchesFile: string, row: Row, host: Host) {
+function HostCell($: EngineInterface, e: RenderInput<'Pane'>, row: Row, host: Host) {
   const { Button, Text } = $.ui.resolve(e)
   const key = switchKey(row, host)
   if (switching === key) return <Text dimColor>…</Text>
@@ -90,34 +75,28 @@ function HostCell($: EngineInterface, e: RenderInput<'Pane'>, bin: string, switc
       key={key}
       variant={row[host].state === 'on' && !row[host].needs_setup ? 'primary' : undefined}
       label={stateOf(row[host])}
-      onPress={press => toggle($, bin, switchesFile, row, host, press.surface)}
+      onPress={press => toggle($, row, host, press.surface)}
     />
   )
 }
 
-export function addDashboard(on: On, bin: string, switchesFile: string) {
-  for (const command of SKILL_COMMANDS) {
-    on('command.run', { command }, async ($, e, next) => {
-      const word = e.args.trim()
-      if (word === 'yard') return openYard($)
-      if (word === 'handoff') return openHandoff($, bin)
-      if (word !== 'tools') return isWithoutSkill ? { text: 'Use /hunkyard tools, /hunkyard yard or /hunkyard handoff.' } : next(e)
-      clipboard = 'untested'
-      forgetInstalled()
-      await runTools($, bin, [])
-      await $.ui.open({ id: PANE, title: 'Hunkyard tools', focus: true, rows: 16 })
-      $.ui.invalidate('ui.render')
-      return { text: 'Hunkyard tools open.' }
-    })
-  }
+export async function openDashboard($: EngineInterface) {
+  clipboard = 'untested'
+  forgetInstalled()
+  await runTools($, [])
+  await $.ui.open({ id: PANE, title: 'Hunkyard tools', focus: true, rows: 16 })
+  $.ui.invalidate('ui.render')
+  return { text: 'Hunkyard tools open.' }
+}
 
+export function addDashboard(on: On) {
   on('ui.render', { component: 'Pane', requestId: PANE }, ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const answer = (next: typeof clipboard) => () => {
       clipboard = next
       $.ui.invalidate('ui.render')
     }
-    const updates = updateRows()
+    const updates = updatesShown()
     return (
       <Box flexDirection="column">
         <Box flexDirection="row">
@@ -132,11 +111,11 @@ export function addDashboard(on: On, bin: string, switchesFile: string) {
             <Box width={NAME_COLUMNS}>
               <Text>{row.name}</Text>
             </Box>
-            <Box width={CLAUDE_COLUMNS}>{HostCell($, e, bin, switchesFile, row, 'claude')}</Box>
-            {HostCell($, e, bin, switchesFile, row, 'codex')}
+            <Box width={CLAUDE_COLUMNS}>{HostCell($, e, row, 'claude')}</Box>
+            {HostCell($, e, row, 'codex')}
           </Box>
         ))}
-        {details().map(detail => (
+        {problemDetails().map(detail => (
           <Text key={detail} dimColor>
             {detail}
           </Text>
@@ -147,7 +126,7 @@ export function addDashboard(on: On, bin: string, switchesFile: string) {
             {isRunning ? (
               <Text dimColor>Updating…</Text>
             ) : (
-              <Button key={key} variant="primary" label={hasFailed ? 'try again' : 'update'} onPress={() => installUpdate($, bin, key)} />
+              <Button key={key} variant="primary" label={hasFailed ? 'try again' : 'update'} onPress={() => installUpdate($, key)} />
             )}
           </Box>
         ))}

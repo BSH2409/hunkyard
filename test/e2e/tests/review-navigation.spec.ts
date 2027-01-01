@@ -3,11 +3,10 @@ import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { removeDaemonFixture } from './daemon-fixture';
+import { binary, removeDaemonFixture } from './daemon-fixture';
 import { revealFile, treePaths } from './helpers';
 
 let root: string, home: string, daemon: ChildProcess, url: string;
-const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 
 test.beforeAll(async ({ request }) => {
   root = mkdtempSync(path.join(os.tmpdir(), 'hunkyard-nav-'));

@@ -191,7 +191,7 @@ func displacedPackRules(rules []rule, directives map[string]bool) map[string]boo
 // personal rule may not match the prompt.
 func overruledPackRules(rules []rule, repo string) map[string]bool {
 	inPlay := slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
-		return !inScope(r, repo) || r["status"] != "active" && r["status"] != "core"
+		return !inScope(r, repo) || !isActiveRule(r)
 	})
 	return displacedPackRules(inPlay, nil)
 }
@@ -213,7 +213,7 @@ func selectPersona(rules []rule, prompt, repoKey string, options selectionOption
 	active, relevant := []rule{}, []rule{}
 	personalDirectives := map[string]bool{}
 	for _, r := range rules {
-		if !inScope(r, repoKey) || r["status"] != "active" && r["status"] != "core" {
+		if !inScope(r, repoKey) || !isActiveRule(r) {
 			continue
 		}
 		active = append(active, r)

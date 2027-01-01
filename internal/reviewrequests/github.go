@@ -96,6 +96,12 @@ func runGH(ctx context.Context, token string, input []byte, args ...string) ([]b
 		command.Env = append(command.Env, "GH_TOKEN="+token)
 	}
 	command.Stdin = bytes.NewReader(input)
+	return outputOf(command, "gh "+args[0], signedOutFailure)
+}
+
+// outputOf runs a command that talks to GitHub, and tells a lost connection and a
+// missing login from its other failures.
+func outputOf(command *exec.Cmd, name string, signedOut *regexp.Regexp) ([]byte, error) {
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
 	output, err := command.Output()
@@ -106,10 +112,10 @@ func runGH(ctx context.Context, token string, input []byte, args ...string) ([]b
 	switch {
 	case offlineFailure.MatchString(reason):
 		return nil, fmt.Errorf("%w: %s", errOffline, reason)
-	case signedOutFailure.MatchString(reason):
+	case signedOut.MatchString(reason):
 		return nil, fmt.Errorf("%w: %s", errSignedOut, reason)
 	}
-	return nil, fmt.Errorf("gh %s: %w: %s", args[0], err, reason)
+	return nil, fmt.Errorf("%s: %w: %s", name, err, reason)
 }
 
 func (a account) query(ctx context.Context, query string, variables map[string]string, answer any) error {
@@ -396,6 +402,8 @@ func isNamePart(b byte) bool {
 func startsDomain(rest string) bool {
 	return len(rest) > 1 && rest[0] == '.' && isNamePart(rest[1])
 }
+
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 func shortened(text string, limit int) string {
 	characters := []rune(text)

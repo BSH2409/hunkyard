@@ -42,9 +42,9 @@ func copiesIn(t *testing.T, home string) []string {
 }
 
 func TestCopiesHaveALimit(t *testing.T) {
-	previous := copiesLimit
-	copiesLimit = 2500
-	t.Cleanup(func() { copiesLimit = previous })
+	previous := clonesLimit
+	clonesLimit = 2500
+	t.Cleanup(func() { clonesLimit = previous })
 	home := t.TempDir()
 	setNetwork(t, false)
 	for name, age := range map[string]int{"unused": 15, "older": 3, "newer": 2, "newest": 1} {

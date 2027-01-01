@@ -1,7 +1,6 @@
 package reviewrequests
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -37,9 +36,9 @@ type guide struct {
 }
 
 const (
-	guideLimit      = 60_000
-	linkedGuides    = 150
-	checkoutTimeout = 20 * time.Minute
+	oneGuideLimit    = 60_000
+	linkedGuideCount = 150
+	checkoutTimeout  = 20 * time.Minute
 )
 
 var (
@@ -62,24 +61,11 @@ func (g gitCopy) run(ctx context.Context, args ...string) ([]byte, error) {
 	}, args...)
 	command := exec.CommandContext(ctx, "git", args...)
 	command.Env = append(os.Environ(), "GH_TOKEN="+g.token, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
-	var stderr bytes.Buffer
-	command.Stderr = &stderr
-	output, err := command.Output()
-	if err == nil {
-		return output, nil
-	}
-	reason := strings.TrimSpace(stderr.String())
-	switch {
-	case offlineFailure.MatchString(reason):
-		return nil, fmt.Errorf("%w: %s", errOffline, reason)
-	case gitLoginFailure.MatchString(reason):
-		return nil, fmt.Errorf("%w: %s", errSignedOut, reason)
-	}
-	return nil, fmt.Errorf("git: %w: %s", err, reason)
+	return outputOf(command, "git", gitLoginFailure)
 }
 
 func clonePath(home, repository string) string {
-	return filepath.Join(folderIn(home), "clones", strings.ReplaceAll(repository, "/", "__")+".git")
+	return filepath.Join(clonesFolder(home), strings.ReplaceAll(repository, "/", "__")+".git")
 }
 
 func (a account) checkOut(ctx context.Context, home, repository string, pull pullRequest) (copied checkout, err error) {
@@ -105,7 +91,7 @@ func (a account) checkOut(ctx context.Context, home, repository string, pull pul
 	now := time.Now()
 	_ = os.Chtimes(git.clone, now, now)
 
-	checkouts := filepath.Join(folderIn(home), "checkouts")
+	checkouts := checkoutsFolder(home)
 	if err := os.MkdirAll(checkouts, 0o700); err != nil {
 		return checkout{}, err
 	}
@@ -139,9 +125,8 @@ func (a account) checkOut(ctx context.Context, home, repository string, pull pul
 
 func (c checkout) remove() { _ = os.RemoveAll(c.folder) }
 
-// shownLines relies on Git naming the files in the same order as it shows them.
 func shownLines(diff string, files []string) (map[string]map[int]bool, error) {
-	parts := strings.Split("\n"+diff, "\ndiff --git ")[1:]
+	parts := fileDiffs(diff)
 	if len(parts) != len(files) {
 		return nil, fmt.Errorf("the diff has %d files and not %d", len(parts), len(files))
 	}
@@ -170,7 +155,7 @@ func (g gitCopy) guides(ctx context.Context, commit string, files []string) ([]g
 	take := func(name string, isAlways bool) error {
 		text, err := g.run(ctx, "cat-file", "blob", commit+":"+name)
 		delete(unread, name)
-		guides = append(guides, guide{path: name, text: shortened(string(text), guideLimit), isAlways: isAlways})
+		guides = append(guides, guide{path: name, text: shortened(string(text), oneGuideLimit), isAlways: isAlways})
 		return err
 	}
 	for entry := range strings.SplitSeq(string(tree), "\x00") {
@@ -189,7 +174,7 @@ func (g gitCopy) guides(ctx context.Context, commit string, files []string) ([]g
 	}
 	// Guidance is often split up, so that one file only names the others. The loop
 	// also reaches the guides that it adds itself.
-	limit := len(guides) + linkedGuides
+	limit := len(guides) + linkedGuideCount
 	for at := 0; at < len(guides); at++ {
 		for _, name := range guides[at].links() {
 			if !unread[name] || len(guides) == limit {

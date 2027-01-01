@@ -29,7 +29,7 @@ var doctorAgents = []doctorAgent{
 const (
 	checkSkill       = "_skill"
 	checkHooks       = "_hooks"
-	checkTools       = "claude_tools"
+	checkClaudeTools = "claude_tools"
 	checkCodexTools  = "codex_tools"
 	checkStore       = "store"
 	checkMaintenance = "maintenance"
@@ -69,7 +69,7 @@ func (m machineSetup) Checks() doctortui.Report {
 		}
 		add(hookChecks(agent, found)...)
 		if agent.hookHost == "claude" {
-			add(toolsCheck(m.home))
+			add(claudeToolsCheck(m.home))
 		} else {
 			add(codexToolsChecks(m.home)...)
 		}
@@ -191,8 +191,8 @@ func hookChecks(agent doctorAgent, found map[string]preferences.DoctorCheck) []d
 		Detail: "Codex runs a hook only once you trust it, and Hunkyard cannot see whether you did. In Codex, open /hooks and look for the Hunkyard commands."}}
 }
 
-func toolsCheck(home string) doctortui.Check {
-	check := doctortui.Check{ID: checkTools, Agent: "Claude Code", Title: "Hunkyard tools", State: doctortui.Working}
+func claudeToolsCheck(home string) doctortui.Check {
+	check := doctortui.Check{ID: checkClaudeTools, Agent: "Claude Code", Title: "Hunkyard tools", State: doctortui.Working}
 	profile := claudeProfileInUse()
 	_, claudeErr := exec.LookPath("claude")
 	_, switchesErr := tools.Read(tools.File(home))
@@ -214,7 +214,7 @@ func toolsCheck(home string) doctortui.Check {
 
 // codexToolsChecks is empty until a tool is switched on for Codex.
 func codexToolsChecks(home string) []doctortui.Check {
-	switches, _ := tools.Read(tools.File(home)) // toolsCheck reports a file it cannot read
+	switches, _ := tools.Read(tools.File(home)) // claudeToolsCheck reports a file it cannot read
 	if !hasCodexToolOn(switches) {
 		return nil
 	}

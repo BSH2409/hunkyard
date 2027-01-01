@@ -33,14 +33,14 @@ type sessionFile struct {
 func (f sessionFile) id() string {
 	name := strings.TrimSuffix(filepath.Base(f.path), ".jsonl")
 	if f.host == tools.Codex {
-		return codexFileName.ReplaceAllString(name, "")
+		return codexFilePrefix.ReplaceAllString(name, "")
 	}
 	return name
 }
 
 var (
-	sessionID     = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-	codexFileName = regexp.MustCompile(`^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-`)
+	sessionID       = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	codexFilePrefix = regexp.MustCompile(`^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-`)
 )
 
 func Find(home, id string) (Session, error) {
@@ -67,11 +67,11 @@ func Newest(home, folder string) (Session, error) {
 	}
 	files := codexFiles(home)
 	for _, one := range folders {
-		files = append(files, claudeFiles(home, claudeProject(one))...)
+		files = append(files, claudeFiles(home, claudeProjectPattern(one))...)
 	}
 	newestFirst(files)
 	for _, file := range files {
-		startedIn, isInteractive := file.start()
+		startedIn, isInteractive := file.readOpening()
 		if !isInteractive || !slices.Contains(folders, startedIn) {
 			continue
 		}
@@ -103,9 +103,9 @@ func claudeFiles(home, project string) []sessionFile {
 
 const longestClaudeProject = 200
 
-// claudeProject is a pattern for the name Claude Code gives a folder's sessions.
+// claudeProjectPattern is a pattern for the name Claude Code gives a folder's sessions.
 // Different folders can share a name, and a long one ends in a hash.
-func claudeProject(folder string) string {
+func claudeProjectPattern(folder string) string {
 	name := []byte{}
 	for _, unit := range utf16.Encode([]rune(folder)) {
 		character := byte('-')
@@ -146,8 +146,8 @@ func appendSessionFile(files []sessionFile, host tools.Host, path string, entry 
 	return append(files, sessionFile{host, path, info.ModTime()})
 }
 
-// start reads only as far as the first line that names the session's folder.
-func (f sessionFile) start() (folder string, isInteractive bool) {
+// readOpening reads only as far as the first line that names the session's folder.
+func (f sessionFile) readOpening() (folder string, isInteractive bool) {
 	file, err := os.Open(f.path)
 	if err != nil {
 		return "", false

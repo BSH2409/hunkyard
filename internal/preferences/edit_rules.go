@@ -133,7 +133,7 @@ func (s *Store) injectEditRules(response, payload map[string]any) map[string]any
 	for _, r := range s.deliverableRules(current.Rules.rules, cwd, repo) {
 		scope := record(r["scope"])
 		inScope := scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repo
-		active := r["status"] == "active" || r["status"] == "core"
+		active := isActiveRule(r)
 		id := textField(r["id"])
 		held := seen[id]
 		if ranked {

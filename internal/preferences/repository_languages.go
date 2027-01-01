@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,16 +25,7 @@ func repositoryLanguages(cwd string) []string {
 	if cwd == "" {
 		return nil
 	}
-	root := cwd
-	for dir := cwd; ; dir = filepath.Dir(dir) {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			root = dir
-			break
-		}
-		if filepath.Dir(dir) == dir {
-			break
-		}
-	}
+	root := cmp.Or(workingTreeRoot(cwd), cwd)
 	var languages []string
 	for _, marker := range repositoryLanguageMarkers {
 		if slices.ContainsFunc(marker.paths, func(name string) bool {

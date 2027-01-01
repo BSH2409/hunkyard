@@ -105,7 +105,7 @@ func checkStaleReviewFolder(revDir string, de os.DirEntry, key string, cutoff ti
 	// Without review.json, only a folder Hunkyard left behind is a
 	// candidate: orphan snapshots, a review paused before any comment, or one
 	// published without comments.
-	if !slices.ContainsFunc([]string{"snapshots.json", pausedMarkerName, "review-snapshots"}, func(name string) bool {
+	if !slices.ContainsFunc([]string{"snapshots.json", pausedMarkerName, reviewSnapshotsDirName}, func(name string) bool {
 		_, err := os.Stat(filepath.Join(folder, name))
 		return err == nil
 	}) {

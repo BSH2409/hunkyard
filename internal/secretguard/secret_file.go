@@ -55,8 +55,8 @@ var credentialFiles = []struct {
 	{path: ".gradle/gradle.properties", credential: regexp.MustCompile(`(?i)password|token|secret`)},
 }
 
-// userFiles are the patterns of the files that the user protects, and allows.
-type userFiles struct{ protected, allowed []string }
+// userPatterns are the patterns of the files that the user protects, and allows.
+type userPatterns struct{ protected, allowed []string }
 
 func isNamedBy(patterns []string, name string) bool {
 	name = strings.TrimPrefix(filepath.ToSlash(name), "/")
@@ -75,7 +75,7 @@ func isNamedBy(patterns []string, name string) bool {
 // secretIn says what the file holds, or nothing for one that is missing or
 // harmless. A link counts under both names, but is allowed only by the name of
 // what it leads to, because an agent can make one.
-func (u userFiles) secretIn(file string) string {
+func (u userPatterns) secretIn(file string) string {
 	target, err := filepath.EvalSymlinks(file)
 	if err != nil {
 		return ""
@@ -96,7 +96,7 @@ func (u userFiles) secretIn(file string) string {
 	if secret := secretNamed(file); secret != "" {
 		return secret
 	}
-	return secretWritten(target)
+	return secretInContents(target)
 }
 
 func isSample(name string) bool {
@@ -104,7 +104,7 @@ func isSample(name string) bool {
 	return slices.ContainsFunc(parts[1:], func(part string) bool { return slices.Contains(sampleSuffixes, part) })
 }
 
-func (u userFiles) secretNamed(name string) string {
+func (u userPatterns) secretNamed(name string) string {
 	switch {
 	case isNamedBy(u.allowed, name):
 		return ""
@@ -136,9 +136,9 @@ func secretNamed(name string) string {
 
 func isAtEndOf(name, end string) bool { return name == end || strings.HasSuffix(name, "/"+end) }
 
-// secretWritten reads the file: a key can have any name, and a .pem file is
+// secretInContents reads the file: a key can have any name, and a .pem file is
 // often a public certificate.
-func secretWritten(name string) string {
+func secretInContents(name string) string {
 	file, err := os.Open(name)
 	if err != nil {
 		return ""

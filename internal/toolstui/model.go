@@ -64,7 +64,7 @@ type Row struct {
 	Options   []OptionValue `json:"-"`
 }
 
-func (r Row) on(host tools.Host) (state HostState, hasSwitch bool) {
+func (r Row) forHost(host tools.Host) (state HostState, hasSwitch bool) {
 	if host == tools.Codex {
 		return r.Codex, r.IsOptionalInCodex
 	}
@@ -88,8 +88,8 @@ type Setup interface {
 // effect is what a key asks the loop to do.
 type effect struct {
 	quits bool
-	// lists is the key of the option whose choices to read.
-	lists string
+	// choicesFor is the key of the option whose choices to read.
+	choicesFor string
 	// option is the key of the option to set to text, before any switching.
 	option, text string
 	// switches turns the tool on or off.
@@ -164,13 +164,15 @@ func (m Model) selectedOption() OptionValue {
 	return options[m.option]
 }
 
+// isTyping is when letters go into a field instead of being keys.
+func (m Model) isTyping() bool { return m.focus == onEditor || m.focus == onPicker }
+
 func (m Model) handled(key termui.Key, width, height int) (Model, *effect) {
-	isTyping := m.focus == onEditor || m.focus == onPicker
 	switch mouse := key.Mouse; {
 	case mouse != nil && mouse.Wheel != 0 && m.focus == onPicker && m.running == nil && !m.showHelp:
 		m.picker = m.picker.moved(m.picker.cursor + termui.WheelStep*mouse.Wheel)
 		return m, nil
-	case key.Pasted && !isTyping, mouse != nil && mouse.Wheel != 0:
+	case key.Pasted && !m.isTyping(), mouse != nil && mouse.Wheel != 0:
 		return m, nil
 	case mouse != nil:
 		return m.clicked(mouse.X, mouse.Y, width, height)
@@ -181,7 +183,7 @@ func (m Model) handled(key termui.Key, width, height int) (Model, *effect) {
 func (m Model) update(key termui.Key) (Model, *effect) {
 	name := termui.KeyName(key)
 	switch {
-	case name == "ctrl+c", name == "q" && m.focus != onEditor && m.focus != onPicker && !m.showHelp:
+	case name == "ctrl+c", name == "q" && !m.isTyping() && !m.showHelp:
 		return m, &effect{quits: true}
 	case m.running != nil:
 		return m, nil
@@ -232,7 +234,7 @@ func (m Model) browseTools(name string) (Model, *effect) {
 
 func (m Model) switchTool() (Model, *effect) {
 	row := m.selected()
-	state, hasSwitch := row.on(m.host)
+	state, hasSwitch := row.forHost(m.host)
 	if !hasSwitch || state.State == NotAvailable {
 		return m, nil
 	}
@@ -275,8 +277,8 @@ func (m Model) changeOption() (Model, *effect) {
 	if option.Kind == tools.ChoiceOption {
 		return m.started(effect{option: option.Key, text: option.nextChoice()})
 	}
-	if option.IsPicked {
-		return m.started(effect{lists: option.Key})
+	if option.HasPicker {
+		return m.started(effect{choicesFor: option.Key})
 	}
 	return m.openEditor(), nil
 }
@@ -368,7 +370,7 @@ func (m Model) applied(change effect, err error) (Model, *effect) {
 		m.option = missing
 		return m.changeOption()
 	}
-	if m.focus == onEditor || m.focus == onPicker {
+	if m.isTyping() {
 		m = m.leftEditor()
 	}
 	switch {

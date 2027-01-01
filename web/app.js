@@ -2082,13 +2082,20 @@
     return true;
   }
 
+  // Shift+V anchors one selection for the whole review; in any other file it
+  // selects nothing.
+  function visualAnchorIn(path) {
+    return pierreVisualAnchor && pierreVisualAnchor.path === path ? pierreVisualAnchor : null;
+  }
+
   // The lines from the Shift+V anchor to the focus, or the focused line alone,
   // by the rule a mouse selection follows when it changes sides.
   function pierreKeyboardRange() {
-    const anchor = pierreVisualAnchor && pierreVisualAnchor.path === pierreFocus.path ? pierreVisualAnchor : pierreFocus;
-    return window.hunkyard.pierreAdapter.formRangeFromSelection({
-      start: anchor.line, side: anchor.side === 'old' ? 'deletions' : 'additions',
-      end: pierreFocus.line, endSide: pierreFocus.side === 'old' ? 'deletions' : 'additions',
+    const anchor = visualAnchorIn(pierreFocus.path) || pierreFocus;
+    const A = window.hunkyard.pierreAdapter;
+    return A.formRangeFromSelection({
+      start: anchor.line, side: A.pierreSide(anchor.side),
+      end: pierreFocus.line, endSide: A.pierreSide(pierreFocus.side),
     });
   }
 
@@ -2097,7 +2104,7 @@
     if (!pierreFocus) { pierreView.setSelectedLine(null); return; }
     if (pierreFocus.block !== undefined) {
       const focus = pierreFocus;
-      const anchor = pierreVisualAnchor && pierreVisualAnchor.path === focus.path ? pierreVisualAnchor : null;
+      const anchor = visualAnchorIn(focus.path);
       pierreView.setSelectedLine(null);
       keyboardFocusTarget = { filePath: focus.path, blockIndex: String(focus.block), startLine: String(focus.line), endLine: String(focus.endLine) };
       focusedFilePath = focus.path;
@@ -2117,7 +2124,7 @@
       diffSide: pierreFocus.side,
     };
     const range = pierreKeyboardRange();
-    const side = range.side === 'old' ? 'deletions' : 'additions';
+    const side = window.hunkyard.pierreAdapter.pierreSide(range.side);
     pierreView.viewer.setSelectedLines({ id: pierreFocus.path, range: { start: range.startLine, end: range.endLine, side: side, endSide: side } });
     pierreSelectionShown = true;
     pierreView.scrollToLine(pierreFocus.path, pierreFocus.line, pierreFocus.side, 'nearest');
@@ -2731,7 +2738,7 @@
       requestAnimationFrame(function() {
         if (pierreFocus !== focus) return;
         if (focus.block !== undefined) {
-          markPierreDocFocus(focus, pierreVisualAnchor && pierreVisualAnchor.path === filePath ? pierreVisualAnchor : null, true);
+          markPierreDocFocus(focus, visualAnchorIn(filePath), true);
         } else if (getFormsForFile(filePath).length === 0) {
           pierreView.setSelectedLine(focus.path, focus.line, focus.side);
           pierreSelectionShown = true;
@@ -8937,7 +8944,7 @@
         if (tryOpenFormFromSelection()) return;
         if (pierreView) {
           if (!pierreFocus) return;
-          const anchor = pierreVisualAnchor && pierreVisualAnchor.path === pierreFocus.path ? pierreVisualAnchor : pierreFocus;
+          const anchor = visualAnchorIn(pierreFocus.path) || pierreFocus;
           const range = pierreKeyboardRange();
           pierreVisualAnchor = null;
           document.body.classList.remove('visual-mode');

@@ -40,7 +40,7 @@ func gitActions(command string) []gitAction {
 
 // Only the user may grant an override, switch off enforcement, have a script or
 // a test command run unattended or let their prompts go to a model.
-func runsPreferenceOverride(command string) bool {
+func runsUserOnlyCommand(command string) bool {
 	commands := shellscript.Read(command)
 	if denials.IsUserOnly(commands) {
 		return true
@@ -74,9 +74,9 @@ func runsPreferenceOverride(command string) bool {
 
 // The short options of git commit that take a value, in the same word or the
 // next one, and the long ones that may take it from the next word.
-const commitShortValues = "mFCct"
+const commitShortValueOptions = "mFCct"
 
-var commitLongValues = []string{"--message", "--file", "--author", "--date", "--fixup", "--squash", "--template", "--cleanup", "--trailer", "--reuse-message", "--reedit-message"}
+var commitLongValueOptions = []string{"--message", "--file", "--author", "--date", "--fixup", "--squash", "--template", "--cleanup", "--trailer", "--reuse-message", "--reedit-message"}
 
 //nolint:gocyclo // One case per form an option takes on the command line.
 func parseCommitArgs(action *gitAction, run shellscript.Command) {
@@ -106,7 +106,7 @@ func parseCommitArgs(action *gitAction, run shellscript.Command) {
 			paths, i = append(paths, args[i+1:]...), len(args)
 		case !strings.HasPrefix(arg, "-") || arg == "-":
 			paths = append(paths, arg)
-		case slices.Contains(commitLongValues, name):
+		case slices.Contains(commitLongValueOptions, name):
 			if !attached {
 				text = next()
 			}
@@ -116,10 +116,10 @@ func parseCommitArgs(action *gitAction, run shellscript.Command) {
 			include = include || arg == "--include"
 		default:
 			flags, rest := arg[1:], ""
-			if at := strings.IndexAny(flags, commitShortValues+"Su"); at >= 0 {
+			if at := strings.IndexAny(flags, commitShortValueOptions+"Su"); at >= 0 {
 				option := flags[at : at+1]
 				flags, rest = flags[:at], flags[at+1:]
-				if strings.Contains(commitShortValues, option) {
+				if strings.Contains(commitShortValueOptions, option) {
 					if rest == "" {
 						rest = next()
 					}
@@ -130,11 +130,11 @@ func parseCommitArgs(action *gitAction, run shellscript.Command) {
 			include = include || strings.Contains(flags, "i")
 		}
 	}
-	if !include && !slices.ContainsFunc(paths, func(name string) bool { return strings.Contains(name, shellscript.Unresolved) }) {
+	if !include && !slices.ContainsFunc(paths, shellscript.IsUnresolved) {
 		action.Paths = paths
 	}
 	// Format checks are skipped for a message only the shell can tell.
-	if message := strings.Join(messages, "\n\n"); message != "" && !strings.Contains(message, shellscript.Unresolved) {
+	if message := strings.Join(messages, "\n\n"); message != "" && !shellscript.IsUnresolved(message) {
 		action.Message = message
 	}
 }
@@ -145,13 +145,13 @@ func (a *gitAction) readMessageFile(name string, run shellscript.Command) {
 		text = run.Files[shellscript.Resolve(a.Dir, name)]
 		a.MessageFile = name
 	}
-	if !strings.Contains(text, shellscript.Unresolved) {
+	if !shellscript.IsUnresolved(text) {
 		a.Message = strings.TrimSpace(text)
 	}
 }
 
 func (a gitAction) messageIn(dir string) string {
-	if a.Message != "" || a.MessageFile == "" || strings.Contains(a.MessageFile, shellscript.Unresolved) {
+	if a.Message != "" || a.MessageFile == "" || shellscript.IsUnresolved(a.MessageFile) {
 		return a.Message
 	}
 	text, _ := os.ReadFile(shellscript.Resolve(dir, a.MessageFile))

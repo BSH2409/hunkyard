@@ -303,15 +303,14 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		recovered = s.recoverCompaction(payload, session, repo)
 	}
 	state := s.loadSession(session)
-	interrupted := !isTrivialPrompt(authored) && (state.InterruptedAt != "" || s.hostKind == "claude" && transcriptShowsInterrupt(s.transcriptTail(payload), session, authored))
+	turned := !isTrivialPrompt(authored)
+	interrupted := turned && (state.InterruptedAt != "" || s.hostKind == "claude" && transcriptShowsInterrupt(s.transcriptTail(payload), session, authored))
 	context := NeighboringContext{}
 	_, _, capture := analyzeSignals(authored)
 	if capture || interrupted {
 		context = s.transcriptContext(payload)
 	}
 	commitRequested := requestsCommit(authored)
-	turned := false
-	var shown []rule
 	var selection Selection
 	var selectionErr error
 	overflow := ""
@@ -329,11 +328,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			health["shadow_rule_count"] = len(shadow.RuleIDs)
 			health["shadow_tokens"] = shadow.EstimatedTokens
 		}
-		shown = selection.rules
 		health["emitted_tokens"] = selection.EstimatedTokens
 	}
 	learning := authored != "" && ruleLearningOn()
-	if turned = !isTrivialPrompt(authored); turned || learning {
+	if turned || learning {
 		request.rules, request.options.placed, selectionErr = s.promptCandidates(cwd, repo)
 	}
 	if turned {
@@ -356,7 +354,6 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		apart := slices.DeleteFunc(choice.rules, func(r rule) bool { return slices.Contains(selection.RuleIDs, textField(r["id"])) })
 		if len(apart) > 0 {
 			selection = prependedSelection(apart, choice.reason, selection)
-			shown = selection.rules
 			health["emitted_tokens"] = selection.EstimatedTokens
 		}
 		choice.record(request.rules)
@@ -436,10 +433,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			if turned {
 				stored.Turn++
 			}
-			for _, r := range shown {
-				via := "prompt"
+			for _, r := range selection.rules {
+				via := exposedPrompt
 				if isCoreRule(r) {
-					via = "core"
+					via = exposedCore
 				}
 				stored.noteExposures([]rule{r}, via)
 			}
@@ -715,90 +712,6 @@ func isTrivialPrompt(authored string) bool {
 		}
 	}
 	return true
-}
-
-func (s *Store) promptCandidates(cwd, repo string) ([]rule, map[string]packPlacement, error) {
-	current, err := s.loadCurrent()
-	if err != nil || current == nil {
-		return nil, nil, err
-	}
-	return s.deliverableRules(current.Rules.rules, cwd, repo), s.loadPackRegistry().placements(), nil
-}
-
-func matchPrompt(request promptRequest) Selection {
-	return selectPersona(promptRules(request.rules, request.options.placed), request.query, request.repo, request.options)
-}
-
-// promptRules leaves out the rules that load with an edit and those the agent
-// reads with pack show.
-func promptRules(rules []rule, placed map[string]packPlacement) []rule {
-	return slices.DeleteFunc(withoutEditRules(rules, placed), func(r rule) bool {
-		return r["origin"] == "team_pack" && placed[textField(r["id"])].file.Tier == packTierPrompt
-	})
-}
-
-func withoutEditRules(rules []rule, placed map[string]packPlacement) []rule {
-	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool { return placed[textField(r["id"])].file.Tier == packTierEdit })
-}
-
-// A rule injected earlier in the session is sent again, so it never drops out
-// mid-task. Core rules were loaded at SessionStart and stay in the
-// conversation.
-func stickySelection(rules []rule, picked Selection, injected []string, query string) Selection {
-	chosen := map[string]bool{}
-	for _, id := range picked.RuleIDs {
-		chosen[id] = true
-	}
-	sticky := map[string]bool{}
-	for _, id := range injected {
-		sticky[id] = true
-	}
-	var selected []rule
-	for _, r := range rules {
-		id := textField(r["id"])
-		if isCoreRule(r) && sticky[id] {
-			continue
-		}
-		if chosen[id] || sticky[id] && (r["status"] == "active" || r["status"] == "core") {
-			selected = append(selected, r)
-		}
-	}
-	return explainedSelection(selected, picked.OmittedCount, query, chosen)
-}
-
-func deltaSelection(picked Selection, state sessionState, query string) Selection {
-	return explainedSelection(absentRules(picked.rules, state), picked.OmittedCount, query, nil)
-}
-
-func explainedSelection(selected []rule, omitted int, query string, chosen map[string]bool) Selection {
-	ids := []string{}
-	reasons := map[string]string{}
-	surfaces := routedSurfaces(query)
-	for _, r := range selected {
-		id := textField(r["id"])
-		ids = append(ids, id)
-		reasons[id] = promptLoadReason(r, chosen == nil || chosen[id], surfaces)
-	}
-	if len(selected) == 0 {
-		return Selection{RuleIDs: ids, OmittedCount: omitted}
-	}
-	text := selectionText(selected)
-	return Selection{Text: text, RuleIDs: ids, OmittedCount: omitted, EstimatedTokens: estimatedTokens(text), Reasons: reasons, rules: selected}
-}
-
-func promptLoadReason(r rule, chosen bool, promptSurfaces []string) string {
-	if !chosen {
-		return "kept from earlier in this session"
-	}
-	for _, surface := range stringValues(r["surfaces"]) {
-		if slices.Contains(promptSurfaces, surface) {
-			return fmt.Sprintf("matched %q in your prompt", surface)
-		}
-	}
-	if isCoreRule(r) {
-		return "core (session start)"
-	}
-	return "matched your prompt"
 }
 
 var interruptMarkers = []string{"[Request interrupted by user", "The user doesn't want to proceed with this tool use"}

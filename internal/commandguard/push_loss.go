@@ -30,7 +30,7 @@ func pushLoss(repo repository, words []string) (string, error) {
 	}
 	remote, refspecs := operands[0], operands[1:]
 	if read.Has("", "--mirror", "--all", "--branches") {
-		return overwritten(repo, remote, "--remotes="+remote, "--not", "--branches")
+		return overwriteLoss(repo, remote, "--remotes="+remote, "--not", "--branches")
 	}
 	if len(refspecs) == 0 {
 		refspecs = []string{"HEAD"}
@@ -56,7 +56,7 @@ func refspecLoss(repo repository, remote, branch, refspec string, isForced bool)
 	}
 	onRemote := remote + "/" + target
 	// Commits that a rebase only moved are still in what is pushed.
-	return overwritten(repo, onRemote, "--cherry-pick", "--right-only", source+"...refs/remotes/"+onRemote)
+	return overwriteLoss(repo, onRemote, "--cherry-pick", "--right-only", source+"...refs/remotes/"+onRemote)
 }
 
 func pushRemote(repo repository, branch string) (string, error) {
@@ -68,7 +68,7 @@ func pushRemote(repo repository, branch string) (string, error) {
 	return "origin", nil
 }
 
-func overwritten(repo repository, onRemote string, commits ...string) (string, error) {
+func overwriteLoss(repo repository, onRemote string, commits ...string) (string, error) {
 	lost, err := repo.count(commits...)
 	if lost == 0 {
 		return "", err

@@ -4,19 +4,15 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 )
 
-// The judge sees one sorted list per prompt, never which source offered a
-// rule, so it cannot favour a source. Each prompt goes to its own host's model family.
 const (
 	// Two runs a day at this limit cover the busiest day seen so far.
-	ruleJudgeRunLimit = 500
-	ruleJudgeBatch    = 10
+	ruleJudgeMaxPrompts = 500
+	ruleJudgeBatchSize  = 10
 )
 
 const ruleJudgeInstructions = `You judge which coding rules apply to a developer's request to a coding agent. For each item you get the end of the agent's previous reply, the developer's prompt, and numbered candidate rules.
@@ -27,7 +23,7 @@ A rule applies when following it would shape or check the agent's work on this r
 # Items
 `
 
-type ruleJudgement struct {
+type promptVerdict struct {
 	ID       string   `json:"id"`
 	Judged   []string `json:"judged"`
 	Relevant []string `json:"relevant"`
@@ -40,25 +36,25 @@ type ruleJudgeItem struct {
 }
 
 func (pass *learningPass) judgeRules(ctx context.Context, key string, prompts []loggedPrompt) error {
-	path := pass.store.learningProjectPath(key, "verdicts.jsonl")
-	verdicts := slices.DeleteFunc(readJSONLines[ruleJudgement](path), func(j ruleJudgement) bool {
+	path := pass.store.learningProjectPath(key, verdictsFile)
+	verdicts := slices.DeleteFunc(readJSONLines[promptVerdict](path), func(j promptVerdict) bool {
 		return !slices.ContainsFunc(prompts, func(p loggedPrompt) bool { return p.ID == j.ID })
 	})
 	waiting := map[string][]ruleJudgeItem{}
 	for _, prompt := range prompts {
-		if slices.ContainsFunc(verdicts, func(j ruleJudgement) bool { return j.ID == prompt.ID }) {
+		if slices.ContainsFunc(verdicts, func(j promptVerdict) bool { return j.ID == prompt.ID }) {
 			continue
 		}
-		if rules := pass.judgeableRules(prompt.Picks); len(rules) > 0 {
+		if rules := pass.judgeableRules(prompt.Offered); len(rules) > 0 {
 			context := fmt.Sprintf("Previous reply (end): %s\nPrompt: %s\n", cmp.Or(prompt.Reply, "(none)"), prompt.Prompt)
 			waiting[prompt.Host] = append(waiting[prompt.Host], ruleJudgeItem{id: prompt.ID, context: context, rules: rules})
 		}
 	}
-	var judged []ruleJudgement
-	for _, host := range judgeHosts {
+	var judged []promptVerdict
+	for _, host := range learningHosts {
 		items := waiting[host]
-		for start := 0; start < len(items) && pass.judges[host] && pass.judgeLeft > 0 && pass.mayAsk(); start += ruleJudgeBatch {
-			got, class := pass.judgeBatch(ctx, host, items[start:min(start+ruleJudgeBatch, len(items), start+pass.judgeLeft)])
+		for start := 0; start < len(items) && pass.judges[host] && pass.judgePromptsLeft > 0 && pass.mayAsk(); start += ruleJudgeBatchSize {
+			got, class := pass.judgeBatch(ctx, host, items[start:min(start+ruleJudgeBatchSize, len(items), start+pass.judgePromptsLeft)])
 			judged = append(judged, got...)
 			if class != "" {
 				pass.judges[host] = false
@@ -77,14 +73,9 @@ func (pass *learningPass) judgeRules(ctx context.Context, key string, prompts []
 // judgeableRules is every rule offered for a prompt, sorted by id so the
 // judge cannot tell which source offered it.
 func (pass *learningPass) judgeableRules(offered map[string][]string) []rule {
-	var ids []string
-	for _, picked := range offered {
-		ids = append(ids, picked...)
-	}
-	slices.Sort(ids)
 	var rules []rule
-	for _, id := range slices.Compact(ids) {
-		if r, ok := pass.ruleByID()[id]; ok && strings.TrimSpace(textField(r["directive"])) != "" {
+	for _, id := range offeredOrRestored(offered) {
+		if r, ok := pass.rulesByID()[id]; ok && strings.TrimSpace(textField(r["directive"])) != "" {
 			rules = append(rules, r)
 		}
 	}
@@ -92,7 +83,7 @@ func (pass *learningPass) judgeableRules(offered map[string][]string) []rule {
 }
 
 // Rules retired since a prompt was logged are still judged.
-func (pass *learningPass) ruleByID() map[string]rule {
+func (pass *learningPass) rulesByID() map[string]rule {
 	if pass.rules == nil {
 		pass.rules = map[string]rule{}
 		if current, err := pass.store.loadCurrent(); err == nil && current != nil {
@@ -104,13 +95,11 @@ func (pass *learningPass) ruleByID() map[string]rule {
 	return pass.rules
 }
 
-func (pass *learningPass) judgeBatch(ctx context.Context, host string, batch []ruleJudgeItem) ([]ruleJudgement, string) {
-	pass.judgeLeft -= len(batch)
+func (pass *learningPass) judgeBatch(ctx context.Context, host string, batch []ruleJudgeItem) ([]promptVerdict, string) {
+	pass.judgePromptsLeft -= len(batch)
 	pass.run.Counts.JudgeCalls++
-	runCtx, cancel := context.WithTimeout(ctx, judgeTimeout)
-	defer cancel()
-	output, err := pass.runner(runCtx, judgeArgv(host), isolatedModelEnv(os.Environ()), pass.emptyDir, ruleJudgePrompt(batch))
-	if class := labellerFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
+	output, class := pass.ask(ctx, host, ruleJudgePrompt(batch))
+	if class != "" {
 		return nil, class
 	}
 	got := parseRuleJudgements(output, batch)
@@ -132,10 +121,10 @@ func ruleJudgePrompt(batch []ruleJudgeItem) []byte {
 	return []byte(text.String())
 }
 
-func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []ruleJudgement {
-	var judgements []ruleJudgement
+func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []promptVerdict {
+	var judgements []promptVerdict
 	answered := map[int]bool{}
-	for _, match := range answerLine.FindAll(output, -1) {
+	for _, match := range answerObject.FindAll(output, -1) {
 		var item struct {
 			ID       string   `json:"id"`
 			Relevant []string `json:"relevant"`
@@ -143,12 +132,12 @@ func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []ruleJudgement {
 		if json.Unmarshal(match, &item) != nil || item.Relevant == nil {
 			continue
 		}
-		index, ok := judgeItemNumber(item.ID, len(batch))
+		index, ok := answerItemIndex(item.ID, len(batch))
 		if !ok || answered[index] {
 			continue
 		}
-		rules := batch[index-1].rules
-		judgement := ruleJudgement{ID: batch[index-1].id, Relevant: []string{}}
+		rules := batch[index].rules
+		judgement := promptVerdict{ID: batch[index].id, Relevant: []string{}}
 		for _, r := range rules {
 			judgement.Judged = append(judgement.Judged, textField(r["id"]))
 		}
@@ -169,14 +158,4 @@ func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []ruleJudgement {
 		}
 	}
 	return judgements
-}
-
-// judgeItemNumber reads an answer's P001-style item number.
-func judgeItemNumber(id string, items int) (int, bool) {
-	for n := 1; n <= items; n++ {
-		if id == fmt.Sprintf("P%03d", n) {
-			return n, true
-		}
-	}
-	return 0, false
 }

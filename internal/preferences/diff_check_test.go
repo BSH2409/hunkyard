@@ -153,7 +153,7 @@ func TestOnlyTheUserSavesAScriptCheck(t *testing.T) {
 		"hunkyard preferences guard preview --script a.py":                false,
 		"hunkyard preferences guard add --kind diff_check --regex script": false,
 	} {
-		if got := runsPreferenceOverride(command); got != want {
+		if got := runsUserOnlyCommand(command); got != want {
 			t.Errorf("%s: refused = %v", command, got)
 		}
 	}
@@ -170,7 +170,7 @@ func TestOnlyTheUserSetsATestCommand(t *testing.T) {
 		"hunkyard tools on tests":                              false,
 		"ls internal tools tests docs":                         false,
 	} {
-		if got := runsPreferenceOverride(command); got != want {
+		if got := runsUserOnlyCommand(command); got != want {
 			t.Errorf("%s: refused = %v", command, got)
 		}
 	}

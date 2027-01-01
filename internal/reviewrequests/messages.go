@@ -9,18 +9,18 @@ import (
 )
 
 var (
-	partlyReviewed   = webhook.Status{Label: "Partly reviewed", Color: "#b06000", Icon: "rate_review"}
-	readyToApprove   = webhook.Status{Label: "Ready to approve", Color: "#188038", Icon: "check_circle"}
-	lookFirst        = webhook.Status{Label: "Look before you approve", Color: "#b06000", Icon: "rate_review"}
-	changesRequested = webhook.Status{Label: "Changes requested", Color: "#b06000", Icon: "rate_review"}
-	trial            = webhook.Status{Label: "Trial, nothing posted", Color: "#1a73e8", Icon: "science"}
-	outdated         = webhook.Status{Label: "New commits since my review", Color: "#5f6368", Icon: "history"}
-	reviewFailed     = webhook.Status{Label: "Review failed", Color: "#c5221f", Icon: "error"}
-	nothingChanged   = webhook.Status{Label: "Asked again, nothing changed", Color: "#5f6368", Icon: "history"}
-	waitsForTomorrow = webhook.Status{Label: "Waiting until tomorrow", Color: "#5f6368", Icon: "schedule"}
-	onHold           = webhook.Status{Label: "Review on hold", Color: "#5f6368", Icon: "pause_circle"}
-	signInAgain      = webhook.Status{Label: "Sign in again", Color: "#c5221f", Icon: "error"}
-	usageLimit       = webhook.Status{Label: "Usage limit reached", Color: "#5f6368", Icon: "schedule"}
+	partlyReviewed    = webhook.Status{Label: "Partly reviewed", Color: "#b06000", Icon: "rate_review"}
+	readyToApprove    = webhook.Status{Label: "Ready to approve", Color: "#188038", Icon: "check_circle"}
+	lookFirst         = webhook.Status{Label: "Look before you approve", Color: "#b06000", Icon: "rate_review"}
+	changesRequested  = webhook.Status{Label: "Changes requested", Color: "#b06000", Icon: "rate_review"}
+	trial             = webhook.Status{Label: "Trial, nothing posted", Color: "#1a73e8", Icon: "science"}
+	outdated          = webhook.Status{Label: "New commits since my review", Color: "#5f6368", Icon: "history"}
+	reviewFailed      = webhook.Status{Label: "Review failed", Color: "#c5221f", Icon: "error"}
+	nothingChanged    = webhook.Status{Label: "Asked again, nothing changed", Color: "#5f6368", Icon: "history"}
+	waitsForTomorrow  = webhook.Status{Label: "Waiting until tomorrow", Color: "#5f6368", Icon: "schedule"}
+	onHold            = webhook.Status{Label: "Review on hold", Color: "#5f6368", Icon: "pause_circle"}
+	signInAgain       = webhook.Status{Label: "Sign in again", Color: "#c5221f", Icon: "error"}
+	usageLimitReached = webhook.Status{Label: "Usage limit reached", Color: "#5f6368", Icon: "schedule"}
 )
 
 const (
@@ -37,6 +37,11 @@ func (r *Record) message(status webhook.Status, sections ...webhook.Section) web
 		Thread:   fmt.Sprintf("hunkyard-review-%s-%d", strings.ReplaceAll(r.Repository, "/", "-"), r.Number),
 		Sections: sections,
 	}
+}
+
+// tell leaves a message for the worker to send.
+func (r *Record) tell(status webhook.Status, sections ...webhook.Section) {
+	r.Unsent = append(r.Unsent, r.message(status, sections...))
 }
 
 // resultMessage tells how a finished review of the commit head went.
@@ -66,14 +71,14 @@ func (r *Record) resultMessage(status webhook.Status, asked Request, head string
 		}
 	}
 	if len(blocking) > 0 {
-		review = webhook.Section{Heading: "Stops a deployment", Text: listed(blocking)}
+		review = webhook.Section{Heading: "Stops a deployment", Text: findingList(blocking)}
 	}
 	sections := []webhook.Section{review}
 	if len(optional) > 0 {
-		sections = append(sections, webhook.Section{Heading: "Optional", Text: listed(optional)})
+		sections = append(sections, webhook.Section{Heading: "Optional", Text: findingList(optional)})
 	}
 	if len(unconfirmed) > 0 {
-		sections = append(sections, webhook.Section{Heading: "Could not confirm", Text: listed(unconfirmed)})
+		sections = append(sections, webhook.Section{Heading: "Could not confirm", Text: findingList(unconfirmed)})
 	}
 	if len(pull.FailingChecks) > 0 {
 		sections = append(sections, webhook.Section{Heading: "Failing checks", Text: harmless(strings.Join(pull.FailingChecks, ", "), listedLength)})
@@ -92,14 +97,14 @@ func askedBy(asked Request) webhook.Section {
 	return webhook.Section{Heading: "Asked by", Text: by}
 }
 
-func listed(findings []Finding) string {
+func findingList(findings []Finding) string {
 	var lines []string
 	for _, finding := range findings[:min(len(findings), listedFindings)] {
 		title := finding.Title
 		if finding.Kind == guidanceConflict {
 			title = fmt.Sprintf("%s suggests %q. More reasonable: %s", finding.Source, finding.Rule, finding.Suggestion)
 		}
-		line := fmt.Sprintf("- %s: %s", finding.place(), harmless(discussion.Redact(strings.Join(strings.Fields(title), " ")), listedLength))
+		line := fmt.Sprintf("- %s: %s", finding.place(), harmless(discussion.Redact(oneLine(title)), listedLength))
 		if finding.isRaised() {
 			line += " (already in a comment)"
 		}
@@ -111,7 +116,7 @@ func listed(findings []Finding) string {
 	return strings.Join(lines, "\n")
 }
 
-func namesOf(files []string) string {
+func fileList(files []string) string {
 	var names []string
 	for _, file := range files[:min(len(files), listedFindings)] {
 		names = append(names, "`"+strings.ReplaceAll(file, "`", "")+"`")
@@ -122,8 +127,6 @@ func namesOf(files []string) string {
 	}
 	return text
 }
-
-func (f Finding) isRaised() bool { return f.RaisedIn != "" }
 
 func (f Finding) place() string {
 	name := strings.ReplaceAll(f.Path[strings.LastIndex(f.Path, "/")+1:], "`", "")

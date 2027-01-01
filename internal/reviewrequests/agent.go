@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BSH2409/hunkyard/internal/discussion"
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/procgroup"
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
@@ -295,7 +295,7 @@ func (a agent) run(ctx context.Context, folder, prompt string, args ...string) (
 	command.Env = append(command.Env, "LEARN_PREFERENCES_MAINTENANCE=1")
 	// Claude would otherwise answer before its subagents have reported.
 	command.Env = append(command.Env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1")
-	discussion.StopWithChildren(command)
+	procgroup.KillOnCancel(command)
 	command.WaitDelay = 5 * time.Second
 	var stderr bytes.Buffer
 	command.Stderr = &stderr

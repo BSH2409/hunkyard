@@ -15,12 +15,17 @@ const DEFAULTS = {
 
 const FORMAT = 1
 
-let on = new Set<string>()
+let switchesFile = ''
+let switchedOn = new Set<string>()
 let isWebhookSet = false
 /** What differs from the default. */
 let options: Record<string, unknown> = {}
 
-export const isOn = (id: ToolId) => on.has(id)
+export const setSwitchesFile = (path: string) => {
+  switchesFile = path
+}
+
+export const isOn = (id: ToolId) => switchedOn.has(id)
 
 export const hasWebhook = () => isWebhookSet
 
@@ -44,9 +49,9 @@ function parseSwitches(text: string): { ids: string[]; webhook?: unknown; option
 }
 
 /** Every optional tool is off when the file is missing, damaged or from a newer Hunkyard. */
-export async function readSwitches($: EngineInterface, path: string) {
-  const { ids, webhook, options: set } = parseSwitches(await $.fs.read(path).catch(() => ''))
-  on = new Set(ids)
+export async function readSwitches($: EngineInterface) {
+  const { ids, webhook, options: set } = parseSwitches(await $.fs.read(switchesFile).catch(() => ''))
+  switchedOn = new Set(ids)
   options = set ?? {}
   isWebhookSet = typeof webhook === 'string' && webhook !== ''
 }

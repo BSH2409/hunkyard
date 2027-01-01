@@ -3,11 +3,10 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFil
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { removeDaemonFixture } from './daemon-fixture';
+import { binary, removeDaemonFixture } from './daemon-fixture';
 
 let root: string, home: string, env: NodeJS.ProcessEnv;
 const daemons: ChildProcess[] = [];
-const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 
 function repo(name: string): string {
   const dir = path.join(root, name);

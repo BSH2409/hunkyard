@@ -145,13 +145,13 @@ func readReviewInsight(t *reviewTally, out *ReviewInsights) []string {
 			}
 		}
 	} else if os.IsNotExist(err) {
-		readPublishedComments(folder, t, out)
+		tallyPublishedComments(folder, t, out)
 	}
 	return capturedObservations(folder)
 }
 
 // Cleanup leaves a published review only its feedback and closing record.
-func readPublishedComments(folder string, t *reviewTally, out *ReviewInsights) {
+func tallyPublishedComments(folder string, t *reviewTally, out *ReviewInsights) {
 	if record, ok := ReadClosedRecord(folder); ok && record.CWD != "" {
 		t.repository = filepath.Base(record.CWD)
 	}
@@ -160,7 +160,7 @@ func readPublishedComments(folder string, t *reviewTally, out *ReviewInsights) {
 			Batch feedback.Batch `json:"batch"`
 		} `json:"publications"`
 	}
-	data, err := os.ReadFile(filepath.Join(folder, "feedback", "state.json"))
+	data, err := os.ReadFile(feedback.JournalPath(folder))
 	if err != nil || json.Unmarshal(data, &state) != nil {
 		return
 	}
@@ -211,7 +211,7 @@ func capturedObservations(folder string) []string {
 			} `json:"outcome"`
 		} `json:"preferences"`
 	}
-	data, err := os.ReadFile(filepath.Join(folder, "feedback", "state.json"))
+	data, err := os.ReadFile(feedback.JournalPath(folder))
 	if err != nil || json.Unmarshal(data, &state) != nil {
 		return nil
 	}

@@ -98,7 +98,7 @@ type description struct {
 	Skipped string `json:"skipped,omitempty"`
 }
 
-func folder(home string) string { return filepath.Join(home, ".hunkyard", "undo") }
+func undoFolder(home string) string { return filepath.Join(home, ".hunkyard", "undo") }
 
 func storeOf(home string, repo repository) store {
 	sum := sha256.Sum256([]byte(repo.Root))
@@ -106,7 +106,7 @@ func storeOf(home string, repo repository) store {
 }
 
 func (s store) path(elements ...string) string {
-	return filepath.Join(append([]string{folder(s.home), s.key}, elements...)...)
+	return filepath.Join(append([]string{undoFolder(s.home), s.key}, elements...)...)
 }
 
 func (s store) lock() (func(), error) {
@@ -169,7 +169,7 @@ func (s store) createGitFolder(ctx context.Context, repo repository) (bool, erro
 		return false, nil
 	}
 	unfinished := s.path("git.unfinished")
-	if err := errors.Join(os.RemoveAll(unfinished), os.MkdirAll(s.path(), 0o700), os.Chmod(folder(s.home), 0o700)); err != nil {
+	if err := errors.Join(os.RemoveAll(unfinished), os.MkdirAll(s.path(), 0o700), os.Chmod(undoFolder(s.home), 0o700)); err != nil {
 		return false, err
 	}
 	if _, err := runGit(ctx, s.path(), isolatedEnvironment(), nil,

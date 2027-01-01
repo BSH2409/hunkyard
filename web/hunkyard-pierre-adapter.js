@@ -16,6 +16,10 @@
     return status === 'added' || status === 'untracked';
   }
 
+  function pierreSide(side) {
+    return side === 'old' ? 'deletions' : 'additions';
+  }
+
   // Pierre drops annotations on a side it does not render.
   function fileLevelSide(status) {
     return isNewFileStatus(status) ? 'additions' : 'deletions';
@@ -138,7 +142,7 @@
       return { side: fileSide || 'additions', lineNumber: 0, metadata: { kind: 'thread', id: comment.id } };
     }
     return {
-      side: comment.side === 'old' ? 'deletions' : 'additions',
+      side: pierreSide(comment.side),
       lineNumber: comment.end_line,
       metadata: { kind: 'thread', id: comment.id },
     };
@@ -149,7 +153,7 @@
       return { side: fileSide || 'additions', lineNumber: 0, metadata: { kind: 'form', id: form.formKey } };
     }
     return {
-      side: form.side === 'old' ? 'deletions' : 'additions',
+      side: pierreSide(form.side),
       lineNumber: form.endLine,
       metadata: { kind: 'form', id: form.formKey },
     };
@@ -239,6 +243,7 @@
     placeholderLineCount: placeholderLineCount,
     annotationForComment: annotationForComment,
     annotationForForm: annotationForForm,
+    pierreSide: pierreSide,
     fileLevelSide: fileLevelSide,
     formRangeFromSelection: formRangeFromSelection,
     themeTypeFor: themeTypeFor,

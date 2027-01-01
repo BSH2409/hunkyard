@@ -13,7 +13,7 @@ import (
 
 //nolint:gocyclo // Migration keeps backup, validated publication, audit, and completion in one transaction.
 func (s *Store) migrationBatch(plan migrationPlan) (maintenanceBatch, *generation, error) {
-	batch := maintenanceBatch{localDate: s.config.Clock().Local().Format("2006-01-02"), observations: []map[string]any{}}
+	batch := maintenanceBatch{localDate: localDate(s.config.Clock()), observations: []map[string]any{}}
 	current, err := s.loadCurrent()
 	if err != nil {
 		return batch, nil, err
@@ -260,7 +260,7 @@ func (s *Store) stampMigration(state, entry map[string]any) error {
 		return err
 	}
 	state["schema_version"] = schemaVersion
-	state["last_success_local_date"] = completed.Local().Format("2006-01-02")
+	state["last_success_local_date"] = localDate(completed)
 	state["last_success_at"] = completed.UTC().Format(time.RFC3339)
 	state["last_generation"] = entry["generation"]
 	state["maintenance_runner"] = "local_proposal"

@@ -27,10 +27,10 @@ const (
 func turnLearningOn(t *testing.T) {
 	t.Helper()
 	testutil.SetHome(t, t.TempDir())
-	setLearning(t, `{"preferences_rule_learning": true}`)
+	setGlobalConfig(t, `{"preferences_rule_learning": true}`)
 }
 
-func setLearning(t *testing.T, settings string) {
+func setGlobalConfig(t *testing.T, settings string) {
 	t.Helper()
 	if err := os.WriteFile(config.GlobalConfigPath(), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
@@ -76,7 +76,7 @@ func learningStore(t *testing.T) (*Store, *relevanceRates) {
 // type alone. Saving the rates beside it would make standing rules of them.
 func saveLearned(t *testing.T, s *Store, rates *relevanceRates) {
 	t.Helper()
-	model := &learnedModel{Pairs: 1, Weights: make([]float64, learnedFeatures()), judgedEvidence: judgedEvidence{Rates: *rates}}
+	model := &learnedModel{Pairs: 1, Weights: make([]float64, learnedFeatureCount()), judgedEvidence: judgedEvidence{Rates: *rates}}
 	model.Weights[2] = 1
 	if err := ensureDirectory(s.dataPath("rule-learning")); err != nil {
 		t.Fatal(err)
@@ -132,7 +132,7 @@ func TestPromptsGetTheRulesLearningChooses(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, rates := learningStore(t)
-			setLearning(t, tc.settings)
+			setGlobalConfig(t, tc.settings)
 			read := telemetryOn(t)
 			if tc.isTrained {
 				saveLearned(t, s, rates)
@@ -191,13 +191,13 @@ func TestTheLogKeepsEveryMatchWhateverWasSent(t *testing.T) {
 		t.Fatalf("logged %+v", logged)
 	}
 	for _, source := range ruleSources {
-		if _, asked := logged[0].Picks[source]; !asked {
+		if _, asked := logged[0].Offered[source]; !asked {
 			t.Errorf("%s offered nothing", source)
 		}
 	}
 	missing := 0
 	for i, id := range steps {
-		if !slices.Contains(logged[0].Picks[sourceMatched], id) {
+		if !slices.Contains(logged[0].Offered[sourceMatched], id) {
 			t.Errorf("the matches leave out step %d", i)
 		}
 		wasSent := strings.Contains(sent, fmt.Sprintf("step %d,", i))
@@ -238,7 +238,7 @@ func TestClassicDeliveryKeepsTheRulesLearningLoaded(t *testing.T) {
 	s, rates := learningStore(t)
 	id := textField(storedRule(t, s, learnedWorded)["id"])
 	rates.Rules[id] = [2]int{1, 40}
-	rates.Kinds = map[string][2]int{ruleTypeKey(id, requestInvestigate): {20, 20}, ruleTypeKey(id, requestImplement): {0, 20}}
+	rates.Kinds = map[string][2]int{ruleRequestTypeKey(id, requestInvestigate): {20, 20}, ruleRequestTypeKey(id, requestImplement): {0, 20}}
 	saveLearned(t, s, rates)
 	const implement = "add the missing column to the database table and update the model"
 	cwd := t.TempDir()
@@ -281,7 +281,7 @@ func TestLearningGivesItsPlacesToRulesTheContextLacks(t *testing.T) {
 		counts[textField(storedRule(t, s, directive)["id"])] = [2]int{90, 90}
 	}
 	captureRule(t, s, learnedProven, "database")
-	kinds := map[string][2]int{ruleTypeKey(textField(storedRule(t, s, learnedProven)["id"]), requestInvestigate): {20, 20}}
+	kinds := map[string][2]int{ruleRequestTypeKey(textField(storedRule(t, s, learnedProven)["id"]), requestInvestigate): {20, 20}}
 	rates := &relevanceRates{Pairs: 1, Rules: counts, Kinds: kinds}
 	saveLearned(t, s, rates)
 	saveRates(t, s, rates)

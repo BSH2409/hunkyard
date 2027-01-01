@@ -29,7 +29,7 @@ func switchedOn(t *testing.T, at time.Time, options map[string]string) string {
 	if err := tools.Switch(tools.File(home), tools.Claude, tools.ReviewRequests, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := Begin(home, []string{"octocat", "octocat-work"}, at); err != nil {
+	if err := CountFrom(home, []string{"octocat", "octocat-work"}, at); err != nil {
 		t.Fatal(err)
 	}
 	return home

@@ -99,13 +99,13 @@ func TestNearestSourcesReadTheMeaningOfAPrompt(t *testing.T) {
 	if err := writeJSONLines(s.learningProjectPath(key, "labels.jsonl"), labels); err != nil {
 		t.Fatal(err)
 	}
-	s.writeLabelledNeighbours(key, prompts, labels)
-	if got := neighbourType(s.labelledNeighbours(key), vectors.Encode("please review the diff on this branch for bugs")); got != requestReview {
+	s.rebuildLabelledPromptVectors(key, prompts, labels)
+	if got := nearestPromptsType(s.labelledPromptVectors(key), vectors.Encode("please review the diff on this branch for bugs")); got != requestReview {
 		t.Errorf("the nearest prompts are of type %q, want review", got)
 	}
 	promptContextIn(t, s, "s1", cwd, "rename this method so the predicate reads as a question with has or can")
 	logged, ids := loggedPromptsIn(t, s, cwd), storeRuleIDs(t, s)
-	if nearest := logged[len(logged)-1].Picks[sourceNearestRules]; !slices.Contains(nearest, ids[predicateRule]) || slices.Contains(nearest, ids[backupRule]) {
+	if nearest := logged[len(logged)-1].Offered[sourceNearestRules]; !slices.Contains(nearest, ids[predicateRule]) || slices.Contains(nearest, ids[backupRule]) {
 		t.Errorf("nearest rules %v, want only the naming rule", nearest)
 	}
 }

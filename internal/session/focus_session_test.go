@@ -697,7 +697,7 @@ func TestPopulateLazyFile_DiskFallbackFlag(t *testing.T) {
 func TestPopulateLazyFile_BinaryHasNoLineCounts(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "image.png")
 	writeFile(t, path, "\x89PNG\r\n\x1a\n\x00\n\n")
-	fe := &FileEntry{Path: "image.png", AbsPath: path, Status: "untracked", FileType: detectFileType(path)}
+	fe := &FileEntry{Path: "image.png", AbsPath: path, Status: "untracked", FileType: fileTypeFromPath(path)}
 
 	populateLazyFile(fe, vcs.FileChange{Path: "image.png", Status: "untracked"}, nil, true)
 	if !fe.Lazy || fe.LazyAdditions != 0 {

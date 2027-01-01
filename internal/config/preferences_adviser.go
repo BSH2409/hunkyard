@@ -101,6 +101,14 @@ func ValidAdviserModel(model string) bool {
 	return model != ""
 }
 
+// dropInvalidModel warns about a model id that the CLI could misread, and clears it.
+func dropInvalidModel(key string, model *string, path string) {
+	if *model != "" && !ValidAdviserModel(*model) {
+		warnf("invalid %s %q in %s (letters, digits, '.', '-', '_' and ':' only); using the default", key, *model, path)
+		*model = ""
+	}
+}
+
 func checkedAdviser(p PreferencesAdviser, path string) PreferencesAdviser {
 	if p == (PreferencesAdviser{}) {
 		return p
@@ -109,21 +117,15 @@ func checkedAdviser(p PreferencesAdviser, path string) PreferencesAdviser {
 		warnf("unknown preferences_adviser.host %q in %s (want \"claude\" or \"codex\"); ignoring preferences_adviser", p.Host, path)
 		return PreferencesAdviser{}
 	}
-	checkModel := func(key string, model *string) {
-		if *model != "" && !ValidAdviserModel(*model) {
-			warnf("invalid preferences_adviser.%s %q in %s (letters, digits, '.', '-', '_' and ':' only); using the default", key, *model, path)
-			*model = ""
-		}
-	}
 	checkEffort := func(key string, effort *string) {
 		if *effort != "" && !slices.Contains(AdviserEfforts, *effort) {
 			warnf("invalid preferences_adviser.%s %q in %s (want \"low\", \"medium\" or \"high\"); using the default", key, *effort, path)
 			*effort = ""
 		}
 	}
-	checkModel("model", &p.Model)
+	dropInvalidModel("preferences_adviser.model", &p.Model, path)
 	checkEffort("effort", &p.Effort)
-	checkModel("polish.model", &p.Polish.Model)
+	dropInvalidModel("preferences_adviser.polish.model", &p.Polish.Model, path)
 	checkEffort("polish.effort", &p.Polish.Effort)
 	return p
 }

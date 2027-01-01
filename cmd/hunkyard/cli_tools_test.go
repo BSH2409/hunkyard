@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,34 +18,31 @@ import (
 	"github.com/BSH2409/hunkyard/internal/toolstui"
 )
 
-func toolStates(t *testing.T, home string) map[string]toolstui.HostState {
+func toolRow(t *testing.T, home, id string) toolstui.Row {
 	t.Helper()
-	rows, err := hostTools{home}.Tools()
+	rows, err := toolsSetup{home}.Tools()
 	if err != nil {
 		t.Fatal(err)
 	}
-	states := map[string]toolstui.HostState{}
-	for _, row := range rows {
-		states[row.ID] = row.Claude
-	}
-	return states
+	return rows[slices.IndexFunc(rows, func(row toolstui.Row) bool { return row.ID == id })]
 }
 
 func TestToolsFollowThePlugin(t *testing.T) {
 	home := claudeHome(t)
 	writeClaudeProfile(t, home, ".claude", nil, true)
-	if states := toolStates(t, home); states[tools.Yard].State != toolstui.Off || states[tools.Yard].Detail == "" || states[tools.CopyButton].State != toolstui.Off {
-		t.Fatalf("without the plugin: %+v", states)
+	if yard, copyButton := toolRow(t, home, tools.Yard).Claude, toolRow(t, home, tools.CopyButton).Claude; yard.State != toolstui.Off || yard.Detail == "" || copyButton.State != toolstui.Off {
+		t.Fatalf("without the plugin: %+v, %+v", yard, copyButton)
 	}
 	if err := switchClaudeTool(home, tools.CopyButton, true); err != nil {
 		t.Fatal(err)
 	}
-	states := toolStates(t, home)
-	if states[tools.CopyButton].State != toolstui.On || states[tools.Yard].State != toolstui.AlwaysOn || states[tools.Statusline].State != toolstui.AlwaysOn {
-		t.Fatalf("with the plugin: %+v", states)
+	for id, want := range map[string]toolstui.State{tools.CopyButton: toolstui.On, tools.Yard: toolstui.AlwaysOn, tools.Statusline: toolstui.AlwaysOn} {
+		if state := toolRow(t, home, id).Claude; state.State != want {
+			t.Fatalf("with the plugin, %s: %+v", id, state)
+		}
 	}
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude-other"))
-	if copyState := toolStates(t, home)[tools.CopyButton]; copyState.State != toolstui.Off || copyState.Detail == "" {
+	if copyState := toolRow(t, home, tools.CopyButton).Claude; copyState.State != toolstui.Off || copyState.Detail == "" {
 		t.Fatalf("in a profile without the plugin: %+v", copyState)
 	}
 }
@@ -52,7 +50,7 @@ func TestToolsFollowThePlugin(t *testing.T) {
 func TestToolsJSONCarriesTheFailureAndTheState(t *testing.T) {
 	home := claudeHome(t)
 	var out bytes.Buffer
-	if reportTools(&out, &bytes.Buffer{}, hostTools{home}, errors.New("claude says no"), true) {
+	if reportTools(&out, &bytes.Buffer{}, toolsSetup{home}, errors.New("claude says no"), true) {
 		t.Fatal("a failure reported success")
 	}
 	var reply struct {
@@ -68,12 +66,12 @@ func TestDoctorFollowsTheToolsPlugin(t *testing.T) {
 	home := claudeHome(t)
 	check := func(want doctortui.State, detail string) {
 		t.Helper()
-		if got := toolsCheck(home); got.State != want || !strings.Contains(got.Detail, detail) {
+		if got := claudeToolsCheck(home); got.State != want || !strings.Contains(got.Detail, detail) {
 			t.Fatalf("check = %+v, want %s with %q", got, want, detail)
 		}
 	}
 	check(doctortui.Broken, "Not installed")
-	if err := (machineSetup{home: home}).Fix(checkTools); err != nil {
+	if err := (machineSetup{home: home}).Fix(checkClaudeTools); err != nil {
 		t.Fatal(err)
 	}
 	check(doctortui.Working, "always on")
@@ -92,17 +90,17 @@ func TestAToolThatIsOnButDoesNothingNeedsSetup(t *testing.T) {
 	repo := t.TempDir()
 	testutil.Git(t, repo, "init", "-q")
 	t.Chdir(repo)
-	setup := hostTools{home}
+	setup := toolsSetup{home}
 	if err := setup.Switch(tools.Claude, tools.TurnTests, true); err != nil {
 		t.Fatal(err)
 	}
-	if state := toolStates(t, home)[tools.TurnTests]; state.State != toolstui.On || !state.NeedsSetup || state.Detail == "" {
+	if state := toolRow(t, home, tools.TurnTests).Claude; state.State != toolstui.On || !state.NeedsSetup || state.Detail == "" {
 		t.Errorf("without a command: %+v", state)
 	}
 	if err := setup.SetOption(tools.TestCommand, " make test "); err != nil {
 		t.Fatal(err)
 	}
-	if state := toolStates(t, home)[tools.TurnTests]; state.NeedsSetup || state.Detail != "" {
+	if state := toolRow(t, home, tools.TurnTests).Claude; state.NeedsSetup || state.Detail != "" {
 		t.Errorf("with a command: %+v", state)
 	}
 	t.Chdir(t.TempDir())
@@ -116,7 +114,7 @@ func TestToolsSetShowsAndChangesOptions(t *testing.T) {
 	set := func(args ...string) string {
 		t.Helper()
 		var out bytes.Buffer
-		if err := toolsSet(&out, hostTools{home}, args); err != nil {
+		if err := toolsSet(&out, toolsSetup{home}, args); err != nil {
 			return err.Error()
 		}
 		return strings.Join(strings.Fields(out.String()), " ")
@@ -131,7 +129,7 @@ func TestToolsSetShowsAndChangesOptions(t *testing.T) {
 		{[]string{tools.UndoKeepDays}, "undo.keep-days 30 days"},
 		{[]string{tools.UndoKeepDays, "--clear"}, "undo.keep-days 7 days"},
 		{[]string{"undo.keep"}, "there is no option undo.keep. hunkyard tools set lists them"},
-		{[]string{"--all"}, errToolsSetUsage.Error()},
+		{[]string{"--all"}, toolsUsage},
 	} {
 		if got := set(step.args...); got != step.want {
 			t.Errorf("%q: %q, want %q", step.args, got, step.want)
@@ -151,7 +149,7 @@ func TestTheJSONForAgentsLeavesOptionsOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if !reportTools(&out, &bytes.Buffer{}, hostTools{home}, nil, true) || strings.Contains(out.String(), "fixture.pem") {
+	if !reportTools(&out, &bytes.Buffer{}, toolsSetup{home}, nil, true) || strings.Contains(out.String(), "fixture.pem") {
 		t.Errorf("%s", out.String())
 	}
 }
@@ -164,21 +162,8 @@ func TestDevilsAdvocateNeedsTheHooksAndNoPlugin(t *testing.T) {
 	if err := os.Chmod(filepath.Join(home, "bin", "codex"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	states := func() [2]toolstui.HostState {
-		rows, err := hostTools{home}.Tools()
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, row := range rows {
-			if row.ID == tools.DevilsAdvocate {
-				return [2]toolstui.HostState{row.Claude, row.Codex}
-			}
-		}
-		t.Fatal("no row")
-		return [2]toolstui.HostState{}
-	}
 	for _, host := range []tools.Host{tools.Claude, tools.Codex} {
-		if err := (hostTools{home}).Switch(host, tools.DevilsAdvocate, true); err == nil || !strings.Contains(err.Error(), "install-hook --host "+string(host)) {
+		if err := (toolsSetup{home}).Switch(host, tools.DevilsAdvocate, true); err == nil || !strings.Contains(err.Error(), "install-hook --host "+string(host)) {
 			t.Errorf("%s without the hooks: %v", host, err)
 		}
 	}
@@ -189,11 +174,12 @@ func TestDevilsAdvocateNeedsTheHooksAndNoPlugin(t *testing.T) {
 	testutil.WriteFile(t, filepath.Join(home, ".claude", "settings.json"), hooks)
 	testutil.WriteFile(t, filepath.Join(codexHome, "hooks.json"), hooks)
 	for _, host := range []tools.Host{tools.Claude, tools.Codex} {
-		if err := (hostTools{home}).Switch(host, tools.DevilsAdvocate, true); err != nil {
+		if err := (toolsSetup{home}).Switch(host, tools.DevilsAdvocate, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, state := range states() {
+	row := toolRow(t, home, tools.DevilsAdvocate)
+	for _, state := range []toolstui.HostState{row.Claude, row.Codex} {
 		if state.State != toolstui.On || state.Detail != "" {
 			t.Errorf("with the hooks: %+v", state)
 		}

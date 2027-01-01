@@ -265,7 +265,7 @@ func (s *Store) undeliveredPackRules(rules []rule, cwd string) (map[string]undel
 			continue
 		}
 		if !importedDefault(r) {
-			if r["status"] != "active" && r["status"] != "core" {
+			if !isActiveRule(r) {
 				continue
 			}
 			directives[directiveKey(r)] = true

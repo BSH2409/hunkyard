@@ -289,7 +289,7 @@ type availableUpdates struct {
 }
 
 func dailyUpdates() availableUpdates {
-	found := availableUpdates{Release: selfupdate.DailyRelease(), Packs: []preferences.PackUpdate{}}
+	found := availableUpdates{Release: selfupdate.RunDailyCheck(), Packs: []preferences.PackUpdate{}}
 	if selfupdate.ChecksOff() {
 		return found
 	}
@@ -297,7 +297,7 @@ func dailyUpdates() availableUpdates {
 	if err != nil {
 		return found
 	}
-	if packs, err := store.PackUpdates(); err == nil {
+	if packs, err := store.CheckPackUpdates(); err == nil {
 		found.Packs = append(found.Packs, packs...)
 	}
 	return found

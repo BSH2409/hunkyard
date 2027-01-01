@@ -271,7 +271,7 @@ func (m Model) todayDetail(width int) []termui.Line {
 			if i > 0 {
 				lines = append(lines, nil)
 			}
-			lines = append(lines, termui.PlainLines(termui.Wrap(termui.Collapsed(rule.Directive), width))...)
+			lines = append(lines, termui.Paragraph(termui.Collapsed(rule.Directive), width)...)
 			lines = append(lines, termui.Dim(scopeName(scopeOf(rule))+" · "+statusTag(rule)))
 		}
 		return lines
@@ -295,7 +295,7 @@ func (m Model) reviewDetail(review Review, width int) []termui.Line {
 	if review.Round > 0 {
 		comments = "round " + strconv.Itoa(review.Round) + " · " + strconv.Itoa(review.OpenComments) + " open"
 	}
-	lines := append(termui.PlainLines(termui.Wrap(termui.Collapsed(review.Title), width)), nil)
+	lines := append(termui.Paragraph(termui.Collapsed(review.Title), width), nil)
 	for _, f := range []field{
 		{label: "state", value: string(review.State)},
 		{label: "comments", value: comments},

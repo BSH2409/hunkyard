@@ -162,7 +162,7 @@ type FileEntry struct {
 	// The text the last Refresh showed, when it came after PreviousContent.
 	refreshedContent string
 	// The hash saved with the comments read from the review file.
-	commentsHash string
+	savedTextHash string
 
 	// Content, FileHash, DiffHunks and Lazy are published together under
 	// Session.mu (see finishLoad), so readers must hold that lock.
@@ -272,6 +272,13 @@ func (s *Session) finishLoad(fe *FileEntry, content, hash string, hunks []vcs.Di
 	}
 	fe.Lazy = false
 	s.placeSavedCommentsLocked(fe)
+}
+
+// Callers hold s.mu, or own an entry the session does not list yet.
+func (fe *FileEntry) setText(data []byte, hash string) {
+	fe.Content = string(data)
+	fe.FileHash = hash
+	fe.FileType = fileTypeOf(fe.Path, fe.Content)
 }
 
 func (fe *FileEntry) ensureLoaded(s *Session, repoRoot, baseRef string, v vcs.VCS) error {
@@ -568,12 +575,16 @@ func populateLazyFile(fe *FileEntry, fc vcs.FileChange, numstats map[string]vcs.
 	fe.Lazy = true
 	fe.Comments = []Comment{}
 	if ns, ok := numstats[fc.Path]; ok {
-		fe.FileType = countedFileType(fc.Path, ns)
+		fe.FileType = fileTypeFromStat(fc.Path, ns)
 		fe.LazyAdditions = ns.Additions
 		fe.LazyDeletions = ns.Deletions
 	} else if diskFallback && fe.FileType != "binary" && (fc.Status == "untracked" || fc.Status == "added") {
 		data, err := os.ReadFile(fe.AbsPath)
-		if fe.FileType = fileTypeOf(fc.Path, string(data)); err == nil && fe.FileType != "binary" {
+		if err != nil {
+			return
+		}
+		fe.FileType = fileTypeOf(fc.Path, string(data))
+		if fe.FileType != "binary" {
 			fe.LazyAdditions = strings.Count(string(data), "\n")
 			if len(data) > 0 && data[len(data)-1] != '\n' {
 				fe.LazyAdditions++
@@ -611,7 +622,7 @@ func loadWorkingTreeFiles(v vcs.VCS, root, baseRef string, changes []vcs.FileCha
 			OldPath:  fc.OldPath,
 			AbsPath:  filepath.Join(root, fc.Path),
 			Status:   fc.Status,
-			FileType: detectFileType(fc.Path),
+			FileType: fileTypeFromPath(fc.Path),
 			Comments: []Comment{},
 		}
 		if i >= len(eager) {
@@ -645,9 +656,7 @@ func workingTreeNumstats(v vcs.VCS, root, baseRef string, changes []vcs.FileChan
 func populateEagerFile(fe *FileEntry, fc vcs.FileChange, baseRef, root string, vc vcs.VCS, batched map[string][]vcs.DiffHunk) {
 	if fc.Status != "deleted" {
 		if data, err := os.ReadFile(fe.AbsPath); err == nil {
-			fe.Content = string(data)
-			fe.FileHash = fileHash(data)
-			fe.FileType = fileTypeOf(fc.Path, fe.Content)
+			fe.setText(data, fileHash(data))
 		}
 	}
 	switch {
@@ -666,17 +675,22 @@ func populateEagerFile(fe *FileEntry, fc vcs.FileChange, baseRef, root string, v
 	}
 }
 
+// mergeBase is empty on the base branch itself, and when there is none.
+func branchAndMergeBase(v vcs.VCS) (branch, baseBranch, mergeBase string) {
+	branch, baseBranch = v.CurrentBranch(), v.DefaultBranch()
+	if branch != baseBranch {
+		mergeBase, _ = v.MergeBase(v.DefaultBaseRef())
+	}
+	return branch, baseBranch, mergeBase
+}
+
 func DetectVCSChanges(vc vcs.VCS, root string, ignorePatterns []string) (branch, baseRef, resolvedBase string, changes []vcs.FileChange, err error) {
 	branch, baseRef, resolvedBase, changes, _, err = detectVCSChangesAndScopes(vc, root, ignorePatterns)
 	return branch, baseRef, resolvedBase, changes, err
 }
 
 func detectVCSChangesAndScopes(vc vcs.VCS, root string, ignorePatterns []string) (branch, baseRef, resolvedBase string, changes []vcs.FileChange, scopes []string, err error) {
-	branch = vc.CurrentBranch()
-	resolvedBase = vc.DefaultBranch()
-	if branch != resolvedBase {
-		baseRef, _ = vc.MergeBase(vc.DefaultBaseRef())
-	}
+	branch, resolvedBase, baseRef = branchAndMergeBase(vc)
 
 	usedSnapshot := false
 	if snapshotter, ok := vc.(vcs.InitialChangeSnapshotter); ok {
@@ -774,10 +788,7 @@ func NewRangeSession(v vcs.VCS, ignorePatterns []string) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("not a %s repository: %w", v.Name(), err)
 	}
-	branch, baseBranch, mergeBase := v.CurrentBranch(), v.DefaultBranch(), ""
-	if branch != baseBranch {
-		mergeBase, _ = v.MergeBase(v.DefaultBaseRef())
-	}
+	branch, baseBranch, mergeBase := branchAndMergeBase(v)
 	return newGitModeSession(v, root, branch, mergeBase, baseBranch, ignorePatterns)
 }
 
@@ -878,12 +889,7 @@ func resolveGitContext() (root, branch, baseRef, baseBranchName string, vc vcs.V
 		return "", "", "", "", nil
 	}
 	root, _ = vc.RepoRoot()
-	branch = vc.CurrentBranch()
-	resolvedBase := vc.DefaultBranch()
-	baseBranchName = resolvedBase
-	if branch != resolvedBase {
-		baseRef, _ = vc.MergeBase(vc.DefaultBaseRef())
-	}
+	branch, baseBranchName, baseRef = branchAndMergeBase(vc)
 	return root, branch, baseRef, baseBranchName, vc
 }
 
@@ -1100,7 +1106,7 @@ func isBinaryExtension(ext string) bool {
 	return false
 }
 
-func detectFileType(path string) string {
+func fileTypeFromPath(path string) string {
 	ext := strings.ToLower(filepath.Ext(path))
 	if isBinaryExtension(ext) {
 		return "binary"
@@ -1115,14 +1121,14 @@ func fileTypeOf(path, content string) string {
 	if vcs.IsBinary(content) {
 		return "binary"
 	}
-	return detectFileType(path)
+	return fileTypeFromPath(path)
 }
 
-func countedFileType(path string, stat vcs.NumstatEntry) string {
+func fileTypeFromStat(path string, stat vcs.NumstatEntry) string {
 	if stat.Binary {
 		return "binary"
 	}
-	return detectFileType(path)
+	return fileTypeFromPath(path)
 }
 
 func extractAnchor(content string, startLine, endLine int) string {
@@ -2195,15 +2201,11 @@ func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyc
 	loaded := s.beginTreeLoad(v)
 
 	pinned := baseRef != ""
-	mb := baseRef
+	newBaseRef := baseRef
 	var err error
 	if !pinned {
-		mb, err = v.MergeBase(branch)
-		if err != nil {
-			mb, err = v.MergeBase("origin/" + branch)
-			if err != nil {
-				return fmt.Errorf("cannot compute merge-base with %s: %w", branch, err)
-			}
+		if newBaseRef, err = mergeBaseWith(v, branch); err != nil {
+			return err
 		}
 	}
 
@@ -2214,7 +2216,7 @@ func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyc
 	s.mu.Lock()
 	oldBaseRef := s.BaseRef
 	oldBaseBranchName := s.BaseBranchName
-	s.BaseRef = mb
+	s.BaseRef = newBaseRef
 	s.BaseBranchName = branch
 	repoRoot := s.RepoRoot
 	currentBranch := s.Branch
@@ -2224,7 +2226,7 @@ func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyc
 
 	var changes []vcs.FileChange
 	if pinned || currentBranch != branch {
-		changes, err = v.ChangedFilesFromBaseInDir(mb, repoRoot)
+		changes, err = v.ChangedFilesFromBaseInDir(newBaseRef, repoRoot)
 	} else {
 		changes, err = v.WorkingTreeChangesAgainstHEAD(repoRoot)
 	}
@@ -2244,9 +2246,9 @@ func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyc
 		}
 	}
 
-	newFiles := loadWorkingTreeFiles(v, repoRoot, mb, changes)
+	newFiles := loadWorkingTreeFiles(v, repoRoot, newBaseRef, changes)
 	// Comments follow their code into the new text, which has to be there.
-	_ = s.ensureFilesLoaded(s.commentedAmong(newFiles))
+	_ = s.ensureFilesLoaded(s.workingTreeFilesWithComments(newFiles))
 
 	s.mu.Lock()
 	// Capture comments only when the replacement list is ready, so comment
@@ -2259,20 +2261,7 @@ func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyc
 			commentsByPath[f.Path] = f.Comments
 		}
 	}
-	// A persisted comment may still be keyed by the old path. Keep pending
-	// deletion tombstones valid after the review JSON key moves to the new path.
-	for _, rename := range renamedPaths {
-		ids := s.deletedCommentIDs[rename.from]
-		if len(ids) == 0 {
-			continue
-		}
-		if s.deletedCommentIDs[rename.to] == nil {
-			s.deletedCommentIDs[rename.to] = make(map[string]struct{}, len(ids))
-		}
-		for id := range ids {
-			s.deletedCommentIDs[rename.to][id] = struct{}{}
-		}
-	}
+	s.copyTombstonesLocked(renamedPaths)
 	s.Files = newFiles
 	s.setLoadedTreeLocked(loaded)
 	commentFiles := make(map[string]HunkyardJSONFile, len(commentsByPath))
@@ -2299,6 +2288,34 @@ func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyc
 
 	s.notify(SSEEvent{Type: "base-changed"})
 	return nil
+}
+
+func mergeBaseWith(v vcs.VCS, branch string) (string, error) {
+	mergeBase, err := v.MergeBase(branch)
+	if err != nil {
+		mergeBase, err = v.MergeBase("origin/" + branch)
+	}
+	if err != nil {
+		return "", fmt.Errorf("cannot compute merge-base with %s: %w", branch, err)
+	}
+	return mergeBase, nil
+}
+
+// A persisted comment may still be keyed by the old path. Keep pending
+// deletion tombstones valid after the review JSON key moves to the new path.
+func (s *Session) copyTombstonesLocked(renames []pathRename) {
+	for _, rename := range renames {
+		ids := s.deletedCommentIDs[rename.from]
+		if len(ids) == 0 {
+			continue
+		}
+		if s.deletedCommentIDs[rename.to] == nil {
+			s.deletedCommentIDs[rename.to] = make(map[string]struct{}, len(ids))
+		}
+		for id := range ids {
+			s.deletedCommentIDs[rename.to][id] = struct{}{}
+		}
+	}
 }
 
 type treeReading struct {
@@ -2382,7 +2399,7 @@ func (s *Session) loadHunkyardJSON() {
 	s.loadHunkyardJSONLocked()
 	listed := slices.Clone(s.Files)
 	s.mu.Unlock()
-	_ = s.ensureFilesLoaded(s.commentedAmong(listed))
+	_ = s.ensureFilesLoaded(s.workingTreeFilesWithComments(listed))
 }
 
 func (s *Session) restoreFileCommentsLocked(cj *HunkyardJSON) {
@@ -2395,7 +2412,7 @@ func (s *Session) restoreFileCommentsLocked(cj *HunkyardJSON) {
 			continue
 		}
 		f.Comments = cf.Comments
-		f.commentsHash = cf.FileHash
+		f.savedTextHash = cf.FileHash
 		normalizeLoadedComments(f.Comments)
 	}
 }
@@ -2564,7 +2581,7 @@ func (s *Session) applyOrphanedHunkyardFile(path string, cf HunkyardJSONFile, by
 	fe := &FileEntry{
 		Path:     path,
 		Status:   "removed",
-		FileType: detectFileType(path),
+		FileType: fileTypeFromPath(path),
 		Comments: comments,
 		Orphaned: true,
 	}

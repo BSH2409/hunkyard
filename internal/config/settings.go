@@ -163,8 +163,8 @@ var settings = []Setting{
 		Help: "A file with the session cookies live mode sends to your app."},
 	{Key: "live_cdp_url", Label: "Live mode Chrome address", Group: ReviewSettings, IsAdvanced: true, WhenEmpty: "none", Kind: SettingText, inProject: true, check: checkDevToolsURL,
 		Help: "A Chrome started with remote debugging, such as http://127.0.0.1:9222, whose cookies live mode reuses."},
-	jobModelSetting("agent_models.review_chat.claude", "Chat model of Claude", "claude", reviewChatDefaults.Claude, "The model that answers when you invite Claude to the chat of a review."),
-	jobModelSetting("agent_models.review_chat.codex", "Chat model of Codex", "codex", reviewChatDefaults.Codex, "The model that answers when you invite Codex to the chat of a review."),
+	jobModelSetting(ReviewSettings, "agent_models.review_chat.claude", "Chat model of Claude", "claude", reviewChatDefaults.Claude, "The model that answers when you invite Claude to the chat of a review."),
+	jobModelSetting(ReviewSettings, "agent_models.review_chat.codex", "Chat model of Codex", "codex", reviewChatDefaults.Codex, "The model that answers when you invite Codex to the chat of a review."),
 
 	{Key: "preferences_maintenance.host", Label: "Maintenance runs on", Group: PreferenceSettings, Kind: SettingChoice, fallback: switchOff,
 		options:   []SettingOption{{switchOff, ""}, {"claude", "Claude Code"}, {"codex", "Codex"}},
@@ -203,8 +203,8 @@ var settings = []Setting{
 		Help: "How long the Polish model thinks."},
 	{Key: "preferences_rule_learning", Label: "Learn which rules you need", Group: PreferenceSettings, Kind: SettingSwitch, fallback: switchOff,
 		Help: "Send the rules you needed on similar prompts. Keeps your prompts here for 30 days, and twice a day has your own Claude or Codex judge which rules they needed: about 3 model calls for every 10 prompts."},
-	jobModelSetting("agent_models.rule_learning.claude", "Learning model of Claude", "claude", AdviserDefault(AdviserResolve, "claude").Model, "The model that judges which rules the prompts you typed in Claude Code needed."),
-	jobModelSetting("agent_models.rule_learning.codex", "Learning model of Codex", "codex", AdviserDefault(AdviserResolve, "codex").Model, "The model that judges which rules the prompts you typed in Codex needed."),
+	jobModelSetting(PreferenceSettings, "agent_models.rule_learning.claude", "Learning model of Claude", "claude", AdviserDefault(AdviserResolve, "claude").Model, "The model that judges which rules the prompts you typed in Claude Code needed."),
+	jobModelSetting(PreferenceSettings, "agent_models.rule_learning.codex", "Learning model of Codex", "codex", AdviserDefault(AdviserResolve, "codex").Model, "The model that judges which rules the prompts you typed in Codex needed."),
 	{Key: "restate_prompt_words", Label: "Restate prompts from", Group: PreferenceSettings, WhenZero: "off", Kind: SettingNumber, Unit: "words", fallback: "0", check: checkWithin(0, 600),
 		Help: "Ask the agent to open its answer to a prompt this long with the requests it understood. 0 never asks."},
 
@@ -255,11 +255,7 @@ func modelOptions(host string) []SettingOption {
 	return options
 }
 
-func jobModelSetting(key, label, host, fallback, help string) Setting {
-	group := PreferenceSettings
-	if strings.HasPrefix(key, "agent_models.review_chat.") {
-		group = ReviewSettings
-	}
+func jobModelSetting(group SettingGroup, key, label, host, fallback, help string) Setting {
 	return Setting{Key: key, Label: label, Group: group, IsAdvanced: true, Kind: SettingChoice, AllowsOther: true, fallback: fallback, check: checkModel, Help: help,
 		optionsOf: func(func(string) string) []SettingOption {
 			options := modelOptions(host)

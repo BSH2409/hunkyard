@@ -48,6 +48,7 @@ All custom JS uses the IIFE + dual-export pattern:
 | `hunkyard-shortcuts.js` | `window.hunkyard.shortcuts` | Keyboard shortcut registry and persistence |
 | `hunkyard-activity.js` | `window.hunkyard.activity` | Reports reviewer activity so an attended tab postpones the idle pause |
 | `hunkyard-decisions.js` | `window.hunkyard.decisions` | Questions from `hunkyard ask` in the bottom-right dock: loads them, sends the answers, counts the blocking ones |
+| `hunkyard-review.js` | `window.hunkyardReview` | The publish dialog: verdict, summary, skills, open checklist items, and what blocks an approval |
 | `hunkyard-reload.js` | `window.hunkyard.reload` | One page reload at a time; a new reload aborts the one in flight |
 | `hunkyard-tab-ready.js` | `window.hunkyard.createTabReady` | Tab title badge when a round becomes ready while the page is hidden |
 | `hunkyard-glob-match.js` | `window.hunkyard.globMatch` | Gitignore-style glob matcher for auto-viewed patterns |
@@ -120,7 +121,7 @@ Live-mode splits into focused files under `window.hunkyard.live.<name>`:
 | `live-mode.composer.js` | `.live.composer` | Comment composition UI |
 | `live-mode.panel-render.js` | `.live.panelRender` | Panel card rendering |
 | `live-mode.sse.js` | `.live.sse` | Live-mode SSE handlers |
-| `live-mode.size.js` | `.live.size` | Panel resize logic |
+| `live-mode.size.js` | `.live.size` | Size limit of a picked element's anchor |
 | `live-mode.queue.js` | `.live.queue` | Batched pin push queue |
 | `live-mode.origin.js` | `.live.origin` | Origin/proxy URL resolution |
 | `live-mode.row.js` | `.live.row` | Per-route section rendering |

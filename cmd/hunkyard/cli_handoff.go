@@ -96,7 +96,7 @@ func writeHandoff(id string, target tools.Host, isRunElsewhere bool) (handoffRep
 			target = tools.Claude
 		}
 	}
-	file, err := handoff.Write(home, session, handoff.CurrentChanges(session.Folder), time.Now())
+	file, err := handoff.Write(home, session, handoff.EnterRepository(session.Folder), time.Now())
 	if err != nil {
 		return handoffReply{}, err
 	}

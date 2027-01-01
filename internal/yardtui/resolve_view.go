@@ -109,7 +109,7 @@ func (m Model) resolveItem(width int) []termui.Line {
 func (r resolveRun) noteLines(width int) []termui.Line {
 	lines := []termui.Line{}
 	for _, paragraph := range strings.Split(r.notes, "\n") {
-		lines = append(lines, termui.PlainLines(termui.Wrap(paragraph, width))...)
+		lines = append(lines, termui.Paragraph(paragraph, width)...)
 	}
 	switch {
 	case len(lines) > 0:

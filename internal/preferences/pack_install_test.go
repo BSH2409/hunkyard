@@ -233,7 +233,7 @@ func TestPackUpdatesLooksOnceADayAndForgetsInstalledOnes(t *testing.T) {
 	s := testStore(t)
 	now := s.config.Clock()
 	s.config.Clock = func() time.Time { return now }
-	if found, err := s.PackUpdates(); err != nil || len(found) != 0 {
+	if found, err := s.CheckPackUpdates(); err != nil || len(found) != 0 {
 		t.Fatalf("without packs: %v %v", found, err)
 	}
 	repo := packRepository(t, s)
@@ -250,22 +250,22 @@ func TestPackUpdatesLooksOnceADayAndForgetsInstalledOnes(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(gone, "pack")); err != nil {
 		t.Fatal(err)
 	}
-	if found, err := s.PackUpdates(); err != nil || len(found) != 0 {
+	if found, err := s.CheckPackUpdates(); err != nil || len(found) != 0 {
 		t.Fatalf("when current: %v %v", found, err)
 	}
 	commitTidyWithOneMoreRule(t, s, repo)
-	if found, _ := s.PackUpdates(); len(found) != 0 {
+	if found, _ := s.CheckPackUpdates(); len(found) != 0 {
 		t.Fatalf("looked again the same day: %v", found)
 	}
 	now = now.Add(25 * time.Hour)
-	found, err := s.PackUpdates()
+	found, err := s.CheckPackUpdates()
 	if err != nil || len(found) != 1 || found[0].Pack != "shared-tidy" || found[0].Added != 1 || found[0].Changed != 0 || found[0].Removed != 0 {
 		t.Fatalf("the next day: %+v %v", found, err)
 	}
 	if _, err := s.updatePacks([]string{"shared-tidy"}, true); err != nil {
 		t.Fatal(err)
 	}
-	if found, err := s.PackUpdates(); err != nil || len(found) != 0 {
+	if found, err := s.CheckPackUpdates(); err != nil || len(found) != 0 {
 		t.Fatalf("after installing it: %v %v", found, err)
 	}
 }

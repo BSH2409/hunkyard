@@ -195,7 +195,7 @@ func buildRefreshedFileList(existing map[string]*FileEntry, changes []vcs.FileCh
 			OldPath:  fc.OldPath,
 			AbsPath:  absPath,
 			Status:   fc.Status,
-			FileType: detectFileType(fc.Path),
+			FileType: fileTypeFromPath(fc.Path),
 			Comments: []Comment{},
 		}
 
@@ -203,9 +203,7 @@ func buildRefreshedFileList(existing map[string]*FileEntry, changes []vcs.FileCh
 			populateLazyFile(fe, fc, numstats, true)
 		} else if fc.Status != "deleted" {
 			if data, err := os.ReadFile(absPath); err == nil {
-				fe.Content = string(data)
-				fe.FileHash = fileHash(data)
-				fe.FileType = fileTypeOf(fc.Path, fe.Content)
+				fe.setText(data, fileHash(data))
 			}
 		}
 
@@ -470,9 +468,7 @@ func (s *Session) watchFileMtimes(stop <-chan struct{}) {
 					copy(f.PreviousComments, f.Comments)
 					f.roundBaseline = true
 				}
-				f.Content = string(data)
-				f.FileHash = hash
-				f.FileType = fileTypeOf(f.Path, f.Content)
+				f.setText(data, hash)
 				s.mu.Unlock()
 				changed = true
 			}
@@ -614,9 +610,7 @@ func (s *Session) rereadFileContents(snapshotMarkdown bool) {
 			f.PreviousContent = f.Content
 			f.roundBaseline = true
 		}
-		f.Content = string(data)
-		f.FileHash = hash
-		f.FileType = fileTypeOf(f.Path, f.Content)
+		f.setText(data, hash)
 	}
 }
 
@@ -913,184 +907,6 @@ func (s *Session) loadResolvedComments() {
 	}
 }
 
-func findAnchorInLines(lines []string, anchor string, preferredStart int) int {
-	anchorLines := strings.Split(anchor, "\n")
-	anchorLen := len(anchorLines)
-	if anchorLen == 0 || len(lines) < anchorLen {
-		return 0
-	}
-
-	var matches []int
-	for i := 0; i <= len(lines)-anchorLen; i++ {
-		candidate := strings.Join(lines[i:i+anchorLen], "\n")
-		if candidate == anchor {
-			matches = append(matches, i+1)
-		}
-	}
-
-	if len(matches) == 0 {
-		return 0
-	}
-	if len(matches) == 1 {
-		return matches[0]
-	}
-
-	best := matches[0]
-	bestDist := abs(best - preferredStart)
-	for _, m := range matches[1:] {
-		d := abs(m - preferredStart)
-		if d < bestDist {
-			best = m
-			bestDist = d
-		}
-	}
-	return best
-}
-
-func abs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
-}
-
-func verifyAndCorrectPosition(newLines []string, anchor string, lcsStart, lcsEnd int) (start, end, drifted int) {
-	anchorLines := strings.Split(anchor, "\n")
-	anchorLen := len(anchorLines)
-
-	if lcsStart >= 1 && lcsStart+anchorLen-1 <= len(newLines) {
-		candidate := strings.Join(newLines[lcsStart-1:lcsStart+anchorLen-1], "\n")
-		if candidate == anchor {
-			return lcsStart, lcsStart + anchorLen - 1, 0
-		}
-		// Edited-but-recognizable: if LCS predicts the same row and the line
-		// is still close enough to the original, treat as anchored. Avoids
-		// false drift when text was appended/trimmed/tweaked in place.
-		if anchorSimilar(candidate, anchor) {
-			return lcsStart, lcsStart + anchorLen - 1, 0
-		}
-	}
-
-	found := findAnchorInLines(newLines, anchor, lcsStart)
-	if found > 0 {
-		return found, found + anchorLen - 1, 0
-	}
-
-	return lcsStart, lcsEnd, 1
-}
-
-func anchorSimilar(candidate, anchor string) bool {
-	a := strings.TrimSpace(candidate)
-	b := strings.TrimSpace(anchor)
-	if a == b {
-		return true
-	}
-	if a == "" || b == "" {
-		return false
-	}
-	// Text appended, trimmed, or cut out of the middle: the deleted text must be
-	// contiguous, which is what keeps unrelated lines that merely share scattered
-	// characters from matching.
-	// Gate on a minimum length so trivial anchors (`}`, `return nil`) don't
-	// match any longer line that happens to contain them.
-	shorter, longer := a, b
-	if len(longer) < len(shorter) {
-		shorter, longer = longer, shorter
-	}
-	if len(shorter) >= 8 && (strings.Contains(longer, shorter) || oneMiddleCut(shorter, longer)) {
-		return true
-	}
-	return levenshteinRatio(a, b) >= 0.7
-}
-
-// Splits are tried on short's rune boundaries, so a multi-byte rune is either
-// kept whole or removed with the rest of the cut.
-func oneMiddleCut(short, long string) bool {
-	if len(short) >= len(long) {
-		return false
-	}
-	for k := range short {
-		if strings.HasPrefix(long, short[:k]) && strings.HasSuffix(long, short[k:]) {
-			return true
-		}
-	}
-	return strings.HasPrefix(long, short)
-}
-
-func levenshteinRatio(a, b string) float64 {
-	ar, br := []rune(a), []rune(b)
-	la, lb := len(ar), len(br)
-	if la == 0 && lb == 0 {
-		return 1
-	}
-	maxLen := la
-	if lb > maxLen {
-		maxLen = lb
-	}
-	d := levenshtein(ar, br)
-	return 1 - float64(d)/float64(maxLen)
-}
-
-func levenshtein(a, b []rune) int {
-	if len(a) < len(b) {
-		a, b = b, a
-	}
-	if len(b) == 0 {
-		return len(a)
-	}
-	prev := make([]int, len(b)+1)
-	curr := make([]int, len(b)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		curr[0] = i
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			del := prev[j] + 1
-			ins := curr[j-1] + 1
-			sub := prev[j-1] + cost
-			m := del
-			if ins < m {
-				m = ins
-			}
-			if sub < m {
-				m = sub
-			}
-			curr[j] = m
-		}
-		prev, curr = curr, prev
-	}
-	return prev[len(b)]
-}
-
-func remapLines(lineMap map[int]int, oldStart, oldEnd, maxLine int) (int, int) {
-	s := lineMap[oldStart]
-	e := lineMap[oldEnd]
-	if s == 0 {
-		s = oldStart
-	}
-	if e == 0 {
-		e = oldEnd
-	}
-	if s > maxLine {
-		s = maxLine
-	}
-	if e > maxLine {
-		e = maxLine
-	}
-	if s < 1 {
-		s = 1
-	}
-	if e < s {
-		e = s
-	}
-	return s, e
-}
-
 func (s *Session) carryForwardComments() { s.carryForwardCommentsOf(false) }
 
 func (s *Session) carryForwardEditedFileComments() { s.carryForwardCommentsOf(true) }
@@ -1162,26 +978,17 @@ func (s *Session) carryForwardFileComments(f *FileEntry) {
 		if current, ok := latest[c.ID]; ok {
 			c.Replies, c.Resolved, c.ResolvedRound = current.Replies, current.Resolved, current.ResolvedRound
 		}
-		if c.DOMAnchor != nil {
-			carried := carryForwardComment(c, now)
-			carried.DOMAnchor = c.DOMAnchor
-			f.Comments = append(f.Comments, carried)
-			continue
-		}
-
 		if !followsNewText(c) {
 			f.Comments = append(f.Comments, carryForwardComment(c, now))
 			continue
 		}
 		carried := placeComment(carryForwardComment(c, now), lineMap, newLines)
-		if c.Anchor != "" {
-			if agentClaimedFixInRound(c, round) {
-				carried.ClaimUnchangedRound = 0
-				if linesEqualAnchor(newLines, carried.StartLine, carried.EndLine, c.Anchor) {
-					carried.ClaimUnchangedRound = round
-					carried.Resolved = false
-					carried.ResolvedRound = 0
-				}
+		if c.Anchor != "" && agentClaimedFixInRound(c, round) {
+			carried.ClaimUnchangedRound = 0
+			if linesEqualAnchor(newLines, carried.StartLine, carried.EndLine, c.Anchor) {
+				carried.ClaimUnchangedRound = round
+				carried.Resolved = false
+				carried.ResolvedRound = 0
 			}
 		}
 

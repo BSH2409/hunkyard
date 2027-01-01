@@ -458,7 +458,7 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 		snap.files[i] = writeFileSnapshot{
 			path:     f.Path,
 			status:   f.Status,
-			fileHash: f.commentedHash(),
+			fileHash: f.commentedTextHash(),
 			comments: comments,
 		}
 	}

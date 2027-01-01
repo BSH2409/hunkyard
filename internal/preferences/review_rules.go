@@ -1,7 +1,6 @@
 package preferences
 
 import (
-	"path"
 	"slices"
 	"strings"
 )
@@ -27,7 +26,7 @@ func (s *Store) ReviewRules(repository string, files []string) ([]ReviewRule, er
 	languages := reviewLanguages(files)
 	var found []ReviewRule
 	for _, r := range current.Rules.rules {
-		if importedDefault(r) || r["status"] != "active" && r["status"] != "core" || !coversRepository(r, repository) || !matchesLanguage(r, languages) {
+		if importedDefault(r) || !isActiveRule(r) || !coversRepository(r, repository) || !matchesLanguage(r, languages) {
 			continue
 		}
 		surfaces := stringValues(r["surfaces"])
@@ -35,11 +34,14 @@ func (s *Store) ReviewRules(repository string, files []string) ([]ReviewRule, er
 			return !slices.Contains([]string{"communication", "conduct", "reviews"}, surface)
 		})
 		if isAboutCode || slices.Contains(surfaces, "reviews") {
-			found = append(found, ReviewRule{ID: textField(r["id"]), Directive: strings.TrimSpace(personaBullet(r)[2:]), IsMethod: !isAboutCode})
+			found = append(found, ReviewRule{ID: textField(r["id"]), Directive: reviewDirective(r), IsMethod: !isAboutCode})
 		}
 	}
 	return found, nil
 }
+
+// reviewDirective is the rule as an agent reads it, without the list marker.
+func reviewDirective(r rule) string { return strings.TrimSpace(personaBullet(r)[2:]) }
 
 func coversRepository(r rule, repository string) bool {
 	scope := record(r["scope"])
@@ -80,8 +82,8 @@ func (s *Store) ReviewTopics(repository string, files []string) []ReviewTopic {
 		}
 		for _, file := range entry.Files {
 			appliesToChange := file.Tier == packTierPrompt || slices.ContainsFunc(files, func(name string) bool { return file.appliesToEdit(name, matchGuardPattern) })
-			if appliesToChange && slices.ContainsFunc(file.Rules, func(id string) bool { return !slices.Contains(entry.Muted, id) }) {
-				topics = append(topics, ReviewTopic{Pack: name, Topic: strings.TrimSuffix(path.Base(file.Name), ".md"), Title: entry.Title})
+			if appliesToChange && entry.hasUnmutedRule(file) {
+				topics = append(topics, ReviewTopic{Pack: name, Topic: file.topic(), Title: entry.Title})
 			}
 		}
 	}
@@ -99,7 +101,7 @@ func (s *Store) TopicRules(topics []ReviewTopic) ([]ReviewRule, error) {
 	chosen := map[string]bool{}
 	for _, topic := range topics {
 		for _, file := range registry.Packs[topic.Pack].Files {
-			if strings.TrimSuffix(path.Base(file.Name), ".md") != topic.Topic {
+			if file.topic() != topic.Topic {
 				continue
 			}
 			for _, id := range file.Rules {
@@ -110,7 +112,7 @@ func (s *Store) TopicRules(topics []ReviewTopic) ([]ReviewRule, error) {
 	var found []ReviewRule
 	for _, r := range withoutOverruled(current.Rules.rules, "") {
 		if id := textField(r["id"]); chosen[id] && r["status"] == "active" {
-			found = append(found, ReviewRule{ID: id, Directive: strings.TrimSpace(personaBullet(r)[2:])})
+			found = append(found, ReviewRule{ID: id, Directive: reviewDirective(r)})
 		}
 	}
 	return found, nil

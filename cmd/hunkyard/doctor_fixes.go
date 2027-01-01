@@ -14,7 +14,7 @@ import (
 
 func (m machineSetup) Fix(id string) error {
 	switch id {
-	case checkTools:
+	case checkClaudeTools:
 		return installClaudeTools(m.home)
 	case checkCodexTools:
 		return installCodexTools(m.home)

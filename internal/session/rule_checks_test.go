@@ -157,21 +157,13 @@ func TestDismissedFindingFollowsItsLine(t *testing.T) {
 }
 
 func TestRunRuleChecksReadsFilesThatLoadOnDemand(t *testing.T) {
-	dir := initTestRepo(t)
-	t.Chdir(dir)
-	setHome(t, t.TempDir())
-	gitT(t, dir, "checkout", "-b", "feature")
+	dir := newFeatureRepo(t)
 	const count = lazyFileThreshold + 5
 	name := func(i int) string { return fmt.Sprintf("f%02d.js", i) }
 	for i := range count {
 		writeFile(t, filepath.Join(dir, name(i)), "a\nc\n")
 	}
-	s, err := NewGitSession(&vcs.GitVCS{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.ReviewDir = filepath.Join(t.TempDir(), "review")
-	t.Cleanup(s.QuiesceForTest)
+	s := openGitSession(t)
 	if last := s.FileByPathForTest(name(count - 1)); last == nil || !last.Lazy {
 		t.Fatalf("%s = %+v, want a file that loads on demand", name(count-1), last)
 	}

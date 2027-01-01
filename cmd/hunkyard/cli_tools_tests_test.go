@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
@@ -27,7 +28,8 @@ func TestToolsTestsSetsShowsAndClearsTheCommand(t *testing.T) {
 		t.Errorf("shown = %q, %v", shown, err)
 	}
 	for _, args := range [][]string{{"go", "test"}, {"--json"}, {" "}, {"--clear", "x"}} {
-		if _, err := run(args...); !errors.Is(err, errToolsTestsUsage) {
+		var usage clicmd.ExitError
+		if _, err := run(args...); !errors.As(err, &usage) || usage.Code != 2 || usage.Error() != toolsTestsUsage {
 			t.Errorf("%q: %v", args, err)
 		}
 	}
@@ -49,7 +51,7 @@ func TestSwitchingTestsOnSaysHowToSetACommand(t *testing.T) {
 	writeClaudeProfile(t, home, ".claude", nil, true)
 	report := func() string {
 		var out bytes.Buffer
-		if !reportTools(&out, &bytes.Buffer{}, hostTools{home}, nil, false) {
+		if !reportTools(&out, &bytes.Buffer{}, toolsSetup{home}, nil, false) {
 			t.Fatal("no report")
 		}
 		return out.String()

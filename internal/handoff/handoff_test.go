@@ -66,7 +66,7 @@ func codexItem(kind, text string) entry {
 
 func writeClaude(t *testing.T, home, profile, folder, id, content string) string {
 	t.Helper()
-	path := filepath.Join(home, profile, "projects", claudeProject(folder), id+".jsonl")
+	path := filepath.Join(home, profile, "projects", claudeProjectPattern(folder), id+".jsonl")
 	testutil.WriteFile(t, path, content)
 	return path
 }
@@ -293,9 +293,9 @@ func TestChangesIncludeBranchAndUntrackedFiles(t *testing.T) {
 	testutil.Git(t, folder, "commit", "-m", "Add")
 	testutil.WriteFile(t, filepath.Join(folder, "README.md"), "changed")
 	testutil.WriteFile(t, filepath.Join(folder, "notes", "new file.txt"), "new")
-	expect(t, Session{}.document(CurrentChanges(filepath.Join(folder, "notes"))), []string{"- Branch: `login`\n", "- Base: `main`\n", "- added `committed.go`\n", "- modified `README.md`\n", "- untracked `notes/new file.txt`\n"}, nil)
+	expect(t, Session{}.document(EnterRepository(filepath.Join(folder, "notes"))), []string{"- Branch: `login`\n", "- Base: `main`\n", "- added `committed.go`\n", "- modified `README.md`\n", "- untracked `notes/new file.txt`\n"}, nil)
 
-	expect(t, Session{}.document(CurrentChanges(t.TempDir())), []string{"Not a Git repository."}, []string{"- Branch"})
+	expect(t, Session{}.document(EnterRepository(t.TempDir())), []string{"Not a Git repository."}, []string{"- Branch"})
 }
 
 func TestSessionThatMovedToAWorktree(t *testing.T) {

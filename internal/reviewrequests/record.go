@@ -80,9 +80,6 @@ func (r *Record) add(request Request, now time.Time) {
 	}
 }
 
-// isRepeat is true when somebody asks again for a commit that was already handled.
-func (r *Record) isRepeat() bool { return r.State != Idle && r.Head == r.HandledHead }
-
 func (r *Record) start() { r.State = Running }
 
 // finish ends a run that handled head. Requests that arrived meanwhile get another
@@ -120,8 +117,14 @@ type store struct{ home string }
 
 func folderIn(home string) string { return filepath.Join(home, ".hunkyard", "review-requests") }
 
+func clonesFolder(home string) string { return filepath.Join(folderIn(home), "clones") }
+
+func checkoutsFolder(home string) string { return filepath.Join(folderIn(home), "checkouts") }
+
+func pullsFolder(home string) string { return filepath.Join(folderIn(home), "pulls") }
+
 func (s store) file(repository string, number int) string {
-	return filepath.Join(folderIn(s.home), "pulls", fmt.Sprintf("%s__%d.json", strings.ReplaceAll(repository, "/", "__"), number))
+	return filepath.Join(pullsFolder(s.home), fmt.Sprintf("%s__%d.json", strings.ReplaceAll(repository, "/", "__"), number))
 }
 
 func (s store) lock() (func(), error) {
@@ -180,7 +183,7 @@ func (s store) all() ([]Record, error) {
 		return nil, err
 	}
 	defer unlock()
-	paths, err := filepath.Glob(filepath.Join(folderIn(s.home), "pulls", "*.json"))
+	paths, err := filepath.Glob(filepath.Join(pullsFolder(s.home), "*.json"))
 	if err != nil {
 		return nil, err
 	}

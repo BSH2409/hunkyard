@@ -45,7 +45,7 @@ type removalTarget struct {
 // removalTargets has the folders a word names. rm removes a link, not what it
 // points to.
 func removalTargets(dir, name string) []removalTarget {
-	if strings.Contains(name, shellscript.Unresolved) {
+	if shellscript.IsUnresolved(name) {
 		return nil
 	}
 	name = shellscript.Resolve(dir, name)
@@ -83,7 +83,7 @@ func repositoryLoss(target removalTarget, cwd string) (string, error) {
 		}
 	}
 	if !target.isContents || target.folder != root {
-		onlyHere, err := repo.onlyHere()
+		onlyHere, err := repo.unpushedWork()
 		if err != nil {
 			return "", err
 		}

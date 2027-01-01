@@ -202,7 +202,7 @@ func (c *catalog) checkCoreBudget(pinned rule, doing string) error {
 	inScope := []rule{}
 	overflow := false
 	for _, r := range c.rules {
-		if (r["status"] != "active" && r["status"] != "core") || !isCoreRule(r) || !sameValue(r["scope"], pinned["scope"]) {
+		if !isActiveRule(r) || !isCoreRule(r) || !sameValue(r["scope"], pinned["scope"]) {
 			continue
 		}
 		inScope = append(inScope, r)

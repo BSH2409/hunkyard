@@ -9,14 +9,14 @@ var conventionLanguage = regexp.MustCompile(`(?i)\b(?:we|our (?:team|code|codeba
 
 // Over this length a prompt is a brief or a pasted text, where a stray "never"
 // says little about a correction.
-const longestCuedPrompt = 1200
+const longestCuedBytes = 1200
 
 const correctionCueOpening = "This message may state a coding convention."
 
 // The cue asks the agent to judge, because the wording alone cannot tell a
 // lasting rule from a one-off request.
 func (s *Store) correctionCue(authored string, payload map[string]any) string {
-	if authored == "" || len(authored) > longestCuedPrompt || strings.HasSuffix(authored, "?") {
+	if authored == "" || len(authored) > longestCuedBytes || strings.HasSuffix(authored, "?") {
 		return ""
 	}
 	if _, _, corrects := analyzeSignals(authored); !corrects && !conventionLanguage.MatchString(authored) {

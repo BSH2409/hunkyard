@@ -205,7 +205,7 @@ func (c *catalog) retire(id string) (rule, error) {
 func (c *catalog) orderedActive() []rule {
 	active := []rule{}
 	for _, r := range c.rules {
-		if r["status"] == "active" || r["status"] == "core" {
+		if isActiveRule(r) {
 			active = append(active, rule(cloneMap(r)))
 		}
 	}

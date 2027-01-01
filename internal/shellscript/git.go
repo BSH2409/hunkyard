@@ -17,7 +17,7 @@ func GitSubcommand(words []string, dir string) (gitDir string, rest []string, ok
 	i := 1
 	for i < len(words) && strings.HasPrefix(words[i], "-") {
 		if slices.Contains(gitValueOptions, words[i]) && i+1 < len(words) {
-			if words[i] == "-C" && !strings.Contains(words[i+1], Unresolved) {
+			if words[i] == "-C" && !IsUnresolved(words[i+1]) {
 				gitDir = Resolve(gitDir, words[i+1])
 			}
 			i++

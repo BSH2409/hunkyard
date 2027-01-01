@@ -166,7 +166,7 @@ func TestSourcesStillOfferStandingRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	logged := readJSONLines[loggedPrompt](s.learningProjectPath(learningProjectKey(repo), "prompts.jsonl"))
-	if len(logged) != 1 || !slices.Contains(offeredRules(logged[0].Picks), id) {
+	if len(logged) != 1 || !slices.Contains(offeredRules(logged[0].Offered), id) {
 		t.Fatalf("the judge would never see the standing rule again: %+v", logged)
 	}
 }

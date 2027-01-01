@@ -3,13 +3,12 @@ import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { removeDaemonFixture } from './daemon-fixture';
+import { binary, removeDaemonFixture } from './daemon-fixture';
 import { publishFixtureReview } from './helpers';
 import { appendAgentReply, clearAllLivePins, enterPinMode, exitPinMode, getIframe, openPinComposerNoNav, seedLivePin } from './livemode-helpers';
 
 // This spec runs its own daemon so the shared live fixture is untouched.
 let root: string, home: string, env: NodeJS.ProcessEnv, daemon: ChildProcess, url: string;
-const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 
 const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>preview fixture</title>

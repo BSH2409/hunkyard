@@ -57,7 +57,7 @@ func TestRequestsDuringARunGiveOneMoreOnlyForNewCommits(t *testing.T) {
 			t.Fatalf("while running: %+v", record)
 		}
 		record.finish("a", noon)
-		if record.State != want || record.isRepeat() {
+		if record.State != want || record.State != Idle && record.Head == record.HandledHead {
 			t.Errorf("new head %s: %+v", head, record)
 		}
 	}
@@ -69,7 +69,7 @@ func TestNothingChangedIsToldOncePerCommit(t *testing.T) {
 	record.start()
 	record.finish("a", noon)
 	record.add(requestAt("E2", "a"), noon)
-	if record.State != Queued || !record.isRepeat() {
+	if record.State != Queued || record.Head != record.HandledHead {
 		t.Fatalf("asked again: %+v", record)
 	}
 	record.start()
@@ -79,7 +79,7 @@ func TestNothingChangedIsToldOncePerCommit(t *testing.T) {
 		t.Errorf("asked a third time: %+v", record)
 	}
 	record.add(requestAt("E4", "b"), noon)
-	if record.State != Queued || record.isRepeat() {
+	if record.State != Queued || record.Head == record.HandledHead {
 		t.Errorf("new commits: %+v", record)
 	}
 }

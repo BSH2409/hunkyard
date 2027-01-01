@@ -77,9 +77,9 @@ type Option struct {
 	Low, High int
 	// Choices are the values a choice can have.
 	Choices []string
-	// IsPicked values come from what the user has, such as their repositories. A list
-	// takes several of them, a text one.
-	IsPicked bool
+	// HasPicker options take their values from what the user has, such as their
+	// repositories: a list several of them, a text one.
+	HasPicker bool
 	// WhenEmpty is shown in place of an empty value.
 	WhenEmpty string
 	// IsRequired options have no default, and their tool does nothing without them.
@@ -91,8 +91,8 @@ type Option struct {
 // Choice is a value that a picked list can have.
 type Choice struct{ Value, Detail string }
 
-// checked is the text to store.
-func (o Option) checked(text string) (string, error) {
+// normalized is the text to store.
+func (o Option) normalized(text string) (string, error) {
 	text = strings.TrimSpace(text)
 	switch o.Kind {
 	case SwitchOption:
@@ -143,7 +143,7 @@ func FindOption(key string) (Option, bool) {
 
 func (s Switches) Option(key string) string {
 	option, _ := FindOption(key)
-	if text, err := option.checked(s.Options[key]); err == nil && s.Options[key] != "" {
+	if text, err := option.normalized(s.Options[key]); err == nil && s.Options[key] != "" {
 		return text
 	}
 	return option.Default
@@ -172,7 +172,7 @@ func SetOption(path, key, text string) error {
 	}
 	if strings.TrimSpace(text) != "" {
 		var err error
-		if text, err = option.checked(text); err != nil {
+		if text, err = option.normalized(text); err != nil {
 			return err
 		}
 	}

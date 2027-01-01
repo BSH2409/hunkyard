@@ -42,7 +42,7 @@ else : > "$table"; while IFS= read -r line; do printf '%s\n' "$line" >> "$table"
 func TestSwitchingOnNamesWhatIsMissing(t *testing.T) {
 	home := claudeHome(t)
 	folder := commandsOnly(t, nil)
-	setup := hostTools{home}
+	setup := toolsSetup{home}
 	add := func(name, script string) func() {
 		return func() {
 			if err := os.WriteFile(filepath.Join(folder, name), []byte("#!/bin/sh\n"+script), 0o755); err != nil { //nolint:gosec // A command has to be executable.
@@ -76,7 +76,7 @@ func TestSwitchingOnNamesWhatIsMissing(t *testing.T) {
 		if err := setup.Switch(tools.Claude, tools.ReviewRequests, true); err == nil || !strings.Contains(err.Error(), step.missing) {
 			t.Errorf("without %s: %v", step.missing, err)
 		}
-		if state := toolStates(t, home)[tools.ReviewRequests]; state.State != toolstui.Off {
+		if state := toolRow(t, home, tools.ReviewRequests).Claude; state.State != toolstui.Off {
 			t.Errorf("without %s: %+v", step.missing, state)
 		}
 		step.fix()
@@ -85,13 +85,13 @@ func TestSwitchingOnNamesWhatIsMissing(t *testing.T) {
 	if err := setup.Switch(tools.Claude, tools.ReviewRequests, true); err != nil {
 		t.Fatal(err)
 	}
-	if state := toolStates(t, home)[tools.ReviewRequests]; state.State != toolstui.On || !reviewrequests.HasCron() {
+	if state := toolRow(t, home, tools.ReviewRequests).Claude; state.State != toolstui.On || !reviewrequests.HasCron() {
 		t.Errorf("%+v", state)
 	}
 	if err := reviewrequests.RemoveCron(home); err != nil {
 		t.Fatal(err)
 	}
-	if state := toolStates(t, home)[tools.ReviewRequests]; state.State != toolstui.Off || !strings.Contains(state.Detail, "cron job is missing") {
+	if state := toolRow(t, home, tools.ReviewRequests).Claude; state.State != toolstui.Off || !strings.Contains(state.Detail, "cron job is missing") {
 		t.Errorf("%+v", state)
 	}
 	if err := setup.Switch(tools.Claude, tools.ReviewRequests, false); err != nil {
@@ -101,7 +101,7 @@ func TestSwitchingOnNamesWhatIsMissing(t *testing.T) {
 	if err := setup.Switch(tools.Codex, tools.ReviewRequests, true); err != nil {
 		t.Error(err)
 	}
-	if state := toolStates(t, home)[tools.ReviewRequests]; state.State != toolstui.On {
+	if state := toolRow(t, home, tools.ReviewRequests).Claude; state.State != toolstui.On {
 		t.Errorf("%+v", state)
 	}
 }
@@ -132,7 +132,7 @@ func TestAPollStartsTheWorkerWhichSendsOneMessage(t *testing.T) {
 		messages <- string(body)
 	}))
 	t.Cleanup(chat.Close)
-	setup := hostTools{home}
+	setup := toolsSetup{home}
 	folder := commandsOnly(t, map[string]string{"gh": signedInAsOctocat, "codex": "", "crontab": keptCrontab})
 	for key, value := range map[string]string{tools.ReviewAccounts: "octocat", tools.ReviewRepositories: "example/*"} {
 		if err := setup.SetOption(key, value); err != nil {
@@ -189,7 +189,7 @@ esac`
 func TestAnotherAgentStartsWithItsOwnModels(t *testing.T) {
 	home := claudeHome(t)
 	commandsOnly(t, nil)
-	setup := hostTools{home}
+	setup := toolsSetup{home}
 	for _, step := range []struct{ key, value, model, helper string }{
 		{tools.ReviewModel, "gpt-new", "gpt-new", ""},
 		{tools.ReviewHelperModel, "gpt-small", "gpt-new", "gpt-small"},

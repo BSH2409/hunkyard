@@ -9,7 +9,7 @@ import (
 type Arguments struct {
 	Flags, Operands []string
 	Paths           []string // after --
-	HasPaths        bool
+	HasSeparator    bool
 }
 
 // ReadArguments takes the options whose value is the next word.
@@ -17,7 +17,7 @@ func ReadArguments(words []string, valued ...string) (read Arguments) {
 	for i := 0; i < len(words); i++ {
 		switch word := words[i]; {
 		case word == "--":
-			read.HasPaths, read.Paths = true, slices.Clone(words[i+1:])
+			read.HasSeparator, read.Paths = true, slices.Clone(words[i+1:])
 			return read
 		case strings.HasPrefix(word, "-") && word != "-":
 			flag, takesNext := cutValue(word, valued)

@@ -19,7 +19,7 @@ type namedFile struct {
 	isNamedOnly bool
 }
 
-func (u userFiles) secretOf(f namedFile) string {
+func (u userPatterns) secretOf(f namedFile) string {
 	if f.isNamedOnly {
 		return u.secretNamed(path.Join(filepath.ToSlash(f.folder), f.name))
 	}
@@ -63,7 +63,7 @@ var printers = map[string]program{
 	"jq": jq, "yq": jq,
 }
 
-func (u userFiles) filesPrinted(cwd string, commands []shellscript.Command) []namedFile {
+func (u userPatterns) filesPrinted(cwd string, commands []shellscript.Command) []namedFile {
 	var files []namedFile
 	for _, run := range commands {
 		folder := shellscript.Resolve(cwd, run.Dir)
@@ -85,11 +85,11 @@ func (u userFiles) filesPrinted(cwd string, commands []shellscript.Command) []na
 				files = append(files, u.searchedGlobs(folder, words)...)
 			}
 		case name == "cp" || name == "mv" || name == "ln":
-			names = u.filesRenamed(folder, words[1:])
+			names = u.disguisedSources(folder, words[1:])
 		case name == "curl":
 			names = filesUploaded(words[1:])
 		case name == "find":
-			files = append(files, u.filesFound(folder, words)...)
+			files = append(files, u.filesPrintedByFind(folder, words)...)
 		}
 		files = append(files, expanded(folder, names)...)
 	}
@@ -121,7 +121,7 @@ func printsNoLine(name string, arguments shellscript.Arguments) bool {
 }
 
 // searchedGlobs has the files that rg -g and grep --include limit a search to.
-func (u userFiles) searchedGlobs(folder string, words []string) []namedFile {
+func (u userPatterns) searchedGlobs(folder string, words []string) []namedFile {
 	var files []namedFile
 	for i, word := range words {
 		option, glob, hasValue := strings.Cut(word, "=")
@@ -136,8 +136,8 @@ func (u userFiles) searchedGlobs(folder string, words []string) []namedFile {
 	return files
 }
 
-// filesFound has what find hands to a program that prints it.
-func (u userFiles) filesFound(folder string, words []string) []namedFile {
+// filesPrintedByFind has what find hands to a program that prints it.
+func (u userPatterns) filesPrintedByFind(folder string, words []string) []namedFile {
 	at := slices.IndexFunc(words, func(word string) bool { return word == "-exec" || word == "-execdir" })
 	if at < 0 || at+1 == len(words) {
 		return nil
@@ -156,8 +156,8 @@ func (u userFiles) filesFound(folder string, words []string) []namedFile {
 	return files
 }
 
-// filesRenamed has the sources whose copy would no longer look like a secret.
-func (u userFiles) filesRenamed(folder string, words []string) []string {
+// disguisedSources has the sources whose copy would no longer look like a secret.
+func (u userPatterns) disguisedSources(folder string, words []string) []string {
 	names := shellscript.ReadArguments(words).Operands
 	if len(names) < 2 {
 		return nil
@@ -221,7 +221,7 @@ func expanded(folder string, names []string) []namedFile {
 	var files []namedFile
 	for _, name := range names {
 		switch {
-		case name == "" || strings.Contains(name, shellscript.Unresolved):
+		case name == "" || shellscript.IsUnresolved(name):
 		case strings.ContainsAny(name, "*?["):
 			matches, _ := filepath.Glob(shellscript.Resolve(folder, name))
 			for _, match := range matches {
@@ -238,7 +238,7 @@ func expanded(folder string, names []string) []namedFile {
 
 // globbedFiles takes the glob of a search, which also matches in subfolders:
 // one that spells out a secret file counts without looking for it.
-func (u userFiles) globbedFiles(folder, glob string) []namedFile {
+func (u userPatterns) globbedFiles(folder, glob string) []namedFile {
 	if strings.HasPrefix(glob, "!") {
 		return nil
 	}

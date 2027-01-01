@@ -462,7 +462,7 @@ func (s *Session) buildFilesForFocus(f Focus, v vcs.VCS, repoRoot string) ([]*Fi
 			OldPath:  fc.OldPath,
 			AbsPath:  filepath.Join(repoRoot, fc.Path),
 			Status:   fc.Status,
-			FileType: detectFileType(fc.Path),
+			FileType: fileTypeFromPath(fc.Path),
 			Comments: []Comment{},
 		}
 		// Same eager/lazy split as NewGitSession: range focus is how --pr
@@ -477,9 +477,7 @@ func (s *Session) buildFilesForFocus(f Focus, v vcs.VCS, repoRoot string) ([]*Fi
 			if readErr != nil {
 				return nil, "", fmt.Errorf("read %s at %s: %w", fc.Path, f.HeadSHA, readErr)
 			}
-			fe.Content = string(data)
-			fe.FileHash = fileHash(data)
-			fe.FileType = fileTypeOf(fc.Path, fe.Content)
+			fe.setText(data, fileHash(data))
 		}
 		switch {
 		case fe.FileType == "binary":
@@ -803,7 +801,7 @@ func (s *Session) GetSessionInfoScoped(ctx context.Context, scope, commit string
 			Path:         fc.Path,
 			OldPath:      fc.OldPath,
 			Status:       fc.Status,
-			FileType:     countedFileType(fc.Path, stats[fc.Path]),
+			FileType:     fileTypeFromStat(fc.Path, stats[fc.Path]),
 			CommentCount: snap.commentCounts[fc.Path],
 			Generated:    vcs.IsGenerated(fc.Path, snap.generatedRules),
 		}

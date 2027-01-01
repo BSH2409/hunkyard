@@ -25,7 +25,7 @@ func (s *Store) personalRulesBySurface(scope, repoKey string) (map[string][]stri
 	}
 	for _, r := range current.Rules.rules {
 		sc := record(r["scope"])
-		if importedDefault(r) || (r["status"] != "active" && r["status"] != "core") || sc["kind"] != scope || scope == "repository" && textField(sc["repo_key"]) != repoKey {
+		if importedDefault(r) || !isActiveRule(r) || sc["kind"] != scope || scope == "repository" && textField(sc["repo_key"]) != repoKey {
 			continue
 		}
 		directive := normalize(textField(r["directive"]))

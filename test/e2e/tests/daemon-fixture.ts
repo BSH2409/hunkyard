@@ -3,7 +3,7 @@ import { execFileSync, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import * as path from 'node:path';
 
-const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
+export const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 
 /** Stops every daemon a spec started with root/home as its home, then deletes root. */
 export async function removeDaemonFixture(root: string, ...daemons: (ChildProcess | null | undefined)[]) {

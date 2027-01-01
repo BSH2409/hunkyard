@@ -41,7 +41,7 @@ func TestRequestTypeSelectionSkipsCoreAndOutOfScopeRules(t *testing.T) {
 		packRule("shared-conduct", "confirm-destructive-action", "core", "global"),
 		packRule("shared-conduct", "report-observed-verification", "active", "repository"),
 	}
-	got := requestTypeSelection(rules, requestOperate, "repo")
+	got := rulesForRequestType(rules, requestOperate, "repo")
 	if len(got) != 1 || got[0]["pack_key"] != "confirm-active-target" {
 		t.Fatalf("got %v, want only the in-scope non-core rule", got)
 	}

@@ -151,7 +151,7 @@ func TestTurningLearningOffStopsTheRunAndForgetWaitsForIt(t *testing.T) {
 	s := testStore(t)
 	s.hostKind = "claude"
 	captureRule(t, s, backupRule, "devops")
-	for i := range 3 * ruleJudgeBatch {
+	for i := range 3 * ruleJudgeBatchSize {
 		keepPrompt(s, "/work/ops", fmt.Sprintf("check nightly backup number %d", i), map[string][]string{sourceMatched: {storeRuleIDs(t, s)[backupRule]}})
 	}
 	if err := config.SaveSetting(ruleLearningSetting, "on"); err != nil {
@@ -197,7 +197,7 @@ func TestPromptsExpireAfterLearningIsTurnedOff(t *testing.T) {
 
 func TestTheJudgeKeepsNoSessionOfThePrompts(t *testing.T) {
 	for host, flag := range map[string]string{"claude": "--no-session-persistence", "codex": "--ephemeral"} {
-		if argv := judgeArgv(host); !slices.Contains(argv, flag) {
+		if argv := learningArgv(host); !slices.Contains(argv, flag) {
 			t.Errorf("%s runs without %s: %v", host, flag, argv)
 		}
 	}
@@ -205,11 +205,9 @@ func TestTheJudgeKeepsNoSessionOfThePrompts(t *testing.T) {
 
 func TestTheJudgeRunsOnTheChosenModel(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"agent_models": {"rule_learning": {"claude": "claude-opus-5-6"}}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	setGlobalConfig(t, `{"agent_models": {"rule_learning": {"claude": "claude-opus-5-6"}}}`)
 	for host, model := range map[string]string{"claude": "claude-opus-5-6", "codex": "gpt-6.2-sol"} {
-		if argv := judgeArgv(host); !slices.Contains(argv, model) {
+		if argv := learningArgv(host); !slices.Contains(argv, model) {
 			t.Errorf("%s does not run %s: %v", host, model, argv)
 		}
 	}
@@ -253,7 +251,7 @@ func TestOnlyTheUserSwitchesLearning(t *testing.T) {
 		"hunkyard preferences learning status":   false,
 		"hunkyard preferences list --json":       false,
 	} {
-		if got := runsPreferenceOverride(command); got != want {
+		if got := runsUserOnlyCommand(command); got != want {
 			t.Errorf("%s: refused = %v", command, got)
 		}
 	}
@@ -265,7 +263,7 @@ func TestNoPromptIsJudgedOnceLearningIsOff(t *testing.T) {
 	s := testStore(t)
 	s.hostKind = "claude"
 	keepPrompt(s, "/work/ops", "check the nightly backup", nil)
-	setLearning(t, `{"preferences_rule_learning": false}`)
+	setGlobalConfig(t, `{"preferences_rule_learning": false}`)
 	asked := func(context.Context, []string, []string, string, []byte) ([]byte, error) {
 		t.Error("a model was asked")
 		return nil, nil

@@ -48,6 +48,8 @@ type modelRequestUsage struct {
 	Tokens         map[string]int64 `json:"tokens,omitempty"`
 }
 
+// Needed counts the rules the judge found relevant to the prompts, and InContext those
+// of them that the agent had when it answered.
 type ruleCoverageUsage struct {
 	Prompts   int `json:"prompts"`
 	Needed    int `json:"needed"`

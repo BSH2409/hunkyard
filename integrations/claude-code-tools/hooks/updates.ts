@@ -1,6 +1,8 @@
 import type { EngineInterface, On } from 'claude-code'
 
-import { isRecord, runHunkyard } from './hunkyard'
+import { isRecord } from '../yard/hooks/json'
+import { plural } from '../yard/hooks/text'
+import { runHunkyard } from './hunkyard'
 
 const CHECK_EVERY_MS = 60 * 60_000
 const CHECK_TIMEOUT_MS = 5 * 60_000
@@ -19,8 +21,6 @@ type PackUpdate = { pack: string; added: number; changed: number; removed: numbe
 
 const isPackUpdate = (value: unknown): value is PackUpdate =>
   isRecord(value) && typeof value.pack === 'string' && [value.added, value.changed, value.removed].every(Number.isSafeInteger)
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 export function offersOf(reply: unknown): Offer[] {
   if (!isRecord(reply)) return []
@@ -50,24 +50,24 @@ export function offersOf(reply: unknown): Offer[] {
 }
 
 /** hunkyard itself looks up new versions at most once a day; most calls only read what it found. */
-export async function checkForUpdates($: EngineInterface, bin: string) {
+export async function checkForUpdates($: EngineInterface) {
   if (running) return
   const now = await $.clock.now()
   if (checkedAt !== null && now - checkedAt < CHECK_EVERY_MS) return
   checkedAt = now
-  const { failure, reply } = await runHunkyard($, bin, ['_update-check', '--daily'], CHECK_TIMEOUT_MS)
+  const { failure, reply } = await runHunkyard($, ['_update-check', '--daily'], CHECK_TIMEOUT_MS)
   if (failure || running) return
   offers = offersOf(reply)
   $.ui.invalidate('ui.render')
 }
 
-export async function installUpdate($: EngineInterface, bin: string, key: string) {
+export async function installUpdate($: EngineInterface, key: string) {
   const offer = offers.find(other => other.key === key)
   if (!offer || running) return
   running = offer
   failures.delete(offer)
   $.ui.invalidate('ui.render')
-  const { failure } = await runHunkyard($, bin, offer.argv, INSTALL_TIMEOUT_MS)
+  const { failure } = await runHunkyard($, offer.argv, INSTALL_TIMEOUT_MS)
   running = null
   if (failure) {
     failures.set(offer, failure)
@@ -83,7 +83,7 @@ export function forgetInstalled() {
 }
 
 /** What the dashboard shows of the updates: a row for each one to install, then what was installed. */
-export function updateRows() {
+export function updatesShown() {
   return {
     done,
     rows: offers.map(offer => {

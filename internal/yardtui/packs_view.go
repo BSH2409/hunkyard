@@ -85,7 +85,7 @@ func packDetail(pack preferences.InventoryPack, width int) []termui.Line {
 		fields = append(fields, field{"hidden", termui.Plural(pack.Displaced, "rule") + " by personal rules", ""})
 	}
 	fields = append(fields, field{"sent", termui.Plural(pack.Delivered, "rule") + " to sessions in 7 days · " + strconv.Itoa(pack.Tokens) + " tokens", ""})
-	lines := append(termui.PlainLines(termui.Wrap(packTitle(pack), width)), nil)
+	lines := append(termui.Paragraph(packTitle(pack), width), nil)
 	for _, f := range fields {
 		lines = append(lines, termui.Labelled(f.label, f.value, width)...)
 	}

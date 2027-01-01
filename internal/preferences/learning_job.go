@@ -3,27 +3,11 @@ package preferences
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"math"
 	"os"
-	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
-)
-
-// Each prompt is labelled by its own host's model family; prompts from other
-// hosts wait. Two runs a day let the rule judge keep up with a busy day.
-const (
-	labelBatchSize   = 60
-	labelMaxBatches  = 10 // one budget for the whole run, every host and project
-	judgeTimeout     = 10 * time.Minute
-	layerMinExamples = 40
-	projectLayerL2   = 0.03
-	layerEpochs      = 150
 )
 
 type learningRun struct {
@@ -58,33 +42,15 @@ type learningCounts struct {
 	JudgedPairs int `json:"judged_pairs"`
 }
 
-var answerLine = regexp.MustCompile(`\{[^{}]*\}`)
-
-const labelInstructions = `You label developer requests to a coding agent. For each item you get the agent's previous reply (its end) and the developer's next prompt. Name the prompt's request type, one of:
-
-steering (short go-ahead, acknowledgement, choice, continue, meta), question (asks for information or explanation, no change), investigate (debug, diagnose, analyse), implement (write or change code or config), review (review code or a PR), operate (run, deploy, delete, push, remote or data operations), plan (design or plan), write (docs, issues, PR text).
-
-Judge what the developer asks for, not what the agent might do first. When the prompt is only a go-ahead to something the previous reply offered, name the type of the offered action. Output one JSON object per line and nothing else:
-{"id":"P001","intent":"operate"}
-
-# Items
-`
-
 func (s *Store) lastLearningRun() learningRun {
-	var run learningRun
-	data, err := regularFile(s.dataPath("rule-learning", "run.json"))
-	if err != nil || json.Unmarshal(data, &run) != nil {
-		return learningRun{}
-	}
-	return run
+	return loadJSON[learningRun](s.dataPath(learningDir, "run.json"))
 }
 
 func halfDaySlot(t time.Time) string {
-	local := t.Local()
-	if local.Hour() < 12 {
-		return local.Format("2006-01-02") + " am"
+	if t.Local().Hour() < 12 {
+		return localDate(t) + " am"
 	}
-	return local.Format("2006-01-02") + " pm"
+	return localDate(t) + " pm"
 }
 
 func (s *Store) learningJobDue(global config.Config) bool {
@@ -95,16 +61,16 @@ func (s *Store) learningJobDue(global config.Config) bool {
 	return run.Slot != halfDaySlot(now) && !run.retryPending(now)
 }
 
-// promptDataExpired reports whether a log holds an entry past retention.
-// Entries are in the order they were logged, so the first is the oldest.
 func (s *Store) promptDataExpired() bool {
-	cutoff := s.config.Clock().Add(-promptRetention)
-	for _, key := range s.learningProjectKeys() {
-		if at, ok := firstEntryAt(s.learningProjectPath(key, "prompts.jsonl")); ok && at.Before(cutoff) {
-			return true
-		}
-	}
-	return false
+	return s.hasPromptBefore(s.config.Clock().Add(-promptRetention))
+}
+
+// Entries are in the order they were logged, so the first is the oldest.
+func (s *Store) hasPromptBefore(cutoff time.Time) bool {
+	return slices.ContainsFunc(s.learningProjectKeys(), func(key string) bool {
+		at, ok := firstEntryAt(s.learningProjectPath(key, promptsFile))
+		return ok && at.Before(cutoff)
+	})
 }
 
 func firstEntryAt(name string) (time.Time, bool) {
@@ -129,7 +95,7 @@ func (s *Store) learningTiming() jobTiming {
 	}
 	local := now.Local()
 	switch {
-	case s.jobRunning(JobRuleLearning):
+	case s.jobRunning(jobRuleLearning):
 		timing.State, timing.Next = timingRunning, "running"
 	case run.retryPending(now):
 		retry, _ := time.Parse(time.RFC3339, run.RetryAt)
@@ -146,7 +112,7 @@ func (s *Store) learningTiming() jobTiming {
 	return timing
 }
 
-// A failed labelling call ends labelling for the run, not retraining. With
+// A failed labelling call ends labelling for its host, not retraining. With
 // rule learning off or no network, a run only drops what is past retention and
 // retrains on the rest, without asking a model.
 func (s *Store) runLearningJob(ctx context.Context, global config.Config, force bool, runner maintenanceRunner) map[string]any {
@@ -165,7 +131,7 @@ func (s *Store) runLearningJob(ctx context.Context, global config.Config, force 
 		return map[string]any{"status": "skipped", "reason": errorOffline}
 	}
 	var report map[string]any
-	err := s.withAutoLock(JobRuleLearning, func() error {
+	err := s.withAutoLock(jobRuleLearning, func() error {
 		report = s.runLearningJobLocked(ctx, runner, on && !offline)
 		return nil
 	})
@@ -181,18 +147,18 @@ func (s *Store) runLearningJob(ctx context.Context, global config.Config, force 
 }
 
 type learningPass struct {
-	store        *Store
-	runner       maintenanceRunner
-	global       *requestTypeLayer
-	now          time.Time
-	labellers    map[string]bool
-	callsLeft    int
-	unlabellable bool
-	emptyDir     string
-	run          learningRun
-	judges       map[string]bool
-	judgeLeft    int
-	rules        map[string]rule
+	store            *Store
+	runner           maintenanceRunner
+	globalLayer      *requestTypeLayer
+	now              time.Time
+	labellers        map[string]bool
+	labelCallsLeft   int
+	unlabellable     bool
+	emptyDir         string
+	run              learningRun
+	judges           map[string]bool
+	judgePromptsLeft int
+	rules            map[string]rule
 	// earlierCalls were made by the day's runs before this one.
 	earlierCalls int
 }
@@ -212,13 +178,11 @@ func (pass *learningPass) mayAsk() bool {
 }
 
 func (r learningRun) callsOn(day time.Time) int {
-	if r.LocalDate != day.Local().Format("2006-01-02") {
+	if r.LocalDate != localDate(day) {
 		return 0
 	}
 	return r.CallsToday
 }
-
-var judgeHosts = []string{"claude", "codex"}
 
 // fail keeps the run's first failure unless a later one is likelier to be
 // the machine going offline or asleep, so the run still retries.
@@ -238,21 +202,8 @@ func (pass *learningPass) fail(class string) {
 	pass.run.Outcome, pass.run.ErrorClass = "failed", class
 }
 
-// Claude keeps user settings loaded, as maintenance does: a profile that
-// signs in with a token set there cannot authenticate without them.
-func judgeArgv(host string) []string {
-	model := config.AdviserDefault(config.AdviserResolve, host)
-	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	model.Model = global.AgentModels.RuleLearningOn(host)
-	if host == "codex" {
-		argv := maintenanceArgv(config.PreferencesMaintenance{Host: host, Model: model.Model, Effort: model.Effort})
-		return slices.Insert(argv, len(argv)-1, "--ephemeral")
-	}
-	return []string{"claude", "-p", "--model", model.Model, "--effort", model.Effort, "--output-format", "text", "--tools", "", "--no-session-persistence"}
-}
-
 func (pass *learningPass) askInstalledHosts() {
-	for _, host := range installedJudges() {
+	for _, host := range installedLearningHosts() {
 		pass.labellers[host], pass.judges[host] = true, true
 	}
 }
@@ -260,8 +211,8 @@ func (pass *learningPass) askInstalledHosts() {
 func (s *Store) runLearningJobLocked(ctx context.Context, runner maintenanceRunner, asksModels bool) map[string]any {
 	start := time.Now()
 	now := s.config.Clock()
-	pass := &learningPass{store: s, runner: runner, global: loadGlobalLayer(), now: now, labellers: map[string]bool{}, callsLeft: labelMaxBatches, judges: map[string]bool{}, judgeLeft: ruleJudgeRunLimit,
-		run: learningRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Slot: halfDaySlot(now), Outcome: "success"}}
+	pass := &learningPass{store: s, runner: runner, globalLayer: loadGlobalLayer(), now: now, labellers: map[string]bool{}, labelCallsLeft: labelMaxBatches, judges: map[string]bool{}, judgePromptsLeft: ruleJudgeMaxPrompts,
+		run: learningRun{At: now.UTC().Format(time.RFC3339), LocalDate: localDate(now), Slot: halfDaySlot(now), Outcome: "success"}}
 	pass.earlierCalls = s.lastLearningRun().callsOn(now)
 	if asksModels {
 		pass.askInstalledHosts()
@@ -293,10 +244,10 @@ func (s *Store) runLearningJobLocked(ctx context.Context, runner maintenanceRunn
 	if retryableFailure(run.ErrorClass) {
 		run.Slot, run.RetryAt = "", s.config.Clock().Add(jobRetryDelay).UTC().Format(time.RFC3339)
 	}
-	if encoded, err := json.Marshal(run); err == nil && ensureDirectory(s.dataPath("rule-learning")) == nil {
-		_ = atomicReplace(s.dataPath("rule-learning", "run.json"), append(encoded, '\n'))
+	if encoded, err := json.Marshal(run); err == nil && ensureDirectory(s.dataPath(learningDir)) == nil {
+		_ = atomicReplace(s.dataPath(learningDir, "run.json"), append(encoded, '\n'))
 	}
-	s.recordMaintenance(JobRuleLearning, start, run.Outcome, run.ErrorClass, run.Counts)
+	s.recordMaintenance(jobRuleLearning, start, run.Outcome, run.ErrorClass, run.Counts)
 	report := map[string]any{"status": run.Outcome, "counts": run.Counts}
 	if run.ErrorClass != "" {
 		report["error_class"] = run.ErrorClass
@@ -320,10 +271,10 @@ func (pass *learningPass) learnProject(ctx context.Context, key string) error {
 		return err
 	}
 	labels = append(labels, pass.labelPrompts(ctx, prompts, labels)...)
-	if err := writeJSONLines(s.learningProjectPath(key, "labels.jsonl"), labels); err != nil {
+	if err := writeJSONLines(s.learningProjectPath(key, labelsFile), labels); err != nil {
 		return err
 	}
-	s.writeLabelledNeighbours(key, prompts, labels)
+	s.rebuildLabelledPromptVectors(key, prompts, labels)
 	pass.run.Counts.Waiting += len(prompts) - len(labels)
 	if err := pass.judgeRules(ctx, key, prompts); err != nil {
 		return err
@@ -333,7 +284,7 @@ func (pass *learningPass) learnProject(ctx context.Context, key string) error {
 
 func (s *Store) pruneLearningProject(key string, now time.Time) (prompts []loggedPrompt, labels []promptLabel, pruned int) {
 	cutoff := now.Add(-promptRetention)
-	all := readJSONLines[loggedPrompt](s.learningProjectPath(key, "prompts.jsonl"))
+	all := readJSONLines[loggedPrompt](s.learningProjectPath(key, promptsFile))
 	kept := map[string]bool{}
 	for _, prompt := range all {
 		at, err := time.Parse(time.RFC3339, prompt.At)
@@ -343,82 +294,18 @@ func (s *Store) pruneLearningProject(key string, now time.Time) (prompts []logge
 		prompts = append(prompts, prompt)
 		kept[prompt.ID] = true
 	}
-	for _, label := range readJSONLines[promptLabel](s.learningProjectPath(key, "labels.jsonl")) {
+	for _, label := range readJSONLines[promptLabel](s.learningProjectPath(key, labelsFile)) {
 		if kept[label.ID] && slices.Contains(requestTypes, label.Kind) {
 			labels = append(labels, label)
 		}
 	}
 	if pruned = len(all) - len(prompts); pruned > 0 {
-		_ = writeJSONLines(s.learningProjectPath(key, "prompts.jsonl"), prompts)
+		_ = writeJSONLines(s.learningProjectPath(key, promptsFile), prompts)
 	}
 	return prompts, labels, pruned
 }
 
-func (pass *learningPass) labelPrompts(ctx context.Context, prompts []loggedPrompt, labels []promptLabel) []promptLabel {
-	done := map[string]bool{}
-	for _, label := range labels {
-		done[label.ID] = true
-	}
-	waiting := map[string][]loggedPrompt{}
-	for _, prompt := range prompts {
-		if done[prompt.ID] {
-			continue
-		}
-		if !slices.Contains(judgeHosts, prompt.Host) {
-			pass.unlabellable = true
-			continue
-		}
-		waiting[prompt.Host] = append(waiting[prompt.Host], prompt)
-	}
-	var labelled []promptLabel
-	for _, host := range judgeHosts {
-		if len(waiting[host]) > 0 && !pass.labellers[host] {
-			pass.unlabellable = true
-		}
-		for start := 0; start < len(waiting[host]) && pass.labellers[host] && pass.callsLeft > 0 && pass.mayAsk(); start += labelBatchSize {
-			batch := waiting[host][start:min(start+labelBatchSize, len(waiting[host]))]
-			got, class := pass.labelBatch(ctx, host, batch, done)
-			labelled = append(labelled, got...)
-			if class != "" {
-				pass.labellers[host] = false
-				pass.fail(class)
-			}
-		}
-	}
-	return labelled
-}
-
-func (pass *learningPass) labelBatch(ctx context.Context, host string, batch []loggedPrompt, done map[string]bool) ([]promptLabel, string) {
-	pass.callsLeft--
-	pass.run.Counts.LabelCalls++
-	runCtx, cancel := context.WithTimeout(ctx, judgeTimeout)
-	defer cancel()
-	output, err := pass.runner(runCtx, judgeArgv(host), isolatedModelEnv(os.Environ()), pass.emptyDir, labelPrompt(batch))
-	if class := labellerFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
-		return nil, class
-	}
-	got := parseLabels(output, batch, done)
-	if len(got) == 0 {
-		return nil, "invalid_output"
-	}
-	pass.run.Counts.Labelled += len(got)
-	return got, ""
-}
-
-func labelPrompt(batch []loggedPrompt) []byte {
-	var text strings.Builder
-	text.WriteString(labelInstructions)
-	for i, prompt := range batch {
-		reply := prompt.Reply
-		if reply == "" {
-			reply = "(none)"
-		}
-		fmt.Fprintf(&text, "\n=== P%03d\nPrevious reply (end): %s\nPrompt: %s\n", i+1, reply, prompt.Prompt)
-	}
-	return []byte(text.String())
-}
-
-func labellerFailure(timedOut bool, err error, output []byte) string {
+func modelCallFailure(timedOut bool, err error, output []byte) string {
 	switch {
 	case timedOut:
 		return "timeout"
@@ -430,147 +317,4 @@ func labellerFailure(timedOut bool, err error, output []byte) string {
 		return "command_failed"
 	}
 	return ""
-}
-
-func parseLabels(output []byte, batch []loggedPrompt, done map[string]bool) []promptLabel {
-	var labels []promptLabel
-	for _, match := range answerLine.FindAll(output, -1) {
-		var item struct {
-			ID     string `json:"id"`
-			Intent string `json:"intent"`
-		}
-		if json.Unmarshal(match, &item) != nil || !slices.Contains(requestTypes, item.Intent) {
-			continue
-		}
-		index, ok := judgeItemNumber(item.ID, len(batch))
-		if !ok || done[batch[index-1].ID] {
-			continue
-		}
-		done[batch[index-1].ID] = true
-		labels = append(labels, promptLabel{ID: batch[index-1].ID, Kind: item.Intent})
-	}
-	return labels
-}
-
-// retrainProjectLayer keeps a layer trained on the project's labels only while,
-// on held-out prompts neither layer saw, it scores at least as well as the
-// global layer alone.
-func (pass *learningPass) retrainProjectLayer(key string, prompts []loggedPrompt, labels []promptLabel) error {
-	if pass.global == nil {
-		return nil
-	}
-	kinds := map[string]string{}
-	for _, label := range labels {
-		kinds[label.ID] = label.Kind
-	}
-	var examples []requestTypeExample
-	slices.SortStableFunc(prompts, func(a, b loggedPrompt) int { return strings.Compare(a.At, b.At) })
-	for _, prompt := range prompts {
-		if labelled, ok := kinds[prompt.ID]; ok {
-			keyword, _ := classifyRequest(prompt.Prompt, prompt.Reply)
-			examples = append(examples, requestTypeExample{prompt: prompt.Prompt, reply: prompt.Reply, keyword: keyword, class: slices.Index(requestTypes, labelled)})
-		}
-	}
-	path := pass.store.learningProjectPath(key, "layer.bin")
-	drop := func() error {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
-	if len(examples) < layerMinExamples {
-		return drop()
-	}
-	pass.run.Counts.Trained++
-	held := max(10, len(examples)/5)
-	train, test := examples[:len(examples)-held], examples[len(examples)-held:]
-	encoded, err := pass.trainProjectLayer(train)
-	if err != nil {
-		return err
-	}
-	candidate, err := decodeRequestTypeLayer(encoded)
-	if err != nil {
-		return err
-	}
-	if requestTypeRuleF1(pass.global, candidate, test) < requestTypeRuleF1(pass.global, nil, test) {
-		return drop()
-	}
-	pass.run.Counts.Adopted++
-	if encoded, err = pass.trainProjectLayer(examples); err != nil {
-		return err
-	}
-	return atomicReplace(path, encoded)
-}
-
-func (pass *learningPass) trainProjectLayer(examples []requestTypeExample) ([]byte, error) {
-	header := requestTypeLayerHeader{Version: "project", TrainedAt: pass.now.UTC().Format(time.RFC3339)}
-	return trainRequestTypeLayer(header, examples,
-		func(example requestTypeExample) map[string]float64 { return requestTypeFeatures(example, nil, true) },
-		func(example requestTypeExample) []float64 { return requestTypeLogits(pass.global, nil, example) },
-		projectLayerL2, layerEpochs)
-}
-
-func (s *Store) loadProjectLayer(key string) (*requestTypeLayer, error) {
-	data, err := regularFile(s.learningProjectPath(key, "layer.bin"))
-	if err != nil {
-		return nil, err
-	}
-	return decodeRequestTypeLayer(data)
-}
-
-// saveModel writes a trained model, or removes the last one when there was
-// nothing to train on. A model it cannot save fails the run.
-func (pass *learningPass) saveModel(name string, model any, trained bool) {
-	path := pass.store.dataPath("rule-learning", name)
-	var err error
-	if !trained {
-		if err = os.Remove(path); errors.Is(err, os.ErrNotExist) {
-			err = nil
-		}
-	} else {
-		var encoded []byte
-		if encoded, err = json.Marshal(model); err == nil {
-			err = atomicReplace(path, append(encoded, '\n'))
-		}
-	}
-	if err != nil {
-		pass.fail("store_error")
-	}
-}
-
-// trainRuleModels trains the learned model and the rates the standing rules
-// are ranked by.
-func (pass *learningPass) trainRuleModels() {
-	prompts, judgements := pass.store.judgedPrompts()
-	rates := countRelevance(prompts, judgements, pass.now)
-	pass.run.Counts.JudgedPairs = rates.Pairs
-	pass.saveModel("relevance.json", rates, rates.Pairs > 0)
-	personal := map[string]bool{}
-	for id, r := range pass.ruleByID() {
-		personal[id] = textField(r["pack"]) == ""
-	}
-	pass.saveLearnedModel(trainLearnedModel(prompts, judgements, personal, pass.now))
-}
-
-// Scored by the rules each prediction would send rather than type accuracy:
-// confusing two types that share rules costs nothing.
-func requestTypeRuleF1(global, project *requestTypeLayer, examples []requestTypeExample) float64 {
-	var sent, needed, right float64
-	for _, example := range examples {
-		predicted, _ := predictRequestType(global, project, example.prompt, example.reply)
-		want := requestTypeRules[requestTypes[example.class]]
-		got := requestTypeRules[predicted]
-		sent += float64(len(got))
-		needed += float64(len(want))
-		for _, rule := range got {
-			if slices.Contains(want, rule) {
-				right++
-			}
-		}
-	}
-	if sent == 0 || needed == 0 || right == 0 {
-		return 0
-	}
-	precision, recall := right/sent, right/needed
-	return math.Round(2*precision*recall/(precision+recall)*1000) / 1000
 }

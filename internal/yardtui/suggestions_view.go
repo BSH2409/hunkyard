@@ -107,13 +107,13 @@ func (m Model) observation(id string) preferences.InventoryObservation {
 }
 
 func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []termui.Line {
-	lines := termui.PlainLines(termui.Wrap(suggestion.Reason, width))
+	lines := termui.Paragraph(suggestion.Reason, width)
 	if len(lines) > 0 {
 		lines = append(lines, nil)
 	}
 	if suggestion.Kind == "observation" {
 		observation := m.observation(suggestion.ObservationID)
-		return append(lines, termui.PlainLines(termui.Wrap(`"`+observation.Excerpt+`"`, width))...)
+		return append(lines, termui.Paragraph(`"`+observation.Excerpt+`"`, width)...)
 	}
 	lines = append(lines, m.memberBlocks(suggestion, width)...)
 	if suggestion.Kind == "duplicate" {

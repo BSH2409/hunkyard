@@ -53,14 +53,6 @@ func Clickable(ln Line, c Click) Line {
 	return result
 }
 
-func PlainLines(texts []string) []Line {
-	lines := make([]Line, 0, len(texts))
-	for _, text := range texts {
-		lines = append(lines, Plain(text))
-	}
-	return lines
-}
-
 func TextWidth(s string) int {
 	width := 0
 	clusters := uniseg.NewGraphemes(s)
@@ -72,7 +64,7 @@ func TextWidth(s string) int {
 
 func clusterWidth(cluster string, width int) int {
 	if width == 0 {
-		return uniseg.StringWidth(printable(cluster))
+		return uniseg.StringWidth(Printable(cluster))
 	}
 	// Keycaps use two cells even though their ASCII base is narrow.
 	if width == 1 && strings.HasSuffix(cluster, "\u20e3") && strings.ContainsRune("0123456789#*", rune(cluster[0])) {
@@ -140,9 +132,9 @@ func Collapsed(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-// printable replaces control characters, so text from the store cannot
+// Printable replaces control characters, so text that others wrote cannot
 // move the cursor or send escapes to the terminal.
-func printable(s string) string {
+func Printable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '
@@ -231,7 +223,7 @@ func writeCells(b *strings.Builder, text string, column int) int {
 		if isEmoji := first >= 0x1F000 || size < len(cluster); isEmoji && width > 1 && !unicode.IsControl(first) {
 			fmt.Fprintf(b, "%s\033[%dG%s\033[%dG", strings.Repeat(" ", width), column+1, cluster, column+width+1)
 		} else {
-			b.WriteString(printable(cluster))
+			b.WriteString(Printable(cluster))
 		}
 		column += width
 	}
@@ -254,4 +246,10 @@ func Heading(text string, width int) []Line {
 	return append(lines, nil)
 }
 
-func Paragraph(text string, width int) []Line { return PlainLines(Wrap(text, width)) }
+func Paragraph(text string, width int) []Line {
+	lines := []Line{}
+	for _, wrapped := range Wrap(text, width) {
+		lines = append(lines, Plain(wrapped))
+	}
+	return lines
+}

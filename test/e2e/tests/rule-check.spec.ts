@@ -3,12 +3,11 @@ import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { removeDaemonFixture } from './daemon-fixture';
+import { binary, removeDaemonFixture } from './daemon-fixture';
 
 // A standalone daemon whose fake home holds one active rule bound to the
 // js_console_log diff check, so the shared fixtures' stores stay untouched.
 let root: string, home: string, repo: string, env: NodeJS.ProcessEnv, daemon: ChildProcess, url: string, key: string;
-const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 
 function sessionEntry(pid: number | undefined): { port: number; review_path: string } | null {
   const sessions = path.join(home, '.hunkyard', 'sessions');

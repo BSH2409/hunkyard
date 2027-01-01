@@ -1,7 +1,8 @@
 import type { EngineInterface, On } from 'claude-code'
 
+import { isRecord } from '../yard/hooks/json'
 import { CopyButton } from './copy-button'
-import { isRecord, runHunkyard } from './hunkyard'
+import { runHunkyard } from './hunkyard'
 import { isOn } from './switches'
 
 const PANE = 'hunkyard-tools-handoff'
@@ -10,9 +11,9 @@ const TIMEOUT_MS = 60_000
 
 let command = ''
 
-export async function openHandoff($: EngineInterface, bin: string) {
+export async function openHandoff($: EngineInterface) {
   if (!isOn('handoff')) return { text: 'Switch Handoff on in /hunkyard tools.' }
-  const { failure, reply } = await runHunkyard($, bin, ['handoff', await $.session.id(), '--json'], TIMEOUT_MS)
+  const { failure, reply } = await runHunkyard($, ['handoff', await $.session.id(), '--json'], TIMEOUT_MS)
   if (failure) return { text: failure }
   if (!isRecord(reply) || typeof reply.command !== 'string') return { text: 'hunkyard handoff gave no command.' }
   command = reply.command

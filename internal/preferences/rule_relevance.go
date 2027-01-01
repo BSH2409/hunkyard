@@ -2,7 +2,7 @@ package preferences
 
 import (
 	"cmp"
-	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -10,7 +10,7 @@ import (
 
 // Each rate is pulled towards the one before it by this many
 // pseudo-observations: a vote pattern towards one half (one the model has
-// not seen starts at the rate of every judged pick), a rule towards
+// not seen starts at the rate of every judged offer), a rule towards
 // its vote pattern, a rule within a request type towards the rule.
 const ratePrior = 2
 
@@ -26,9 +26,9 @@ type relevanceRates struct {
 	Kinds     map[string][2]int `json:"kinds"`
 }
 
-func ruleTypeKey(id, kind string) string { return id + " " + kind }
+func ruleRequestTypeKey(id, kind string) string { return id + " " + kind }
 
-func sourcesOf(offered map[string][]string, id string) string {
+func voteKey(offered map[string][]string, id string) string {
 	var sources []string
 	for _, source := range ruleSources {
 		if slices.Contains(offered[source], id) {
@@ -47,11 +47,18 @@ func offeredRules(offered map[string][]string) []string {
 	return slices.Compact(ids)
 }
 
-// overallRate is the share of all judged picks that were relevant, or
+// offeredOrRestored has the rules restored to the context too.
+func offeredOrRestored(offered map[string][]string) []string {
+	ids := slices.Concat(slices.Collect(maps.Values(offered))...)
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+// overallRate is the share of all judged offers that were relevant, or
 // unjudged when there are none.
-func (m *relevanceRates) overallRate(unjudged float64) float64 {
+func (r *relevanceRates) overallRate(unjudged float64) float64 {
 	relevant, judged := 0, 0
-	for _, counts := range m.Votes {
+	for _, counts := range r.Votes {
 		relevant, judged = relevant+counts[0], judged+counts[1]
 	}
 	if judged == 0 {
@@ -67,17 +74,17 @@ func shrunkRate(counts [2]int, prior float64) float64 {
 // rates estimates the chance that a rule is relevant from ever narrower
 // evidence: its votes, then the rule itself, then the rule within the
 // request type.
-func (m *relevanceRates) rates(picks map[string][]string, id, kind string) (byVotes, byRule, byKind float64) {
-	votes, seen := m.Votes[sourcesOf(picks, id)]
+func (r *relevanceRates) rates(offered map[string][]string, id, kind string) (byVotes, byRule, byKind float64) {
+	votes, seen := r.Votes[voteKey(offered, id)]
 	prior := 0.5
 	if !seen {
-		prior = m.overallRate(prior)
+		prior = r.overallRate(prior)
 	}
 	byVotes = shrunkRate(votes, prior)
-	byRule = shrunkRate(m.Rules[id], byVotes)
+	byRule = shrunkRate(r.Rules[id], byVotes)
 	byKind = byRule
 	if kind != "" {
-		byKind = shrunkRate(m.Kinds[ruleTypeKey(id, kind)], byRule)
+		byKind = shrunkRate(r.Kinds[ruleRequestTypeKey(id, kind)], byRule)
 	}
 	return byVotes, byRule, byKind
 }
@@ -97,23 +104,23 @@ func bestPicks(scored []scoredPick, threshold float64, limit int) []string {
 	return ids
 }
 
-// judgedPicks lists the rules offered for a prompt that a verdict covers.
+// judgedOffers lists the rules offered for a prompt that a verdict covers.
 // Rules restored to the context were not chosen for the prompt.
-func judgedPicks(prompt loggedPrompt, judgement ruleJudgement) []string {
-	return slices.DeleteFunc(offeredRules(prompt.Picks), func(id string) bool {
-		return !slices.Contains(judgement.Judged, id) || slices.Contains(prompt.Picks[restoredRules], id)
+func judgedOffers(prompt loggedPrompt, judgement promptVerdict) []string {
+	return slices.DeleteFunc(offeredRules(prompt.Offered), func(id string) bool {
+		return !slices.Contains(judgement.Judged, id) || slices.Contains(prompt.Offered[restoredRules], id)
 	})
 }
 
-func countRelevance(prompts []loggedPrompt, judgements map[string]ruleJudgement, now time.Time) relevanceRates {
-	model := relevanceRates{TrainedAt: now.UTC().Format(time.RFC3339), Votes: map[string][2]int{}, Rules: map[string][2]int{}, Kinds: map[string][2]int{}}
+func countRelevance(prompts []loggedPrompt, judgements map[string]promptVerdict, now time.Time) relevanceRates {
+	rates := relevanceRates{TrainedAt: now.UTC().Format(time.RFC3339), Votes: map[string][2]int{}, Rules: map[string][2]int{}, Kinds: map[string][2]int{}}
 	for _, prompt := range prompts {
 		judgement, ok := judgements[prompt.ID]
 		if !ok {
 			continue
 		}
-		model.Prompts++
-		for _, id := range judgedPicks(prompt, judgement) {
+		rates.Prompts++
+		for _, id := range judgedOffers(prompt, judgement) {
 			relevant := 0
 			if slices.Contains(judgement.Relevant, id) {
 				relevant = 1
@@ -121,36 +128,32 @@ func countRelevance(prompts []loggedPrompt, judgements map[string]ruleJudgement,
 			count := func(counts map[string][2]int, key string) {
 				counts[key] = [2]int{counts[key][0] + relevant, counts[key][1] + 1}
 			}
-			count(model.Votes, sourcesOf(prompt.Picks, id))
-			count(model.Rules, id)
+			count(rates.Votes, voteKey(prompt.Offered, id))
+			count(rates.Rules, id)
 			if prompt.Kind != "" {
-				count(model.Kinds, ruleTypeKey(id, prompt.Kind))
+				count(rates.Kinds, ruleRequestTypeKey(id, prompt.Kind))
 			}
-			model.Pairs++
+			rates.Pairs++
 		}
 	}
-	return model
+	return rates
 }
 
 func (s *Store) loadRelevanceRates() *relevanceRates {
-	data, err := regularFile(s.dataPath("rule-learning", "relevance.json"))
-	if err != nil {
+	rates := loadJSON[relevanceRates](s.dataPath(learningDir, "relevance.json"))
+	if rates.Pairs == 0 {
 		return nil
 	}
-	var model relevanceRates
-	if json.Unmarshal(data, &model) != nil || model.Pairs == 0 {
-		return nil
-	}
-	return &model
+	return &rates
 }
 
 // judgedPrompts reads every project's logged prompts and the verdicts on them.
-func (s *Store) judgedPrompts() ([]loggedPrompt, map[string]ruleJudgement) {
+func (s *Store) judgedPrompts() ([]loggedPrompt, map[string]promptVerdict) {
 	var prompts []loggedPrompt
-	judgements := map[string]ruleJudgement{}
+	judgements := map[string]promptVerdict{}
 	for _, key := range s.learningProjectKeys() {
-		prompts = append(prompts, readJSONLines[loggedPrompt](s.learningProjectPath(key, "prompts.jsonl"))...)
-		for _, j := range readJSONLines[ruleJudgement](s.learningProjectPath(key, "verdicts.jsonl")) {
+		prompts = append(prompts, readJSONLines[loggedPrompt](s.learningProjectPath(key, promptsFile))...)
+		for _, j := range readJSONLines[promptVerdict](s.learningProjectPath(key, verdictsFile)) {
 			judgements[j.ID] = j
 		}
 	}

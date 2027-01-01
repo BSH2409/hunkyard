@@ -250,9 +250,7 @@ func TestSessionStartStartsTheLearningJobWithoutAMaintenanceHost(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			turnLearningOn(t)
 			s := testStore(t)
-			if err := os.WriteFile(config.GlobalConfigPath(), []byte(tc.config), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			setGlobalConfig(t, tc.config)
 			var started []string
 			previous := startDetached
 			startDetached = func(argv []string, _ string) error { started = argv; return nil }
@@ -269,7 +267,7 @@ func TestTrainRequestTypeLayerIsDeterministic(t *testing.T) {
 	var examples []requestTypeExample
 	for i, prompt := range []string{"the totals look off", "deploy it now", "walk me through refunds", "tidy the handler", "why does the job hang", "draft the release notes"} {
 		for j := range 5 {
-			examples = append(examples, requestTypeExample{prompt: fmt.Sprintf("%s please %d", prompt, j), keyword: requestImplement, class: i % len(requestTypes)})
+			examples = append(examples, requestTypeExample{prompt: fmt.Sprintf("%s please %d", prompt, j), patternType: requestImplement, class: i % len(requestTypes)})
 		}
 	}
 	global := loadGlobalLayer()
@@ -408,7 +406,7 @@ func TestAProjectLayerThatLosesToTheGlobalLayerIsDropped(t *testing.T) {
 		prompts = append(prompts, prompt)
 		labels = append(labels, promptLabel{ID: prompt.ID, Kind: kind})
 	}
-	pass := &learningPass{store: s, global: global, now: s.config.Clock()}
+	pass := &learningPass{store: s, globalLayer: global, now: s.config.Clock()}
 	if err := pass.retrainProjectLayer(key, prompts, labels); err != nil || pass.run.Counts.Trained != 1 || pass.run.Counts.Adopted != 0 {
 		t.Fatalf("counts %+v, %v; want the project layer to lose", pass.run.Counts, err)
 	}

@@ -60,6 +60,7 @@ func Restore(home, id string) (Restoration, error) {
 		return Restoration{}, err
 	}
 	defer unlock()
+	// The first read only found the store to lock; a command can have joined the entry since.
 	s, recorded, err := findEntry(home, id)
 	if err != nil {
 		return Restoration{}, err
@@ -255,7 +256,7 @@ func (r restorer) objectName(contents []byte) string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-func (r restorer) stagedFile(position int) string { return r.staging + "/" + strconv.Itoa(position) }
+func (r restorer) stagedPath(position int) string { return r.staging + "/" + strconv.Itoa(position) }
 
 // stage writes the earlier contents beside the working tree's files, so that a missing
 // object or a full disk is found before any of those changes.
@@ -328,7 +329,7 @@ func readObject(stream *bufio.Reader) ([]byte, error) {
 }
 
 func (r restorer) stageFile(position int, changed change, contents []byte, isPrivate bool) error {
-	staged := r.stagedFile(position)
+	staged := r.stagedPath(position)
 	if changed.Before.Mode == symlinkMode {
 		return r.root.Symlink(string(contents), staged)
 	}
@@ -399,7 +400,7 @@ func (r restorer) apply(position int, changed change) error {
 	if err := r.root.MkdirAll(path.Dir(name), 0o777); err != nil {
 		return err
 	}
-	return r.root.Rename(r.stagedFile(position), name)
+	return r.root.Rename(r.stagedPath(position), name)
 }
 
 // removeEmptyFoldersAbove does what Git does when it removes a file.

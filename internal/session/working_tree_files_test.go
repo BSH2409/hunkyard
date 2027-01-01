@@ -165,10 +165,7 @@ func TestUnreadableLateFileIsCapturedLikeAnEarlyOne(t *testing.T) {
 			if tc.symlinks && runtime.GOOS == "windows" {
 				t.Skip("needs symlinks")
 			}
-			dir := initTestRepo(t)
-			t.Chdir(dir)
-			setHome(t, t.TempDir())
-			gitT(t, dir, "checkout", "-b", "feature")
+			dir := newFeatureRepo(t)
 			for i := range lazyFileThreshold {
 				writeFile(t, filepath.Join(dir, fmt.Sprintf("f%02d.go", i)), "a\n")
 			}
@@ -178,12 +175,7 @@ func TestUnreadableLateFileIsCapturedLikeAnEarlyOne(t *testing.T) {
 			gitT(t, dir, "add", "f*.go")
 			gitT(t, dir, "commit", "-m", "files")
 
-			s, err := NewGitSession(&vcs.GitVCS{}, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			s.ReviewDir = filepath.Join(t.TempDir(), "review")
-			t.Cleanup(s.QuiesceForTest)
+			s := openGitSession(t)
 			if f := s.FileByPathForTest("zz"); f == nil || !f.Lazy {
 				t.Fatalf("zz = %+v, want a lazy file", f)
 			}

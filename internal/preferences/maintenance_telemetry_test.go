@@ -103,7 +103,7 @@ func TestBackgroundStartsCarryTheirTrigger(t *testing.T) {
 		t.Fatalf("argv %v lacks the background trigger", started)
 	}
 	started = nil
-	_, _ = s.startAutoMaintenance("--trigger", "session_start")
+	_, _ = s.startAutoJobs("--trigger", "session_start")
 	if !slices.Contains(started, "session_start") {
 		t.Fatalf("argv %v", started)
 	}

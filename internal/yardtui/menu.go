@@ -22,10 +22,10 @@ const menuHeadlineRows = 2
 
 func (m Model) headline(width int) []termui.Line {
 	if rule, ok := m.selectedRule(); ok {
-		return termui.PlainLines(termui.Wrap(rule.Directive, width))
+		return termui.Paragraph(rule.Directive, width)
 	}
 	if pack, ok := m.selectedPack(); ok {
-		return termui.PlainLines(termui.Wrap(packTitle(pack), width))
+		return termui.Paragraph(packTitle(pack), width)
 	}
 	if m.tab != tabSuggestions {
 		return nil
@@ -35,11 +35,11 @@ func (m Model) headline(width int) []termui.Line {
 	case !ok:
 		return nil
 	case suggestion.Kind == "observation":
-		return termui.PlainLines(termui.Wrap(`"`+m.observation(suggestion.ObservationID).Excerpt+`"`, width))
+		return termui.Paragraph(`"`+m.observation(suggestion.ObservationID).Excerpt+`"`, width)
 	case len(suggestion.RuleIDs) > 1 && suggestion.Reason != "":
-		return termui.PlainLines(termui.Wrap(suggestion.Reason, width))
+		return termui.Paragraph(suggestion.Reason, width)
 	}
-	return termui.PlainLines(termui.Wrap(strings.Join(m.directivesOf(suggestion), " "), width))
+	return termui.Paragraph(strings.Join(m.directivesOf(suggestion), " "), width)
 }
 
 func (m Model) menuItems() (items []menuItem, viewStart int, readOnly bool) {
