@@ -9,18 +9,18 @@ import (
 )
 
 var (
-	partlyReviewed         = webhook.Status{Label: "Partly reviewed", Color: "#b06000", Icon: "rate_review"}
-	readyToApprove         = webhook.Status{Label: "Ready to approve", Color: "#188038", Icon: "check_circle"}
-	lookFirst              = webhook.Status{Label: "Look before you approve", Color: "#b06000", Icon: "rate_review"}
-	changesRequested       = webhook.Status{Label: "Changes requested", Color: "#b06000", Icon: "rate_review"}
-	trial                  = webhook.Status{Label: "Trial, nothing posted", Color: "#1a73e8", Icon: "science"}
-	outdated               = webhook.Status{Label: "New commits since my review", Color: "#5f6368", Icon: "history"}
-	reviewFailed           = webhook.Status{Label: "Review failed", Color: "#c5221f", Icon: "error"}
-	nothingChanged         = webhook.Status{Label: "Asked again, nothing changed", Color: "#5f6368", Icon: "history"}
-	statusWaitsForTomorrow = webhook.Status{Label: "Waiting until tomorrow", Color: "#5f6368", Icon: "schedule"}
-	onHold                 = webhook.Status{Label: "Review on hold", Color: "#5f6368", Icon: "pause_circle"}
-	signInAgain            = webhook.Status{Label: "Sign in again", Color: "#c5221f", Icon: "error"}
-	statusUsageLimit       = webhook.Status{Label: "Usage limit reached", Color: "#5f6368", Icon: "schedule"}
+	partlyReviewed    = webhook.Status{Label: "Partly reviewed", Color: "#b06000", Icon: "rate_review"}
+	readyToApprove    = webhook.Status{Label: "Ready to approve", Color: "#188038", Icon: "check_circle"}
+	lookFirst         = webhook.Status{Label: "Look before you approve", Color: "#b06000", Icon: "rate_review"}
+	changesRequested  = webhook.Status{Label: "Changes requested", Color: "#b06000", Icon: "rate_review"}
+	trial             = webhook.Status{Label: "Trial, nothing posted", Color: "#1a73e8", Icon: "science"}
+	outdated          = webhook.Status{Label: "New commits since my review", Color: "#5f6368", Icon: "history"}
+	reviewFailed      = webhook.Status{Label: "Review failed", Color: "#c5221f", Icon: "error"}
+	nothingChanged    = webhook.Status{Label: "Asked again, nothing changed", Color: "#5f6368", Icon: "history"}
+	waitsForTomorrow  = webhook.Status{Label: "Waiting until tomorrow", Color: "#5f6368", Icon: "schedule"}
+	onHold            = webhook.Status{Label: "Review on hold", Color: "#5f6368", Icon: "pause_circle"}
+	signInAgain       = webhook.Status{Label: "Sign in again", Color: "#c5221f", Icon: "error"}
+	usageLimitReached = webhook.Status{Label: "Usage limit reached", Color: "#5f6368", Icon: "schedule"}
 )
 
 const (

@@ -155,7 +155,7 @@ func TestFailuresNeverShowTheAddress(t *testing.T) {
 	}
 }
 
-func TestCheckAddress(t *testing.T) {
+func TestParseAddress(t *testing.T) {
 	for address, ok := range map[string]bool{
 		"https://chat.googleapis.com" + secretPath: true,
 		"http://localhost:8080/hook":               true,

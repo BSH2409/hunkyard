@@ -185,7 +185,7 @@ func (w *worker) answer(ctx context.Context, record Record) error {
 		return w.waitForAgent(record, signInAgain, "Run `"+login+"` on your computer. Your review requests wait until then.")
 	// A review that itself uses up the limit would do so every time.
 	case errors.Is(err, errAgentLimit) && time.Since(started) < costlyRun:
-		return w.waitForAgent(record, statusUsageLimit, "Your review requests are tried again every 30 minutes.")
+		return w.waitForAgent(record, usageLimitReached, "Your review requests are tried again every 30 minutes.")
 	case errors.Is(err, errTooLarge):
 		return w.change(record, func(record *Record) {
 			record.tell(reviewFailed, webhook.Section{Heading: "Why", Text: "It is too large: " + err.Error() + ". Review this one yourself."})
@@ -376,7 +376,7 @@ func (w *worker) postponeIfLimited(record Record) (bool, error) {
 			if own >= reviewsPerPull {
 				reason = fmt.Sprintf("I reviewed this pull request %d times today.", own)
 			}
-			record.tell(statusWaitsForTomorrow, webhook.Section{Heading: "Why", Text: reason})
+			record.tell(waitsForTomorrow, webhook.Section{Heading: "Why", Text: reason})
 		}
 		record.IsLimitTold = true
 		record.retry(today.AddDate(0, 0, 1))

@@ -10,7 +10,7 @@ import (
 
 // Each rate is pulled towards the one before it by this many
 // pseudo-observations: a vote pattern towards one half (one the model has
-// not seen starts at the rate of every judged pick), a rule towards
+// not seen starts at the rate of every judged offer), a rule towards
 // its vote pattern, a rule within a request type towards the rule.
 const ratePrior = 2
 
@@ -54,7 +54,7 @@ func offeredOrRestored(offered map[string][]string) []string {
 	return slices.Compact(ids)
 }
 
-// overallRate is the share of all judged picks that were relevant, or
+// overallRate is the share of all judged offers that were relevant, or
 // unjudged when there are none.
 func (r *relevanceRates) overallRate(unjudged float64) float64 {
 	relevant, judged := 0, 0

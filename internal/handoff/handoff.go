@@ -35,8 +35,8 @@ type Changes struct {
 	Problem            string
 }
 
-// EnterRepository leaves the process in the root of the folder's repository,
-// because vcs works on the current directory.
+// EnterRepository returns what changed in the folder's repository. It leaves the process in its
+// root, because vcs works on the current directory.
 func EnterRepository(folder string) Changes {
 	root, err := repositoryRoot(folder)
 	if err == nil {

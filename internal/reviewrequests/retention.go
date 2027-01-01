@@ -21,7 +21,7 @@ const (
 	logLimit        = 5 << 20
 )
 
-// clonesLimit is for the private copies of all repositories together.
+// clonesLimit is for the clones of all repositories together.
 var clonesLimit int64 = 3 << 30
 
 // LogFile is where the poller and the worker write what went wrong.
@@ -42,7 +42,7 @@ func clean(ctx context.Context, home string, now time.Time) error {
 	return errors.Join(cleanClones(ctx, home, now), cleanRecords(ctx, home, now), cleanLogsAndDamaged(home, now))
 }
 
-// whileIdle does nothing during a review, which uses the copies.
+// whileIdle does nothing during a review, which uses the clones.
 func whileIdle(home string, do func() error) (isIdle bool, err error) {
 	unlock, err := config.TryLockFile(workerLock(home))
 	if err != nil || unlock == nil {
@@ -65,30 +65,30 @@ func cleanClones(ctx context.Context, home string, now time.Time) error {
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		var copies []clone
+		var clones []clone
 		for _, entry := range entries {
 			info, err := entry.Info()
 			if err != nil {
 				return err
 			}
-			copied := clone{path: filepath.Join(folder, entry.Name()), usedAt: info.ModTime()}
-			if now.Sub(copied.usedAt) > unusedCloneDays*24*time.Hour {
-				if err := os.RemoveAll(copied.path); err != nil {
+			repository := clone{path: filepath.Join(folder, entry.Name()), usedAt: info.ModTime()}
+			if now.Sub(repository.usedAt) > unusedCloneDays*24*time.Hour {
+				if err := os.RemoveAll(repository.path); err != nil {
 					return err
 				}
 				continue
 			}
-			if err := repack(ctx, copied, now); err != nil {
+			if err := repack(ctx, repository, now); err != nil {
 				return err
 			}
-			copied.size = sizeOf(copied.path)
-			copies = append(copies, copied)
+			repository.size = sizeOf(repository.path)
+			clones = append(clones, repository)
 		}
-		slices.SortFunc(copies, func(a, b clone) int { return b.usedAt.Compare(a.usedAt) })
+		slices.SortFunc(clones, func(a, b clone) int { return b.usedAt.Compare(a.usedAt) })
 		var total int64
-		for _, copied := range copies {
-			if total += copied.size; total > clonesLimit {
-				if err := os.RemoveAll(copied.path); err != nil {
+		for _, repository := range clones {
+			if total += repository.size; total > clonesLimit {
+				if err := os.RemoveAll(repository.path); err != nil {
 					return err
 				}
 			}
@@ -98,25 +98,25 @@ func cleanClones(ctx context.Context, home string, now time.Time) error {
 	return err
 }
 
-// repack drops the commits of finished reviews from a copy, once a week.
-func repack(ctx context.Context, copied clone, now time.Time) error {
-	mark := filepath.Join(copied.path, "hunkyard-repacked")
+// repack drops the commits of finished reviews from a clone, once a week.
+func repack(ctx context.Context, repository clone, now time.Time) error {
+	mark := filepath.Join(repository.path, "hunkyard-repacked")
 	if info, err := os.Stat(mark); err == nil && now.Sub(info.ModTime()) < repackDays*24*time.Hour {
 		return nil
 	}
-	if _, err := os.Stat(filepath.Join(copied.path, "HEAD")); errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(repository.path, "HEAD")); errors.Is(err, os.ErrNotExist) {
 		return nil // The first fetch never finished.
 	} else if err != nil {
 		return err
 	}
-	if _, err := (gitCopy{clone: copied.path}).run(ctx, "gc", "--quiet", "--prune=now"); err != nil {
+	if _, err := (gitCopy{clone: repository.path}).run(ctx, "gc", "--quiet", "--prune=now"); err != nil {
 		return err
 	}
 	if err := os.WriteFile(mark, nil, 0o600); err != nil {
 		return err
 	}
 	// The folder's time is the time of the last review.
-	return errors.Join(os.Chtimes(mark, now, now), os.Chtimes(copied.path, copied.usedAt, copied.usedAt))
+	return errors.Join(os.Chtimes(mark, now, now), os.Chtimes(repository.path, repository.usedAt, repository.usedAt))
 }
 
 func cleanRecords(ctx context.Context, home string, now time.Time) error {
