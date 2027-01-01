@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.6.1 — 2026-12-31
+
+- A review of a requested pull request that loses its connection halfway is tried again without using up one of its three tries, as it already was when there was no network at all. Automatic polish and rule learning also try again after 30 minutes when that happens.
+
 ## v2.6.0 — 2026-12-31
 
 ### Before you update

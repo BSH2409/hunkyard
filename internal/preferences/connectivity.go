@@ -18,7 +18,10 @@ const errorAuthFailed = "auth_failed"
 
 const jobRetryDelay = 30 * time.Minute
 
-var offlineFailure = regexp.MustCompile(`(?i)ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED|getaddrinfo|network is unreachable|could not resolve host|connection error|unable to connect|failed to connect|error sending request|dns error`)
+// OfflineFailure matches what claude and codex print when they cannot reach their
+// service or lose the connection to it. A request that timed out is not one: the
+// service can be slow for that request every time.
+var OfflineFailure = regexp.MustCompile(`(?i)ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED|ECONNRESET|ETIMEDOUT|getaddrinfo|network is unreachable|could not resolve host|connection error|unable to connect|failed to connect|error sending request|dns error|stream disconnected`)
 
 // IsNetworkUp costs no network traffic, so it can run before every automatic job.
 var IsNetworkUp = func() bool {
