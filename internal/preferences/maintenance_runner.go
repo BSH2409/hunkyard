@@ -185,7 +185,7 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 			case timedOut:
 				fail("timeout")
 				return nil
-			case err != nil && (offlineFailure.MatchString(err.Error()) || offlineFailure.Match(output)):
+			case err != nil && (OfflineFailure.MatchString(err.Error()) || OfflineFailure.Match(output)):
 				fail(errorOffline)
 				return nil //nolint:nilerr // The failure is recorded as a maintenance outcome, not returned.
 			case err != nil:

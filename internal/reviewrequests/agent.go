@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/discussion"
+	"github.com/BSH2409/hunkyard/internal/preferences"
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
 
@@ -26,7 +27,6 @@ var (
 	errAgentLimit     = errors.New("the agent's usage limit is reached")
 
 	agentSignedOut = regexp.MustCompile(`(?i)\b401\b|unauthori[sz]ed|not logged in|please (?:run )?/?log ?in|login required|failed to authenticate|(?:sign|log) ?in again`)
-	agentOffline   = regexp.MustCompile(`(?i)ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ECONNREFUSED|getaddrinfo|network is unreachable|connection error|unable to connect|failed to connect|error sending request|dns error|stream disconnected`)
 	agentLimit     = regexp.MustCompile(`(?i)usage limit|rate limit|quota|\b429\b|credit balance`)
 )
 
@@ -319,7 +319,7 @@ func agentFailure(host string, err error, reason string) error {
 		return fmt.Errorf("%w: %s", errAgentLimit, host)
 	case agentSignedOut.MatchString(reason):
 		return fmt.Errorf("%w: %s", errAgentSignedOut, host)
-	case agentOffline.MatchString(reason):
+	case preferences.OfflineFailure.MatchString(reason):
 		return fmt.Errorf("%w: %s", errOffline, host)
 	}
 	return fmt.Errorf("%s: %w: %s", host, err, reason)

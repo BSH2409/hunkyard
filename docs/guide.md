@@ -24,7 +24,7 @@ The default destination is `~/.local/bin`. For Bash, Zsh, and Fish, the installe
 To pin a release or use another absolute install directory:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=v2.6.0 bash
+curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=v2.6.1 bash
 curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_INSTALL_DIR="$HOME/bin" bash
 ```
 
