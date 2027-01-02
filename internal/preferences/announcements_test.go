@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/testutil"
 	"time"
 )
 
@@ -190,6 +192,7 @@ func TestFailedAgentCommandIsNotAnnounced(t *testing.T) {
 }
 
 func TestStatusLineMarksEachEventForOneRefresh(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
 	t.Setenv(statuslineAnimatedEnv, "")
 	s := testStore(t)
 	captureRule(t, s, "Prefer clear names.", "naming")

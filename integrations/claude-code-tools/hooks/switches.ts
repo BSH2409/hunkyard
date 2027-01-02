@@ -5,6 +5,24 @@ export type ToolId = 'copy' | 'usage' | 'undo' | 'command-guard' | 'secret-guard
 
 /** The options that the plugin reads, with their defaults. */
 const DEFAULTS = {
+  'copy.blocks': 'on',
+  'copy.block-lines': '1',
+  'copy.strip-prompts': 'off',
+  'copy.fenced': 'off',
+  'copy.replies': 'off',
+  'copy.reply-lines': '5',
+  'copy.commands': 'off',
+  'copy.output': 'off',
+  'copy.paths': 'off',
+  'copy.label': 'text',
+  'statusline.items': 'hunkyard',
+  'statusline.amber': '75',
+  'statusline.red': '90',
+  'statusline.animation': 'on',
+  'statusline.animation-speed': 'normal',
+  'statusline.rules-color': 'cyan',
+  'statusline.correction-color': 'yellow',
+  'statusline.blocked-color': 'red',
   'usage.context': 'on',
   'usage.five-hours': 'on',
   'usage.week': 'on',
@@ -29,10 +47,12 @@ export const isOn = (id: ToolId) => switchedOn.has(id)
 
 export const hasWebhook = () => isWebhookSet
 
-const optionText = (key: keyof typeof DEFAULTS) => {
+export const optionText = (key: keyof typeof DEFAULTS) => {
   const text = options[key]
   return typeof text === 'string' ? text : DEFAULTS[key]
 }
+
+export const optionList = (key: keyof typeof DEFAULTS) => optionText(key).split(',').map(item => item.trim())
 
 export const isOptionOn = (key: keyof typeof DEFAULTS) => optionText(key) === 'on'
 

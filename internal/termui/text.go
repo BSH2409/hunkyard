@@ -2,6 +2,7 @@ package termui
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,7 +23,8 @@ const (
 	AttrReset   = "\033[0m"
 )
 
-var withoutColor = strings.NewReplacer(AttrRed, "", AttrYellow, "", AttrCyan, "")
+// colorCodes are the codes that set a text or background colour.
+var colorCodes = regexp.MustCompile(`\x1b\[(?:[349]\d|10\d)(?:;\d+)*m`)
 
 type Span struct {
 	Text, Attr string
@@ -193,7 +195,7 @@ func Render(ln Line, color bool) string {
 	for _, s := range ln {
 		attr := s.Attr
 		if !color {
-			attr = withoutColor.Replace(attr)
+			attr = colorCodes.ReplaceAllString(attr, "")
 		}
 		if attr != open {
 			if open != "" {

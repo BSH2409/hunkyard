@@ -1,18 +1,12 @@
 import type { EngineInterface, On, SessionUsage } from 'claude-code'
 
 import { isRecord } from '../yard/hooks/json'
-import { isOn, isOptionOn } from './switches'
+import { columnsOf, joined } from './line'
+import { isOn, isOptionOn, optionList, optionNumber } from './switches'
 
 type Measured = Pick<SessionUsage, 'context' | 'rateLimits' | 'cost'>
 
-const AMBER_FROM = 75
-const RED_FROM = 90
 const GAP = '  '
-
-const CONTROL_SEQUENCES = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
-const TWO_COLUMNS =
-  /\p{Emoji_Presentation}|\ufe0f|[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u
-const graphemes = new Intl.Segmenter()
 
 let measured: Measured | null = null
 /** The padding of the statusLine setting, which the site's columns include, on each side. */
@@ -30,29 +24,25 @@ export async function readUsage($: EngineInterface) {
   $.ui.invalidate('ui.render')
 }
 
-function columnsOf(text: string): number {
-  let columns = 0
-  for (const { segment } of graphemes.segment(text.replace(CONTROL_SEQUENCES, ''))) columns += TWO_COLUMNS.test(segment) ? 2 : 1
-  return columns
-}
-
 function percentage(label: string, percent: number | undefined): string[] {
   if (percent === undefined) return []
   const shown = Math.round(percent)
   const text = `${label} ${shown}%`
-  if (shown >= RED_FROM) return [`\x1b[31m${text}\x1b[39m`]
-  return [shown >= AMBER_FROM ? `\x1b[33m${text}\x1b[39m` : text]
+  if (shown >= optionNumber('statusline.red')) return [`\x1b[31m${text}\x1b[39m`]
+  return [shown >= optionNumber('statusline.amber') ? `\x1b[33m${text}\x1b[39m` : text]
 }
 
-/** The figures Claude Code sent that the user wants, the first to go on a narrow terminal last. */
+const isWanted = (figure: 'context' | 'five-hours' | 'week' | 'cost') => isOptionOn(`usage.${figure}`) && !optionList('statusline.items').includes(figure)
+
+/** The figures Claude Code sent that the user wants and the status line does not show already, the first to go on a narrow terminal last. */
 function figuresOf({ context, rateLimits, cost }: Measured): string[] {
   const limit = (kind: string) => rateLimits.find(other => other.kind === kind)?.percentUsed
   return [
-    ...(isOptionOn('usage.context') ? percentage('context', context.percent) : []),
-    ...(isOptionOn('usage.five-hours') ? percentage('5h', limit('five_hour')) : []),
-    ...(isOptionOn('usage.week') ? percentage('week', limit('seven_day')) : []),
+    ...(isWanted('context') ? percentage('context', context.percent) : []),
+    ...(isWanted('five-hours') ? percentage('5h', limit('five_hour')) : []),
+    ...(isWanted('week') ? percentage('week', limit('seven_day')) : []),
     // The cost is zero, not missing, before the first reply.
-    ...(isOptionOn('usage.cost') && cost && cost.usd > 0 ? [`$${cost.usd.toFixed(2)}`] : []),
+    ...(isWanted('cost') && cost && cost.usd > 0 ? [`$${cost.usd.toFixed(2)}`] : []),
   ]
 }
 
@@ -63,9 +53,9 @@ function withFigures(text: string, figures: string[], columns: number, maxRows: 
   // The last line, where the update notice and the Yard's schedule go too.
   const last = lines.pop() ?? ''
   // The reset keeps a colour the status command left open off the figures.
-  const start = last === '' ? '' : `${last}\x1b[0m${GAP}`
+  const gap = last === '' ? '' : `\x1b[0m${GAP}`
   for (let count = figures.length; count > 0; count -= 1) {
-    const line = start + figures.slice(0, count).join(GAP)
+    const line = joined(last, gap + figures.slice(0, count).join(GAP), columns)
     if (columnsOf(line) <= columns) return [...lines, line].join('\n')
   }
   return text

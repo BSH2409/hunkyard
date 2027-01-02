@@ -130,6 +130,22 @@ func (s *Screen) Hold(name string, show func() error) (err error) {
 // column: erasing after a full-width line would take its last cell on
 // xterm-like terminals. The last line ends without a line break, which on the
 // bottom row would scroll the header off the screen.
+// WriteChanges writes only the lines that differ from before, so that the rest of
+// the screen does not flicker while a part of it moves.
+func WriteChanges(out io.Writer, before, lines []string) error {
+	if len(before) != len(lines) {
+		return WriteFrame(out, lines)
+	}
+	var changes strings.Builder
+	for i, line := range lines {
+		if line != before[i] {
+			fmt.Fprintf(&changes, "\033[%d;1H\033[K%s", i+1, line)
+		}
+	}
+	_, err := io.WriteString(out, changes.String())
+	return err
+}
+
 func WriteFrame(out io.Writer, lines []string) error {
 	var frame strings.Builder
 	frame.WriteString("\033[H")

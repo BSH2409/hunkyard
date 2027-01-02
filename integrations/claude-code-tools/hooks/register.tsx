@@ -2,13 +2,13 @@ import type { Register } from 'claude-code'
 
 import { addYardHooks, startYard } from '../yard/hooks/register'
 import { addHunkyardCommand, registerHunkyardCommand } from './command'
-import { addCopyButton } from './copy-button'
+import { addCopyButtons } from './copy-buttons'
 import { addDashboard } from './dashboard'
 import { addHandoffPane } from './handoff'
 import { setHunkyardBin } from './hunkyard'
 import { addNotifyInstructions, addPresence } from './notify'
 import { addStatuslineAnimation, announceAnimation, playSignal } from './status-line'
-import { readSwitches, setSwitchesFile } from './switches'
+import { optionList, readSwitches, setSwitchesFile } from './switches'
 import { addToolHooks } from './tool-hooks'
 import { runTestsAfterTurn } from './turn-tests'
 import { addUpdateNotice, checkForUpdates } from './updates'
@@ -49,13 +49,14 @@ export const register: Register = (on, options) => {
 
   addStatuslineAnimation(on, signalDir)
   addToolHooks(on)
-  addCopyButton(on)
+  addCopyButtons(on)
   addUpdateNotice(on)
   addHunkyardCommand(on)
   addDashboard(on)
   addHandoffPane(on)
   addNotifyInstructions(on)
   addPresence(on)
-  addYardHooks(on, options)
+  // Without its part, the user wants nothing of Hunkyard in the line.
+  addYardHooks(on, options, () => !optionList('statusline.items').includes('hunkyard'))
   addUsage(on)
 }

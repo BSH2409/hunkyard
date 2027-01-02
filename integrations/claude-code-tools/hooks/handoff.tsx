@@ -1,7 +1,7 @@
 import type { EngineInterface, On } from 'claude-code'
 
 import { isRecord } from '../yard/hooks/json'
-import { CopyButton } from './copy-button'
+import { CopyButton } from './copy-buttons'
 import { runHunkyard } from './hunkyard'
 import { isOn } from './switches'
 

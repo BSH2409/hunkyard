@@ -335,8 +335,8 @@ export const register: Register = (on, options) => {
   addScheduleBand(on)
 }
 
-/** Everything but the row above the prompt, which hunkyard-tools leaves out. */
-export function addYardHooks(on: On, options: PluginOptions) {
+/** Everything but the row above the prompt, which hunkyard-tools leaves out. hidesSchedule is asked before the status line gets one. */
+export function addYardHooks(on: On, options: PluginOptions, hidesSchedule = () => false) {
   hunkyardBin = typeof options.hunkyardBin === 'string' && options.hunkyardBin !== '' ? options.hunkyardBin : 'hunkyard'
 
   on('command.run', { command: 'yard' }, async ($, e) => {
@@ -423,7 +423,7 @@ export function addYardHooks(on: On, options: PluginOptions) {
     const schedule = await read($, scheduleA)
     const tail = schedule ? tailOf(withStarted(schedule, await read($, runNowA))) : ''
     const text = e.props.text?.trimEnd() ?? ''
-    if (!tail || HUNKYARD_STATUS_LINE.test(text.replace(COLOURS, ''))) {
+    if (!tail || hidesSchedule() || HUNKYARD_STATUS_LINE.test(text.replace(COLOURS, ''))) {
       return next(e)
     }
     const dim = `\x1b[2m${tail}\x1b[22m`

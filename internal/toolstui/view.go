@@ -26,15 +26,25 @@ func (m Model) frame(width, height int) termui.Frame {
 		return termui.Frame{Lines: make([]termui.Line, max(0, height))}
 	}
 	layout := termui.NewLayout(width).WithMaxListWidth(listWidth)
-	area := m.areaLines(layout, height)
+	preview, previewLabel := m.previewLines(width), "preview"
+	// The tools and their options need the room on a short screen.
+	const roomForBoth = 16
+	if height-len(preview) < roomForBoth {
+		preview = nil
+	}
+	if len(preview) == 0 {
+		previewLabel = ""
+	}
+	bodyRows := max(0, height-2-len(preview))
+	area := m.areaLines(layout, bodyRows)
 	if m.showHelp && !layout.Side {
-		layout.ListRows = max(0, height-2)
+		layout.ListRows = bodyRows
 	} else {
 		need := 0
 		if m.focus != onTools {
 			need = len(area)
 		}
-		layout = layout.Allocate(max(0, height-2), max(1, len(m.rows)), len(area), need, 1)
+		layout = layout.Allocate(bodyRows, max(1, len(m.rows)), len(area), need, 1)
 	}
 	screen := []termui.Line{m.header(width)}
 	if layout.Rules {
@@ -42,8 +52,9 @@ func (m Model) frame(width, height int) termui.Frame {
 	}
 	screen = append(screen, layout.Body(width, m.listLines(layout), func(_, rows int) []termui.Line { return m.areaLines(layout, rows) })...)
 	if layout.Rules {
-		screen = append(screen, layout.RuleLine(width, "┴", ""))
+		screen = append(screen, layout.RuleLine(width, "┴", previewLabel))
 	}
+	screen = append(screen, preview...)
 	if height > 1 {
 		screen = append(screen, m.footer(width))
 	}
@@ -159,7 +170,7 @@ func (m Model) areaLines(layout termui.Layout, rows int) []termui.Line {
 		return m.pickerLines(head, width, rows)
 	}
 	about := slices.Concat(head, termui.Paragraph(row.Summary, width), m.hostLines(row, width))
-	options := m.optionLines(row, width, rows)
+	options := m.optionLines(width, rows)
 	if m.focus == onTools {
 		if len(options) > 0 {
 			about = append(about, nil)
@@ -173,10 +184,10 @@ func (m Model) areaLines(layout termui.Layout, rows int) []termui.Line {
 	if len(help)+1 < rows {
 		help = append([]termui.Line{nil}, help...)
 	}
-	if len(about)+1+len(row.Options)+len(help) <= rows {
+	if len(about)+1+len(options)+len(help) <= rows {
 		return slices.Concat(about, []termui.Line{nil}, options, help)
 	}
-	return append(m.optionLines(row, width, max(1, rows-len(help))), help...)
+	return append(m.optionLines(width, max(1, rows-len(help))), help...)
 }
 
 // hostLines has what to know about the selected agent, and why a change failed.
@@ -209,42 +220,52 @@ func colored(text, attr string, width int) []termui.Line {
 	return lines
 }
 
-func (m Model) optionLines(row Row, width, rows int) []termui.Line {
-	labelWidth := 0
-	for _, option := range row.Options {
+func (m Model) optionLines(width, rows int) []termui.Line {
+	options, labelWidth := m.options(), 0
+	var entries []termui.ListEntry
+	cursor, section := 0, ""
+	for i, option := range options {
 		labelWidth = max(labelWidth, termui.TextWidth(option.Label))
+		if option.Section != section {
+			section = option.Section
+			entries = append(entries, termui.ListEntry{Ln: termui.Line{{Text: section, Attr: termui.AttrBold}}, Index: -1})
+		}
+		if m.focus == onOptions && i == m.option {
+			cursor = len(entries)
+		}
+		entries = append(entries, termui.ListEntry{Index: i})
 	}
-	var lines []termui.Line
-	start := 0
-	if m.focus == onOptions {
-		start = termui.WindowStart(m.option, len(row.Options), rows)
+	return termui.ListWindow(entries, cursor, width, rows, true, func(entry termui.ListEntry, isAtCursor bool) termui.Line {
+		return m.optionLine(options[entry.Index], entry.Index, m.focus == onOptions && isAtCursor, labelWidth, width)
+	})
+}
+
+func (m Model) optionLine(option OptionValue, index int, isSelected bool, labelWidth, width int) termui.Line {
+	text, attr := option.Shown(), termui.AttrDim
+	switch {
+	case m.running != nil && (m.running.option == option.Key || m.running.choicesFor == option.Key):
+		text = "…"
+	case option.IsRequired && !option.IsSet:
+		attr = termui.AttrYellow
+	case option.IsSet:
+		attr = termui.AttrBold
 	}
-	for i := start; i < min(len(row.Options), start+rows); i++ {
-		option := row.Options[i]
-		text, attr := option.Shown(), termui.AttrDim
-		switch {
-		case m.running != nil && (m.running.option == option.Key || m.running.choicesFor == option.Key):
-			text = "…"
-		case option.IsRequired && !option.IsSet:
-			attr = termui.AttrYellow
-		case option.IsSet:
-			attr = termui.AttrBold
-		}
-		marker, isSelected := "  ", m.focus == onOptions && i == m.option
-		if isSelected {
-			marker = "▸ "
-		}
-		value := termui.Line{{Text: text, Attr: attr}}
-		if option.Kind == tools.ChoiceOption && text != "…" {
-			value = choiceLine(option, width-labelWidth-4)
-		}
-		line := append(termui.Line{{Text: marker + termui.PadRight(option.Label, labelWidth) + "  "}}, value...)
-		if isSelected {
-			line = termui.Styled(line, termui.AttrReverse)
-		}
-		lines = append(lines, termui.Clickable(termui.Clip(line, width), termui.Click{Kind: termui.ClickChoice, Index: i}))
+	marker := "  "
+	if isSelected {
+		marker = "▸ "
 	}
-	return lines
+	value := termui.Line{{Text: text, Attr: attr}}
+	switch {
+	case option.Kind == tools.ChoiceOption && text != "…":
+		value = choiceLine(option, width-labelWidth-4)
+	case option.IsColor:
+		value = append(m.painted(option.Value), value...)
+	}
+	line := append(termui.Line{{Text: marker + termui.PadRight(option.Label, labelWidth) + "  "}}, value...)
+	if isSelected {
+		line = termui.Styled(line, termui.AttrReverse)
+	}
+	return termui.Clickable(termui.Clip(line, width), termui.Click{Kind: termui.ClickChoice, Index: index})
 }
 
 // choiceLine shows every value, or only the chosen one when they do not fit.
@@ -290,7 +311,7 @@ func (m Model) editorLines(head []termui.Line, width, rows int) []termui.Line {
 func helpLines(width int) []termui.Line {
 	return slices.Concat(
 		termui.HelpSection("Tools", []termui.KeyHint{{Key: "↑↓ j k", Label: "move"}, {Key: "←→ h l tab", Label: "the agent to change"}, {Key: "enter", Label: "turn on or off"}, {Key: "e", Label: "options"}}, width),
-		termui.HelpSection("Options", []termui.KeyHint{{Key: "enter", Label: "change"}, {Key: "space", Label: "pick in a list"}, {Key: "u", Label: "back to the default"}, {Key: "esc", Label: "back to the tools"}}, width),
+		termui.HelpSection("Options", []termui.KeyHint{{Key: "enter", Label: "change"}, {Key: "+ -", Label: "change a number"}, {Key: "space", Label: "pick in a list"}, {Key: "←→", Label: "move what you picked"}, {Key: "u", Label: "back to the default"}, {Key: "esc", Label: "back to the tools"}}, width),
 		termui.HelpSection("Leave", []termui.KeyHint{{Key: "q", Label: "quit"}, {Key: "ctrl+c", Label: "quit"}}, width))
 }
 
@@ -321,8 +342,21 @@ func (v OptionValue) changeLabel() string {
 		return map[string]string{"on": "turn off", "off": "turn on"}[v.Value]
 	case tools.ChoiceOption:
 		return "use " + v.nextChoice()
+	case tools.NumberOption:
+		return "type a number"
 	}
 	return "change"
+}
+
+func (v OptionValue) hints() []termui.KeyHint {
+	hints := []termui.KeyHint{{Key: "enter", Label: v.changeLabel()}}
+	if v.Step > 0 {
+		hints = append(hints, termui.KeyHint{Key: "+", Label: "more"}, termui.KeyHint{Key: "-", Label: "less"})
+	}
+	if v.IsSet {
+		hints = append(hints, termui.KeyHint{Key: "u", Label: "default"})
+	}
+	return hints
 }
 
 func (m Model) footer(width int) termui.Line {
@@ -346,10 +380,7 @@ func (m Model) footer(width int) termui.Line {
 	case m.focus == onPicker:
 		hints, trailing = m.picker.hints(), []termui.KeyHint{{Key: "↑↓", Label: "move"}}
 	case m.focus == onOptions:
-		add("enter", option.changeLabel())
-		if option.IsSet {
-			add("u", "default")
-		}
+		hints = option.hints()
 		add("esc", "back")
 	default:
 		if hasSwitch && state.State != NotAvailable {
@@ -363,6 +394,8 @@ func (m Model) footer(width int) termui.Line {
 			add("enter", verb)
 		}
 		switch {
+		case row.hasOnlyOptions():
+			add("enter", "customise")
 		case row.missingOption() >= 0:
 			add("e", "set up")
 		case len(row.Options) > 0:

@@ -1,25 +1,30 @@
 import type { EngineInterface, On } from 'claude-code'
 
-import { FRAMES, type Motion, frameOf, parseSignal, settledOf } from './animation'
+import { FRAMES, type Motion, colourOf, frameOf, parseSignal, settledOf } from './animation'
+import { isOptionOn, optionText } from './switches'
 
 /** The engine redraws a mod at most ten times a second. */
 const FRAME_MS = 100
 
+const FRAMES_AT: Record<string, number> = { fast: 5, normal: FRAMES, slow: 18 }
+
+const COLOUR_OPTIONS = { sweep: 'statusline.rules-color', tick: 'statusline.correction-color', flash: 'statusline.blocked-color' } as const
+
 /** An older signal is from before this session was opened or resumed. */
 const FRESH_MS = 5000
 
-let playing: { motion: Motion; frame: number; line: string } | null = null
+let playing: { motion: Motion; frame: number; frames: number; line: string } | null = null
 let lastSignalAt = 0
 
 let outdatedLine = ''
 
 function play($: EngineInterface, motion: Motion) {
-  const animation = { motion, frame: 0, line: '' }
+  const animation = { motion, frame: 0, frames: FRAMES_AT[optionText('statusline.animation-speed')] ?? FRAMES, line: '' }
   playing = animation
   const step = () => {
     if (playing !== animation) return
     animation.frame += 1
-    if (animation.frame < FRAMES) {
+    if (animation.frame < animation.frames) {
       $.clock.after(FRAME_MS, step)
     } else {
       playing = null
@@ -42,6 +47,7 @@ export async function playSignal($: EngineInterface, signalDir: string, session:
   const signal = parseSignal(text)
   if (!signal || signal.at <= lastSignalAt) return
   lastSignalAt = signal.at
+  if (!isOptionOn('statusline.animation')) return
   if ((await $.clock.now()) - signal.at < FRESH_MS) play($, signal.motion)
 }
 
@@ -73,6 +79,8 @@ export function addStatuslineAnimation(on: On, signalDir: string) {
       return next(text !== '' && text === outdatedLine ? { ...e, props: { ...e.props, text: settledOf(text, 'tick') } } : e)
     }
     playing.line ||= text
-    return next({ ...e, props: { ...e.props, text: frameOf(playing.line, playing.motion, playing.frame) } })
+    const { line, motion, frame, frames } = playing
+    const light = colourOf(optionText(COLOUR_OPTIONS[motion]))
+    return next({ ...e, props: { ...e.props, text: frameOf(line, motion, (frame * (FRAMES - 1)) / (frames - 1), light) } })
   })
 }

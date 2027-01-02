@@ -6,14 +6,20 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/BSH2409/hunkyard/internal/clicmd"
-	"github.com/BSH2409/hunkyard/internal/config"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
+	"time"
+
+	"github.com/BSH2409/hunkyard/internal/clicmd"
+	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/statusline"
+	"github.com/BSH2409/hunkyard/internal/termui"
+	"github.com/BSH2409/hunkyard/internal/tools"
+	"golang.org/x/term"
 )
 
 //nolint:gocyclo // The flat command dispatcher keeps each supported flag beside its operation.
@@ -500,25 +506,53 @@ func runStatusline(args []string, stdin io.Reader, stdout io.Writer) int {
 	parser.SetOutput(io.Discard)
 	root := parser.String("root", "", "Canonical preference root")
 	events := parser.Bool("events", false, "Mark what Hunkyard just did in the session described on stdin")
+	refreshed := parser.String("refresh", "", "Internal: read git or command anew for the current folder")
 	if parser.Parse(args) != nil {
 		return 0
 	}
-	s, err := Open(Config{Root: *root})
-	if err != nil {
+	home, _ := os.UserHomeDir()
+	settings, _ := tools.Read(tools.File(home))
+	readings := statusline.NewReadings(home, settings)
+	if *refreshed != "" {
+		if dir, err := os.Getwd(); err == nil {
+			_ = readings.Refresh(statusline.Source(*refreshed), dir)
+		}
 		return 0
 	}
-	motion := ""
-	if *events && os.Getenv(statuslineAnimatedEnv) == "" {
-		motion = s.currentMotion(textField(readHookPayload(stdin)["session_id"]))
+	var session statusline.Session
+	// Typed by hand, it has no input to wait for.
+	if file, isFile := stdin.(*os.File); !isFile || !term.IsTerminal(int(file.Fd())) {
+		if data, err := io.ReadAll(io.LimitReader(stdin, 1024*1024)); err == nil {
+			session = statusline.ReadSession(data)
+		}
 	}
+	around := readings.Around(session.Workspace.Dir, func(source statusline.Source) error {
+		return statusline.StartRefresh(source, session.Workspace.Dir)
+	})
+	around.Now, around.Home = time.Now(), home
+	s, err := Open(Config{Root: *root})
+	if err == nil {
+		motion := ""
+		if *events && os.Getenv(statuslineAnimatedEnv) == "" {
+			motion = s.currentMotion(session.ID)
+		}
+		around.Hunkyard = s.statuslinePart(motion, settings.Option(tools.StatuslineHunkyard) == "full")
+	}
+	for _, line := range statusline.Draw(settings, session, around, statusline.TerminalOf(os.LookupEnv)) {
+		fmt.Fprintln(stdout, statusline.Printed(line))
+	}
+	return 0
+}
+
+// statuslinePart is empty when the store cannot be read.
+func (s *Store) statuslinePart(motion string, hasSchedule bool) termui.Line {
 	current, err := s.loadCurrent()
 	var tooNew *StoreTooNewError
 	if errors.As(err, &tooNew) {
-		fmt.Fprintln(stdout, tooNew.Error())
-		return 0
+		return termui.Plain(tooNew.Error())
 	}
 	if err != nil {
-		return 0
+		return nil
 	}
 	rules := 0
 	if current != nil {
@@ -529,10 +563,12 @@ func runStatusline(args []string, stdin io.Reader, stdout io.Writer) int {
 		}
 	}
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	schedule := s.runSchedule(current, global.PreferencesMaintenance)
-	maintenance, polish := schedule.statuslineParts()
-	fmt.Fprintln(stdout, statuslineFrame(motion, fmt.Sprintf("%d rules", rules), fmt.Sprintf("%d pending", schedule.Pending), "maint "+maintenance+polish))
-	return 0
+	schedule, timing := s.runSchedule(current, global.PreferencesMaintenance), ""
+	if hasSchedule {
+		maintenance, polish := schedule.statuslineParts()
+		timing = " · maint " + maintenance + polish
+	}
+	return statuslineFrame(motion, fmt.Sprintf("%d rules", rules), fmt.Sprintf("%d pending", schedule.Pending), timing)
 }
 
 func runGuardCheck(args []string, stdout io.Writer) int {

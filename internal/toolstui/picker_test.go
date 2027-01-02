@@ -3,9 +3,11 @@ package toolstui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/BSH2409/hunkyard/internal/statusline"
 	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
@@ -226,5 +228,268 @@ func TestAPastedSpaceChoosesNothing(t *testing.T) {
 	}
 	if _, asked = press(m, "enter"); asked == nil || asked.text != "gpt-c" {
 		t.Errorf("asked %+v", asked)
+	}
+}
+
+// statuslineRow has the real options, at their defaults but for those in set.
+func statuslineRow(set map[string]string) Row {
+	settings := tools.Switches{Options: set}
+	row := Row{ID: tools.Statusline, Name: "Status line", Claude: HostState{State: AlwaysOn}, Codex: HostState{State: NotAvailable}}
+	for _, option := range tools.Find(tools.Statusline).Options {
+		row.Options = append(row.Options, OptionValue{option, settings.Option(option.Key), settings.IsOptionSet(option.Key)})
+	}
+	return row
+}
+
+func statuslineModel(set map[string]string) Model {
+	return Model{host: tools.Claude}.loaded([]Row{statuslineRow(set)}, nil)
+}
+
+func lastLines(m Model, width, height, count int) string {
+	lines := strings.Split(screenText(m, width, height), "\n")
+	return strings.Join(lines[len(lines)-1-count:len(lines)-1], "\n")
+}
+
+func TestItemsKeepTheOrderTheUserGivesThem(t *testing.T) {
+	m, asked := press(statuslineModel(map[string]string{tools.StatuslineItems: "model, branch, cost"}), "e", "down", "enter")
+	if asked != nil || m.focus != onPicker {
+		t.Fatalf("asked %+v", asked)
+	}
+	m = search(m, "cost")
+	m, _ = press(m, "left")
+	if got := lastLines(m, 120, 30, 1); !strings.Contains(got, "Opus 5.6 │ $3.20 │ main") {
+		t.Errorf("the preview does not follow: %q", got)
+	}
+	m, _ = press(m, "left", "left", "esc")
+	m = search(m, "folder")
+	if text := screenText(m, 120, 30); !strings.Contains(text, "Not on your line") || !strings.Contains(text, "+ folder") || strings.Contains(text, "earlier") {
+		t.Errorf("before picking:\n%s", text)
+	}
+	m, _ = press(m, " ")
+	if text := screenText(m, 120, 30); !strings.Contains(text, " 4. folder") || !strings.Contains(text, "earlier") {
+		t.Errorf("after picking:\n%s", text)
+	}
+	m, _ = press(m, "esc")
+	m, _ = press(search(m, "model"), " ")
+	if _, asked = press(m, "enter"); asked == nil || asked.option != tools.StatuslineItems || asked.text != "cost, branch, folder" {
+		t.Errorf("asked %+v", asked)
+	}
+}
+
+func TestAListOfFixedValuesTakesNoOther(t *testing.T) {
+	m, _ := press(statuslineModel(nil), "e", "down", "enter")
+	if text := screenText(search(m, "a/b"), 120, 30); strings.Contains(text, "Add a/b") {
+		t.Errorf("offers an unknown item:\n%s", text)
+	}
+	m, _ = press(statuslineModel(nil), "e", "enter")
+	m = search(m, "weather")
+	if _, asked := press(m, "enter"); asked != nil || strings.Contains(screenText(m, 120, 30), "not in this list") {
+		t.Errorf("offers an unknown preset: %+v", asked)
+	}
+}
+
+func TestThePreviewShowsWhatIsAboutToBeChosen(t *testing.T) {
+	m := statuslineModel(nil)
+	if got := lastLines(m, 120, 34, 1); !strings.Contains(got, "◆ Hunkyard: 12 rules") {
+		t.Errorf("at first: %q", got)
+	}
+	m, _ = press(m, "e", "enter", "end", "up", "up", "up")
+	if text := screenText(m, 120, 34); !strings.Contains(text, "▸ ○ git") || !strings.Contains(lastLines(m, 120, 34, 1), "shop · main · ✓2 ~3 ?1") {
+		t.Errorf("over a preset:\n%s", text)
+	}
+	if _, asked := press(m, "enter"); asked == nil || asked.option != tools.StatuslinePreset || asked.text != "git" {
+		t.Errorf("asked %+v", asked)
+	}
+	mine := statuslineModel(map[string]string{tools.StatuslineItems: "text, model"})
+	mine.focus, mine.option = onOptions, slices.IndexFunc(mine.options(), func(option OptionValue) bool { return option.Key == tools.StatuslineText })
+	mine, _ = press(mine, "enter")
+	if got := lastLines(typed(mine, "hello"), 120, 34, 1); !strings.Contains(got, "hello │ Opus 5.6") {
+		t.Errorf("while typing: %q", got)
+	}
+}
+
+func TestTheStatusLineFitsEveryTerminal(t *testing.T) {
+	two := map[string]string{tools.StatuslineItems: "model, folder, right-edge, clock, second-line, context, third-line, cost, hunkyard", tools.StatuslineStyle: "powerline"}
+	options, _ := press(statuslineModel(two), "e")
+	items, _ := press(options, "down", "enter")
+	toColor, _ := press(options, "down", "down", "down", "enter")
+	colors, _ := press(toColor, "enter")
+	for name, m := range map[string]Model{"tools": statuslineModel(two), "options": options, "items": items, "items to colour": toColor, "colours": colors} {
+		for _, size := range [][2]int{{400, 100}, {100, 30}, {99, 30}, {80, 24}, {60, 18}, {40, 12}, {20, 4}, {3, 2}, {1, 1}} {
+			lines := strings.Split(screenText(m, size[0], size[1]), "\n")
+			if len(lines) != size[1] {
+				t.Errorf("%s %v: %d lines", name, size, len(lines))
+			}
+			for _, line := range lines {
+				if termui.TextWidth(line) > size[0] {
+					t.Errorf("%s %v: %q", name, size, line)
+				}
+			}
+		}
+	}
+}
+
+func optionNamed(t *testing.T, m Model, key string) Model {
+	t.Helper()
+	m.focus, m.option = onOptions, slices.IndexFunc(m.options(), func(option OptionValue) bool { return option.Key == key })
+	if m.option < 0 {
+		t.Fatalf("%s is not shown", key)
+	}
+	return m
+}
+
+func TestOptionsWithoutEffectAreNotShown(t *testing.T) {
+	for _, test := range []struct {
+		set           map[string]string
+		shown, hidden []string
+	}{
+		{nil, []string{"Look", "Separator", "Speed", "Animation of Hunkyard's text"}, []string{"Bar", "Time left", "Your text", "Your command", "Clock", "Folder"}},
+		{map[string]string{tools.StatuslineItems: "text, clock, week", tools.StatuslineBar: "dots", tools.StatuslineStyle: "pills"}, []string{"Bar width", "Your text", "Clock"}, []string{"Separator", "Hunkyard's text", "Speed", "Animation"}},
+		{map[string]string{tools.StatuslineAnimation: "off"}, []string{"Animation "}, []string{"Speed", "Rules used"}},
+	} {
+		m, _ := press(statuslineModel(test.set), "e")
+		text := screenText(m, 120, 50)
+		for _, label := range test.shown {
+			if !strings.Contains(text, label) {
+				t.Errorf("%v: no %s in\n%s", test.set, label, text)
+			}
+		}
+		for _, label := range test.hidden {
+			if strings.Contains(text, "  "+label) {
+				t.Errorf("%v: %s in\n%s", test.set, label, text)
+			}
+		}
+	}
+}
+
+func TestAColourIsPickedForEachItem(t *testing.T) {
+	set := map[string]string{tools.StatuslineItems: "model, second-line, effort", tools.StatuslineColors: "model=#8ccf7e"}
+	m, _ := press(optionNamed(t, statuslineModel(set), tools.StatuslineColors), "enter")
+	text := screenText(m, 120, 40)
+	if !strings.Contains(text, "■ model   #8ccf7e") || !strings.Contains(text, "effort  the theme's colour") || strings.Contains(text, "second line") {
+		t.Errorf("the items:\n%s", text)
+	}
+	m, _ = press(m, "down", "enter")
+	if text := screenText(m, 120, 40); !strings.Contains(text, "The colour of effort") || !strings.Contains(text, "● ") {
+		t.Errorf("the colours:\n%s", text)
+	}
+	picked, asked := press(search(m, "gray"), "enter")
+	if asked == nil || asked.text != "model=#8ccf7e, effort=gray" {
+		t.Fatalf("asked %+v", asked)
+	}
+	set[tools.StatuslineColors] = asked.text
+	picked, _ = picked.loaded([]Row{statuslineRow(set)}, nil).applied(*asked, nil)
+	if text := screenText(picked, 120, 40); !strings.Contains(text, "▸ ■ effort  gray") {
+		t.Errorf("afterwards:\n%s", text)
+	}
+	if _, asked = press(search(m, "ff8800"), "enter"); asked == nil || asked.text != "model=#8ccf7e, effort=#ff8800" {
+		t.Errorf("typed: %+v", asked)
+	}
+	if _, asked = press(search(m, "puce"), "enter"); asked != nil {
+		t.Errorf("an unknown colour: %+v", asked)
+	}
+	back, _ := press(m, "esc")
+	if back, _ = press(back, "up", "enter"); back.picker.chosen() != "#8ccf7e" {
+		t.Errorf("the cursor is on %q", back.picker.chosen())
+	}
+	if _, asked = press(back, "home", "enter"); asked == nil || asked.text != "" {
+		t.Errorf("the theme's colour: %+v", asked)
+	}
+}
+
+func TestAnOptionThatIsAColourIsPicked(t *testing.T) {
+	m, _ := press(optionNamed(t, statuslineModel(nil), tools.StatuslineBlockedColor), "enter")
+	if _, asked := press(search(m, "#00FF88"), "enter"); asked == nil || asked.text != "#00ff88" {
+		t.Errorf("asked %+v", asked)
+	}
+}
+
+func TestNumbersChangeWithoutTyping(t *testing.T) {
+	m := optionNamed(t, statuslineModel(map[string]string{tools.StatuslineItems: "context"}), tools.StatuslineAmber)
+	if _, asked := press(m, "+"); asked == nil || asked.text != "80" {
+		t.Errorf("+ asked %+v", asked)
+	}
+	if _, asked := press(m, "-"); asked == nil || asked.text != "70" {
+		t.Errorf("- asked %+v", asked)
+	}
+	full := optionNamed(t, statuslineModel(map[string]string{tools.StatuslineItems: "context", tools.StatuslineAmber: "100"}), tools.StatuslineAmber)
+	if _, asked := press(full, "+"); asked != nil {
+		t.Errorf("above the highest: %+v", asked)
+	}
+}
+
+func TestEnterOpensTheOptionsOfAToolThatIsAlwaysOn(t *testing.T) {
+	if m, asked := press(statuslineModel(nil), "enter"); asked != nil || m.focus != onOptions {
+		t.Errorf("asked %+v", asked)
+	}
+}
+
+func TestAnAddedItemLeavesTheCursorOnTheNext(t *testing.T) {
+	m, _ := press(optionNamed(t, statuslineModel(nil), tools.StatuslineItems), "enter", "down", " ", " ")
+	if got := strings.Join(m.picker.values(), ", "); got != "hunkyard, model, effort" || m.picker.atCursor() != "model-effort" {
+		t.Errorf("%s, and the cursor is on %s", got, m.picker.atCursor())
+	}
+}
+
+func TestAnItemOfYoursSaysWhereToWriteIt(t *testing.T) {
+	set := map[string]string{tools.StatuslineItems: "model, text"}
+	m, _ := statuslineModel(set).applied(effect{option: tools.StatuslineItems, text: "model, text"}, nil)
+	if text := screenText(m, 120, 40); !strings.Contains(text, "Now write it under Details, in Your text") {
+		t.Errorf("no next step:\n%s", text)
+	}
+}
+
+func TestThePreviewMovesOnlyForTheAnimation(t *testing.T) {
+	m := statuslineModel(map[string]string{tools.StatuslineAnimationSpeed: "fast"})
+	for key, want := range map[string][]statusline.Motion{
+		tools.StatuslineItems:           nil,
+		tools.StatuslineAnimationSpeed:  {statusline.Sweep, statusline.Tick, statusline.Flash},
+		tools.StatuslineCorrectionColor: {statusline.Tick},
+	} {
+		if got := optionNamed(t, m, key).motions(); !slices.Equal(got, want) {
+			t.Errorf("%s moves %v", key, got)
+		}
+	}
+	if got := optionNamed(t, statuslineModel(map[string]string{tools.StatuslineAnimation: "off"}), tools.StatuslineAnimation).motions(); got != nil {
+		t.Errorf("off moves %v", got)
+	}
+	correction := optionNamed(t, m, tools.StatuslineCorrectionColor)
+	correction.preview.frame = 6
+	if got := lastLines(correction, 120, 44, 1); !strings.Contains(got, "5 pending") {
+		t.Errorf("after the number went up: %q", got)
+	}
+	if correction, _ = press(correction, "down"); correction.preview.frame != 0 {
+		t.Error("another option does not start over")
+	}
+}
+
+func TestThePreviewShowsWhatTheCommandPrints(t *testing.T) {
+	m := statuslineModel(map[string]string{tools.StatuslineItems: "command", tools.StatuslineCommand: "date"})
+	if got := m.commandToRun(); got != "date" {
+		t.Errorf("runs %q", got)
+	}
+	m.preview.command, m.preview.commandText = "date", "Saturday"
+	if got := lastLines(m, 120, 44, 1); m.commandToRun() != "" || !strings.Contains(got, "Saturday") {
+		t.Errorf("runs %q, shows %q", m.commandToRun(), got)
+	}
+}
+
+func TestThePreviewFollowsTheUsageFigures(t *testing.T) {
+	usage := Row{ID: tools.Usage, Name: "Usage figures", IsOptional: true, Claude: HostState{State: On}}
+	for _, option := range tools.Find(tools.Usage).Options {
+		usage.Options = append(usage.Options, OptionValue{option, option.Default, false})
+	}
+	m := Model{host: tools.Claude}.loaded([]Row{statuslineRow(nil), usage}, nil)
+	at := optionNamed(t, m, tools.StatuslineAmber)
+	if got := lastLines(at, 120, 44, 1); !strings.Contains(got, "context 75%  5h 90%") {
+		t.Errorf("at the limits: %q", got)
+	}
+	m, _ = press(m, "down")
+	if got := lastLines(m, 120, 44, 1); !strings.Contains(got, "context 42%  5h 78%") {
+		t.Errorf("on Usage figures: %q", got)
+	}
+	m.rows[1].Claude.State = Off
+	if got := lastLines(m, 120, 44, 1); strings.Contains(got, "context") {
+		t.Errorf("switched off: %q", got)
 	}
 }

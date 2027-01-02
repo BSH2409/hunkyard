@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 const newerStoreText = `This preference store was upgraded by Hunkyard v9.0.0 (format 99). Run "hunkyard update".`
@@ -49,6 +51,7 @@ func TestPromptSubmitOnNewerStore(t *testing.T) {
 }
 
 func TestStatuslineOnNewerStore(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
 	s := newerFormatStore(t)
 	var out bytes.Buffer
 	if code := runStatusline([]string{"--root", s.config.Root}, strings.NewReader(""), &out); code != 0 {
