@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BSH2409/hunkyard/internal/localonly"
+	"github.com/BSH2409/hunkyard/internal/usershell"
 )
 
 type outcome int
@@ -71,18 +71,13 @@ func runTests(root, command string, limit time.Duration) testRun {
 	defer cancel()
 
 	var run testRun
-	shell := shellCommand(limited, command)
-	shell.Dir = root
-	shell.Env = localonly.UserEnvironment()
+	shell := usershell.Command(limited, command, root)
 	shell.Stdout, shell.Stderr = &run.output, &run.output
-	shell.Cancel = func() error { return killTree(shell.Process) }
-	// A child the command left behind can hold the output open.
-	shell.WaitDelay = time.Second
 	started := time.Now()
 	err := shell.Run()
 	run.spent = time.Since(started)
 	if shell.Process != nil {
-		killLeftovers(shell.Process)
+		usershell.KillLeftovers(shell.Process)
 	}
 	switch {
 	case asked.Err() != nil:
