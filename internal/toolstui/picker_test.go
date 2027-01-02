@@ -426,7 +426,7 @@ func TestEnterOpensTheOptionsOfAToolThatIsAlwaysOn(t *testing.T) {
 
 func TestAnAddedItemLeavesTheCursorOnTheNext(t *testing.T) {
 	m, _ := press(optionNamed(t, statuslineModel(nil), tools.StatuslineItems), "enter", "down", " ", " ")
-	if got := strings.Join(m.picker.values(), ", "); got != "hunkyard, model, effort" || m.picker.atCursor() != "fast" {
+	if got := strings.Join(m.picker.values(), ", "); got != "hunkyard, model, effort" || m.picker.atCursor() != "model-effort" {
 		t.Errorf("%s, and the cursor is on %s", got, m.picker.atCursor())
 	}
 }

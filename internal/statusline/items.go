@@ -46,6 +46,12 @@ type item struct {
 var items = map[string]item{
 	"model":  {aboutSession, "🧠", "\uf2db", func(f figures) drawn { return drawn{text: f.Model.Name} }},
 	"effort": {aboutSession, "💪", "\uf0e4", func(f figures) drawn { return drawn{text: f.Effort.Level} }},
+	"model-effort": {aboutSession, "🧠", "\uf2db", func(f figures) drawn {
+		if f.Model.Name == "" || f.Effort.Level == "" {
+			return drawn{text: f.Model.Name + f.Effort.Level}
+		}
+		return drawn{text: f.Model.Name + " · " + f.Effort.Level}
+	}},
 	"fast": {aboutSession, "⚡", "\uf0e7", func(f figures) drawn {
 		if !f.IsFast {
 			return drawn{}

@@ -261,7 +261,7 @@ It needs Hunkyard's status line, which `install-hook` sets up when you have none
 
 | Items | |
 | --- | --- |
-| The session | `model`, `effort`, `fast`, `output-style`, `vim`, `agent`, `session` (its name), `version` |
+| The session | `model`, `effort`, `model-effort` (both as one item, `Opus 5.6 · high`, in the colour of `model` unless it has its own), `fast`, `output-style`, `vim`, `agent`, `session` (its name), `version` |
 | Where you are | `folder`, `repository`, `worktree` |
 | Git | `branch`, `changes` (`✓` staged, `~` changed, `?` new, `!` in conflict), `sync` (`↑` ahead, `↓` behind), `pull-request`, `lines` added and removed in the session |
 | Usage | `context`, `tokens`, `five-hours`, `week`, `spend-limit`, `cache` (how much of the prompt came from the cache), `cost`, `cost-rate` for each hour. Costs are Claude Code's own estimate, which is not a bill |

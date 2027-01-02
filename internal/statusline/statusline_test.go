@@ -68,6 +68,7 @@ func TestTheLineFollowsTheOptions(t *testing.T) {
 		{[]string{tools.StatuslineHunkyard, "short"}, "◆ Hunkyard: 12 rules · 4 pending"},
 		{[]string{tools.StatuslineItems, many}, "Opus 5.6 │ shop │ main │ ✓2 ~3 ?1 │ context 42% │ 5h 78% │ $3.20"},
 		{[]string{tools.StatuslineItems, "cost, model", tools.StatuslineSeparator, "dot"}, "$3.20 · Opus 5.6"},
+		{[]string{tools.StatuslineItems, "model-effort, cost"}, "Opus 5.6 · high │ $3.20"},
 		{[]string{tools.StatuslineItems, "context, pull-request", tools.StatuslineLabels, "off"}, "42% │ #42 approved"},
 		{[]string{tools.StatuslineItems, "context", tools.StatuslineBar, "blocks", tools.StatuslineBarWidth, "10"}, "context ████░░░░░░ 42%"},
 		{[]string{tools.StatuslineItems, "five-hours, week, cache", tools.StatuslineResets, "on"}, "5h 78% (2h 10m) │ week 18% (3d 5h) │ cache 87% (4m)"},
@@ -348,6 +349,31 @@ func TestThePreviewHasTheUsageFigures(t *testing.T) {
 	} {
 		if test.got != test.want {
 			t.Errorf("got  %q\nwant %q", test.got, test.want)
+		}
+	}
+}
+
+func TestModelAndEffortShowWhatTheSessionHas(t *testing.T) {
+	for session, want := range map[string]string{
+		`{"model": {"display_name": "Opus 5.6"}, "effort": {"level": "high"}}`: "Opus 5.6 · high",
+		`{"model": {"display_name": "Haiku 5.5"}}`:                             "Haiku 5.5",
+		`{"effort": {"level": "high"}}`:                                        "high",
+	} {
+		if got := plain(Draw(settings(tools.StatuslineItems, "model-effort"), ReadSession([]byte(session)), Surroundings{}, Terminal{})); got != want {
+			t.Errorf("%s: %q", session, got)
+		}
+	}
+}
+
+func TestModelAndEffortTogetherKeepTheColorOfTheModel(t *testing.T) {
+	for colors, want := range map[string]string{
+		"model=cyan, effort=red":        "\x1b[36m",
+		"model-effort=green, model=red": "\x1b[32m",
+		"effort=red":                    "",
+	} {
+		line := Preview(settings(tools.StatuslineItems, "model-effort", tools.StatuslineColors, colors), Scene{}, Terminal{})[0]
+		if got := lit(line)["Opus 5.6 · high"]; got != want {
+			t.Errorf("%s: %q", colors, got)
 		}
 	}
 }

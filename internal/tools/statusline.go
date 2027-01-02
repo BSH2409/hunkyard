@@ -50,6 +50,7 @@ var StatuslineItemChoices = []Choice{
 	{"hunkyard", "your rules, what waits for you, the next maintenance"},
 	{"model", "Opus 5.6"},
 	{"effort", "how hard the model thinks: high"},
+	{"model-effort", "both as one item: Opus 5.6 · high"},
 	{"fast", "a mark while fast mode is on"},
 	{"output-style", "the output style, unless it is the default"},
 	{"vim", "the vim mode: NORMAL"},
@@ -212,6 +213,10 @@ func (s Switches) ItemColors() map[string]string {
 	for _, text := range s.List(StatuslineColors) {
 		item, color, _ := strings.Cut(text, "=")
 		colors[item] = color
+	}
+	// A user who puts the two together keeps the colour they gave the model.
+	if model, hasOwn := colors["model"]; hasOwn && colors["model-effort"] == "" {
+		colors["model-effort"] = model
 	}
 	return colors
 }
