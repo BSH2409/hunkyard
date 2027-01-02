@@ -3,6 +3,7 @@ package toolstui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -226,5 +227,101 @@ func TestAPastedSpaceChoosesNothing(t *testing.T) {
 	}
 	if _, asked = press(m, "enter"); asked == nil || asked.text != "gpt-c" {
 		t.Errorf("asked %+v", asked)
+	}
+}
+
+// statuslineRow has the real options, at their defaults but for those in set.
+func statuslineRow(set map[string]string) Row {
+	settings := tools.Switches{Options: set}
+	row := Row{ID: tools.Statusline, Name: "Status line", Claude: HostState{State: AlwaysOn}, Codex: HostState{State: NotAvailable}}
+	for _, option := range tools.Find(tools.Statusline).Options {
+		row.Options = append(row.Options, OptionValue{option, settings.Option(option.Key), settings.IsOptionSet(option.Key)})
+	}
+	return row
+}
+
+func statuslineModel(set map[string]string) Model {
+	return Model{host: tools.Claude}.loaded([]Row{statuslineRow(set)}, nil)
+}
+
+func lastLines(m Model, width, height, count int) string {
+	lines := strings.Split(screenText(m, width, height), "\n")
+	return strings.Join(lines[len(lines)-1-count:len(lines)-1], "\n")
+}
+
+func TestItemsKeepTheOrderTheUserGivesThem(t *testing.T) {
+	m, asked := press(statuslineModel(map[string]string{tools.StatuslineItems: "model, branch, cost"}), "e", "down", "enter")
+	if asked != nil || m.focus != onPicker {
+		t.Fatalf("asked %+v", asked)
+	}
+	m = search(m, "cost")
+	m, _ = press(m, "left")
+	if got := lastLines(m, 120, 30, 1); !strings.Contains(got, "Opus 5.6 │ $3.20 │ main") {
+		t.Errorf("the preview does not follow: %q", got)
+	}
+	m, _ = press(m, "left", "left", "esc")
+	m = search(m, "folder")
+	if text := screenText(m, 120, 30); !strings.Contains(text, "[ ] folder") || strings.Contains(text, "move it") {
+		t.Errorf("before picking:\n%s", text)
+	}
+	m, _ = press(m, " ")
+	if text := screenText(m, 120, 30); !strings.Contains(text, " 4. folder") || !strings.Contains(text, "move it") {
+		t.Errorf("after picking:\n%s", text)
+	}
+	m, _ = press(m, "esc")
+	m, _ = press(search(m, "model"), " ")
+	if _, asked = press(m, "enter"); asked == nil || asked.option != tools.StatuslineItems || asked.text != "cost, branch, folder" {
+		t.Errorf("asked %+v", asked)
+	}
+}
+
+func TestAListOfFixedValuesTakesNoOther(t *testing.T) {
+	m, _ := press(statuslineModel(nil), "e", "down", "enter")
+	if text := screenText(search(m, "a/b"), 120, 30); strings.Contains(text, "Add a/b") {
+		t.Errorf("offers an unknown item:\n%s", text)
+	}
+	m, _ = press(statuslineModel(nil), "e", "enter")
+	m = search(m, "weather")
+	if _, asked := press(m, "enter"); asked != nil || strings.Contains(screenText(m, 120, 30), "not in this list") {
+		t.Errorf("offers an unknown preset: %+v", asked)
+	}
+}
+
+func TestThePreviewShowsWhatIsAboutToBeChosen(t *testing.T) {
+	m := statuslineModel(nil)
+	if got := lastLines(m, 120, 34, 1); !strings.Contains(got, "◆ Hunkyard: 12 rules") {
+		t.Errorf("at first: %q", got)
+	}
+	m, _ = press(m, "e", "enter", "end", "up", "up", "up")
+	if text := screenText(m, 120, 34); !strings.Contains(text, "▸ ○ git") || !strings.Contains(lastLines(m, 120, 34, 1), "shop · main · ✓2 ~3 ?1") {
+		t.Errorf("over a preset:\n%s", text)
+	}
+	if _, asked := press(m, "enter"); asked == nil || asked.option != tools.StatuslinePreset || asked.text != "git" {
+		t.Errorf("asked %+v", asked)
+	}
+	mine := statuslineModel(map[string]string{tools.StatuslineItems: "text, model"})
+	mine.focus, mine.option = onOptions, slices.IndexFunc(mine.rows[0].Options, func(option OptionValue) bool { return option.Key == tools.StatuslineText })
+	mine, _ = press(mine, "enter")
+	if got := lastLines(typed(mine, "hello"), 120, 34, 1); !strings.Contains(got, "hello │ Opus 5.6") {
+		t.Errorf("while typing: %q", got)
+	}
+}
+
+func TestTheStatusLineFitsEveryTerminal(t *testing.T) {
+	two := map[string]string{tools.StatuslineItems: "model, folder, right, clock, line-2, context, line-3, cost, hunkyard", tools.StatuslineStyle: "powerline"}
+	options, _ := press(statuslineModel(two), "e")
+	items, _ := press(options, "down", "enter")
+	for name, m := range map[string]Model{"tools": statuslineModel(two), "options": options, "items": items} {
+		for _, size := range [][2]int{{400, 100}, {100, 30}, {99, 30}, {80, 24}, {60, 18}, {40, 12}, {20, 4}, {3, 2}, {1, 1}} {
+			lines := strings.Split(screenText(m, size[0], size[1]), "\n")
+			if len(lines) != size[1] {
+				t.Errorf("%s %v: %d lines", name, size, len(lines))
+			}
+			for _, line := range lines {
+				if termui.TextWidth(line) > size[0] {
+					t.Errorf("%s %v: %q", name, size, line)
+				}
+			}
+		}
 	}
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Hunkyard tools
+
+- The status line is yours to arrange: **Status line** in `hunkyard tools` has 29 items to pick and order, such as model, folder, Git branch and changes, pull request, context, limits with the time to their reset, cost, a clock, a text and a command of your own, on up to three lines. There are presets, themes, bars, icons, blocks and Powerline arrows, and a preview that follows every change. Until you change something, the line stays as it was.
+- The copy tool has more buttons, all off at first: for a reply, a shell command, its output, a file's path, and a code block with its fence. It can leave the prompts out of a shell block and skip short blocks, and its buttons can be icons.
+- Usage figures leaves out what your status line already shows, and both turn amber and red where you say.
+- `hunkyard tools` no longer crashes when a list is open in a terminal only a few columns wide.
+
 ## v2.6.1 — 2026-12-31
 
 - A review of a requested pull request that loses its connection halfway is tried again without using up one of its three tries, as it already was when there was no network at all. Automatic polish and rule learning also try again after 30 minutes when that happens.

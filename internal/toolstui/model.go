@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/statusline"
 	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
@@ -121,8 +122,10 @@ const (
 )
 
 type Model struct {
-	rows   []Row
-	cursor int
+	// terminal is the one the preview of the status line is drawn for.
+	terminal statusline.Terminal
+	rows     []Row
+	cursor   int
 	// host is the column whose tools the keys switch.
 	host   tools.Host
 	focus  focus
@@ -276,6 +279,9 @@ func (m Model) changeOption() (Model, *effect) {
 	}
 	if option.Kind == tools.ChoiceOption {
 		return m.started(effect{option: option.Key, text: option.nextChoice()})
+	}
+	if len(option.Listed) > 0 {
+		return m.listed(option.Listed, nil), nil
 	}
 	if option.HasPicker {
 		return m.started(effect{choicesFor: option.Key})

@@ -95,8 +95,8 @@ Hunkyard tools are additions to Claude Code and [Codex](#hunkyard-tools-in-codex
 | Tool | | What it adds to Claude Code | In Codex |
 | --- | --- | --- | --- |
 | `yard` | always on | `/hunkyard yard` or `/yard` opens [the Yard](#the-preference-yard) beside the conversation | `hunkyard yard` in a terminal |
-| `statusline` | always on | [Hunkyard's events](#hooks-and-delivery), animated, and a note when new rules for an installed pack, or a Hunkyard release that did not [install itself](#install-a-release), are available | |
-| `copy` | optional | A copy button under every code block in the conversation, outside lists and quotes | built in: `/copy` |
+| `statusline` | always on | A [status line of your own](#the-status-line): model, Git, limits, cost and more around [Hunkyard's events](#hooks-and-delivery), which are animated, and a note when new rules for an installed pack, or a Hunkyard release that did not [install itself](#install-a-release), are available | |
+| `copy` | optional | Copy buttons under code blocks outside lists and quotes, and if you like under replies, shell commands, their output and files | built in: `/copy` |
 | `usage` | optional | Context, limits and estimated cost at the end of your status line | built in: `/statusline` |
 | `undo` | optional | `[undo]` under a shell command that changed files | optional: `hunkyard undo ID`, shown after the command |
 | `command-guard` | optional | Blocks shell commands that discard work nobody can bring back | optional |
@@ -126,6 +126,16 @@ In the list, `←` and `→` choose the agent, `enter` turns the selected tool o
 
 | Option | Default | |
 | --- | --- | --- |
+| `statusline.*` | | [the status line](#the-status-line) |
+| `copy.blocks` | `on` | a button under a code block |
+| `copy.block-lines` | `1` | code blocks with fewer lines get none, 1 to 100 |
+| `copy.strip-prompts` | `off` | copy only the commands of a shell block that has `$` prompts |
+| `copy.fenced` | `off` | a second button that copies a code block with its fence and language |
+| `copy.replies` | `off` | a button under Claude's text that copies it as Markdown |
+| `copy.reply-lines` | `5` | replies with fewer lines get none, 1 to 100 |
+| `copy.commands`, `copy.output` | `off` | buttons under a shell command that copy it, or what it printed |
+| `copy.paths` | `off` | a button under a file that Claude read, wrote or edited that copies its path |
+| `copy.label` | `text` | what a button reads: `text` is `copy`, `icon` is `⧉`, `both` is `⧉ copy` |
 | `usage.context`, `usage.five-hours`, `usage.week`, `usage.cost` | `on` | the figures in the status line |
 | `undo.keep-days` | `7` | how long a command can be undone, 1 to 90 days |
 | `undo.max-megabytes` | `500` | disk space for each repository, 100 to 10000 MB |
@@ -154,9 +164,9 @@ In the list, `←` and `→` choose the agent, `enter` turns the selected tool o
 
 In Claude Code, `/hunkyard tools` opens the same list, without the options, beside the conversation, and any other `/hunkyard` still goes to the review skill. A tool you switch there works at once; one you switch in a terminal works from the next prompt. To do without the whole plugin, turn it off with `claude plugin disable hunkyard-tools@hunkyard-local`; updates leave it off.
 
-**Copy.** Switching it on in `/hunkyard tools` puts a test text on the clipboard and asks whether you can paste it. Two settings often stop it: in iTerm2, **Settings > General > Selection > Applications in terminal may access clipboard**, and in tmux, `tmux set -s set-clipboard on`.
+**Copy.** Calls that Claude Code folds into one line, such as several reads in a row, show their buttons once you unfold them. Switching the tool on in `/hunkyard tools` puts a test text on the clipboard and asks whether you can paste it. Two settings often stop it: in iTerm2, **Settings > General > Selection > Applications in terminal may access clipboard**, and in tmux, `tmux set -s set-clipboard on`.
 
-**Usage figures.** Your status line ends with `context 42%  5h 61%  week 18%  $3.20`: how full the context window is, how much of the five-hour and weekly limits is used, and what the session has cost by Claude Code's own estimate, which is not a bill. `hunkyard tools` chooses which of them show. A percentage turns amber at 75% and red at 90%. A figure Claude Code does not send is left out: a plan without limits has none, and nothing shows before the first reply. When the terminal is too narrow, the cost goes first, then the week, the five hours and the context, so your own text is never cut to make room. A status line of several lines gets the figures on its last line.
+**Usage figures.** Your status line ends with `context 42%  5h 61%  week 18%  $3.20`: how full the context window is, how much of the five-hour and weekly limits is used, and what the session has cost by Claude Code's own estimate, which is not a bill. `hunkyard tools` chooses which of them show. A percentage turns amber at 75% and red at 90%, or where `statusline.amber` and `statusline.red` say. A figure that an item of [your status line](#the-status-line) shows already is left out, and so is one Claude Code does not send: a plan without limits has none, and nothing shows before the first reply. When the terminal is too narrow, the cost goes first, then the week, the five hours and the context, so your own text is never cut to make room. A status line of several lines gets the figures on its last line.
 
 **Undo for commands.** While it is on, Hunkyard records the files of the Git working tree before and after each shell command. Under a command that changed any, `[undo]` asks once and then puts them back. `hunkyard undo` does the same in a terminal: it lists the commands that changed files in the repository, `hunkyard undo ID` shows the changes and asks (`--yes` does not), and `--json` prints either. When one of the files changed since, nothing is undone and the file is named. An undo can itself be undone, and commands that ran at the same time are one entry. Edits you make while a command runs, or waits for your approval, count as its changes. Not covered: files Git ignores, files over 50 MB, files outside the repository, submodules, commits and branch moves, databases and remote changes, and what a background command changes after it returns. The copies are in `~/.hunkyard/undo/`, readable only by you, for 7 days and up to 500 MB for each repository unless you change the options; they can hold secrets from files Git does not ignore, and `hunkyard undo --clear` deletes those of the current repository. Your index, branches and Git objects are not touched, and Git filters such as LFS do not run. A repository whose first snapshot takes over 200 MB, or where a snapshot takes over 5 seconds, is skipped, and `hunkyard undo` says so.
 
@@ -210,6 +220,46 @@ Hunkyard's [preference hooks](#hooks-and-delivery) add the instruction to your p
 **The Yard.** The separate `hunkyard-yard` plugin adds the same `/yard`, and a row above the prompt when maintenance or polish is due, so this tool stays off while that plugin is enabled.
 
 The plugin needs Claude Code 2.1.287 or later. It is installed in the Claude Code profile in use (`CLAUDE_CONFIG_DIR`) and in every other profile with Hunkyard's hooks, unless you disabled it there. Its files are in `~/.hunkyard/claude-code-mods/`, which `hunkyard update` refreshes, and the switches in `~/.hunkyard/tools.json`. If that file cannot be read, every tool is off and `hunkyard doctor` says why.
+
+### The status line
+
+Hunkyard's part is only the start: choose **Status line** in `hunkyard tools` and press `e`. A preview at the bottom of the screen follows every change, and the one you have your cursor on in a list. Start from a preset, or pick the items yourself: `space` adds one, and `←` and `→` move it along the line. A change shows in Claude Code the next time it draws the line.
+
+It needs Hunkyard's status line, which `install-hook` sets up when you have none. A [script of your own](#hooks-and-delivery) shows the items too when it passes its standard input on to `hunkyard preferences statusline`.
+
+| Option | Default | |
+| --- | --- | --- |
+| `statusline.preset` | `hunkyard` | `hunkyard`, `essentials`, `limits`, `git`, `two-lines`, `pills` or `powerline`. It replaces the items and the look, and keeps your own text, command, colours and limits |
+| `statusline.items` | `hunkyard` | what the line shows, in order: see below |
+| `statusline.style` | `plain` | `plain`, `pills` (coloured blocks) or `powerline` (blocks joined by arrows, which need a Nerd Font or a Powerline font) |
+| `statusline.separator` | `bar` | between items in the plain style: `bar`, `dot`, `slash`, `arrow` or `space` |
+| `statusline.theme` | `none` | `none`, `terminal` (the colours of your terminal), `catppuccin`, `latte` (for a light background), `dracula`, `gruvbox`, `nord`, `rose-pine` or `tokyo-night` |
+| `statusline.colors` | | your own colour for an item: `model=cyan, branch=#8ccf7e` |
+| `statusline.icons` | `none` | `none`, `emoji` or `nerd-font` |
+| `statusline.labels` | `on` | the word before a figure, such as `context` in `context 42%` |
+| `statusline.bar`, `statusline.bar-width` | `none`, `8` | draw the context and the limits as a bar too: `blocks`, `line`, `dots` or `ascii`, 4 to 30 columns wide |
+| `statusline.resets` | `off` | how long until a limit starts over and the prompt cache goes cold |
+| `statusline.amber`, `statusline.red` | `75`, `90` | from what percentage a figure turns amber or red |
+| `statusline.folder` | `name` | `name`, `short` (`~/p/shop`) or `full` |
+| `statusline.clock` | `24h` | `24h` or `12h` |
+| `statusline.text` | | what the item `text` shows |
+| `statusline.command` | | the item `command` shows the first line this prints |
+| `statusline.command-seconds` | `30` | how often your command runs again, 2 to 3600 |
+| `statusline.hunkyard` | `full` | `short` leaves out when maintenance and polish run next |
+
+| Items | |
+| --- | --- |
+| The session | `model`, `effort`, `fast`, `output-style`, `vim`, `agent`, `session` (its name), `version` |
+| Where you are | `folder`, `repository`, `worktree` |
+| Git | `branch`, `changes` (`✓` staged, `~` changed, `?` new, `!` in conflict), `sync` (`↑` ahead, `↓` behind), `pull-request`, `lines` added and removed in the session |
+| Usage | `context`, `tokens`, `five-hours`, `week`, `spend-limit`, `cache` (how much of the prompt came from the cache), `cost`, `cost-rate` for each hour. Costs are Claude Code's own estimate, which is not a bill |
+| Time | `duration`, `clock` |
+| Yours | `text`, `command`, `hunkyard` |
+| Layout | `line-2` and `line-3` start another line; `right` sends what follows on its line to the right edge |
+
+An item with nothing to say is left out: a plan without limits has none, and most figures come with the first reply. When the terminal is too narrow, the last items of a line go first. Without `hunkyard` among the items, the line has no event animation either.
+
+Everything comes from what Claude Code sends the status command, except Git, which Hunkyard asks at most every 3 seconds, and your command. Both run apart from the line, which waits for them for a quarter of a second and otherwise shows what they said last. Your command runs in your shell, in the folder of the session, and is stopped after 10 seconds. What they said is kept for a day in `~/.hunkyard/statusline`, readable only by you. No item uses the network, unless your command does.
 
 ### Hunkyard tools in Codex
 

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/statusline"
 	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/tools"
 	"github.com/BSH2409/hunkyard/internal/webhook"
@@ -26,15 +27,25 @@ func (m Model) frame(width, height int) termui.Frame {
 		return termui.Frame{Lines: make([]termui.Line, max(0, height))}
 	}
 	layout := termui.NewLayout(width).WithMaxListWidth(listWidth)
-	area := m.areaLines(layout, height)
+	preview, previewLabel := m.previewLines(width), "preview"
+	// The tools and their options need the room on a short screen.
+	const roomForBoth = 16
+	if height-len(preview) < roomForBoth {
+		preview = nil
+	}
+	if len(preview) == 0 {
+		previewLabel = ""
+	}
+	bodyRows := max(0, height-2-len(preview))
+	area := m.areaLines(layout, bodyRows)
 	if m.showHelp && !layout.Side {
-		layout.ListRows = max(0, height-2)
+		layout.ListRows = bodyRows
 	} else {
 		need := 0
 		if m.focus != onTools {
 			need = len(area)
 		}
-		layout = layout.Allocate(max(0, height-2), max(1, len(m.rows)), len(area), need, 1)
+		layout = layout.Allocate(bodyRows, max(1, len(m.rows)), len(area), need, 1)
 	}
 	screen := []termui.Line{m.header(width)}
 	if layout.Rules {
@@ -42,8 +53,9 @@ func (m Model) frame(width, height int) termui.Frame {
 	}
 	screen = append(screen, layout.Body(width, m.listLines(layout), func(_, rows int) []termui.Line { return m.areaLines(layout, rows) })...)
 	if layout.Rules {
-		screen = append(screen, layout.RuleLine(width, "┴", ""))
+		screen = append(screen, layout.RuleLine(width, "┴", previewLabel))
 	}
+	screen = append(screen, preview...)
 	if height > 1 {
 		screen = append(screen, m.footer(width))
 	}
@@ -179,6 +191,36 @@ func (m Model) areaLines(layout termui.Layout, rows int) []termui.Line {
 	return append(m.optionLines(row, width, max(1, rows-len(help))), help...)
 }
 
+// previewLines is the status line as what is set, or about to be, makes it.
+func (m Model) previewLines(width int) []termui.Line {
+	row := m.selected()
+	if row.ID != tools.Statusline || len(row.Options) == 0 || m.showHelp {
+		return nil
+	}
+	settings := tools.Switches{Options: map[string]string{}}
+	for _, option := range row.Options {
+		settings.Options[option.Key] = option.Value
+	}
+	option := m.selectedOption()
+	switch {
+	case m.focus == onPicker && option.Key == tools.StatuslinePreset:
+		settings = settings.WithStatuslinePreset(m.picker.atCursor())
+	case m.focus == onPicker && m.picker.takesOne:
+		settings.Options[option.Key] = m.picker.atCursor()
+	case m.focus == onPicker:
+		settings.Options[option.Key] = strings.Join(m.picker.values(), ", ")
+	case m.focus == onEditor:
+		settings.Options[option.Key] = m.input
+	}
+	terminal := m.terminal
+	terminal.Width = width - 2
+	lines := statusline.Preview(settings, terminal)
+	for i, line := range lines {
+		lines[i] = append(termui.Plain(" "), line...)
+	}
+	return lines
+}
+
 // hostLines has what to know about the selected agent, and why a change failed.
 func (m Model) hostLines(row Row, width int) []termui.Line {
 	state, _ := row.forHost(m.host)
@@ -290,7 +332,7 @@ func (m Model) editorLines(head []termui.Line, width, rows int) []termui.Line {
 func helpLines(width int) []termui.Line {
 	return slices.Concat(
 		termui.HelpSection("Tools", []termui.KeyHint{{Key: "↑↓ j k", Label: "move"}, {Key: "←→ h l tab", Label: "the agent to change"}, {Key: "enter", Label: "turn on or off"}, {Key: "e", Label: "options"}}, width),
-		termui.HelpSection("Options", []termui.KeyHint{{Key: "enter", Label: "change"}, {Key: "space", Label: "pick in a list"}, {Key: "u", Label: "back to the default"}, {Key: "esc", Label: "back to the tools"}}, width),
+		termui.HelpSection("Options", []termui.KeyHint{{Key: "enter", Label: "change"}, {Key: "space", Label: "pick in a list"}, {Key: "←→", Label: "move in an ordered list"}, {Key: "u", Label: "back to the default"}, {Key: "esc", Label: "back to the tools"}}, width),
 		termui.HelpSection("Leave", []termui.KeyHint{{Key: "q", Label: "quit"}, {Key: "ctrl+c", Label: "quit"}}, width))
 }
 

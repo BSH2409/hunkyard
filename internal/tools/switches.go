@@ -65,10 +65,22 @@ type Tool struct {
 }
 
 var Catalog = []Tool{
-	{ID: CopyButton, Name: "Copy button", IsOptional: true, CodexAlternative: "/copy",
-		Summary: "A copy button under every code block."},
+	{ID: CopyButton, Name: "Copy buttons", IsOptional: true, CodexAlternative: "/copy",
+		Summary: "Copy buttons under code blocks, and if you like under replies, commands, their output and files.",
+		Options: []Option{
+			{Key: CopyBlocks, Label: "Code blocks", Kind: SwitchOption, Default: optionOn, Help: "A button under a code block."},
+			{Key: CopyBlockLines, Label: "Blocks from", Kind: NumberOption, Default: "1", Unit: "lines", Low: 1, High: 100, Help: "Shorter code blocks get no button, from 1 to 100 lines."},
+			{Key: CopyStripPrompts, Label: "Without prompts", Kind: SwitchOption, Default: optionOff, Help: "Leave out the $ before the commands of a shell block, and the output between them, so that it can be run as it is."},
+			{Key: CopyFenced, Label: "As Markdown", Kind: SwitchOption, Default: optionOff, Help: "A second button that copies a code block with its fence and language, for a pull request or a chat."},
+			{Key: CopyReplies, Label: "Replies", Kind: SwitchOption, Default: optionOff, Help: "A button under Claude's text that copies it as Markdown."},
+			{Key: CopyReplyLines, Label: "Replies from", Kind: NumberOption, Default: "5", Unit: "lines", Low: 1, High: 100, Help: "Shorter replies get no button, from 1 to 100 lines."},
+			{Key: CopyCommands, Label: "Commands", Kind: SwitchOption, Default: optionOff, Help: "A button under a shell command that copies it."},
+			{Key: CopyOutput, Label: "Output", Kind: SwitchOption, Default: optionOff, Help: "A button under a shell command that copies what it printed."},
+			{Key: CopyPaths, Label: "File paths", Kind: SwitchOption, Default: optionOff, Help: "A button under a file that Claude read, wrote or edited that copies its path."},
+			{Key: CopyLabel, Label: "Button", Kind: ChoiceOption, Default: "text", Choices: []string{"text", "icon", "both"}, Help: "What a button reads: copy, ⧉, or ⧉ copy."},
+		}},
 	{ID: Usage, Name: "Usage figures", IsOptional: true, CodexAlternative: "/statusline",
-		Summary: "Context, limits and estimated cost at the end of your status line.",
+		Summary: "Context, limits and estimated cost at the end of your status line. What Status line already shows is left out.",
 		Options: []Option{
 			{Key: UsageContext, Label: "Context", Kind: SwitchOption, Default: optionOn, Help: "How full the context window is."},
 			{Key: UsageFiveHours, Label: "Five hours", Kind: SwitchOption, Default: optionOn, Help: "How much of the five-hour limit is used."},
@@ -134,7 +146,8 @@ var Catalog = []Tool{
 	{ID: Yard, Name: "Yard sidebar", CodexAlternative: "hunkyard yard",
 		Summary: "/hunkyard yard opens the Preference Yard beside the chat."},
 	{ID: Statusline, Name: "Status line",
-		Summary: "Hunkyard's events, and updates to install from /hunkyard tools."},
+		Summary: "Hunkyard's events, updates to install from /hunkyard tools, and whatever else you want to see: model, Git, limits, cost and more.",
+		Options: statuslineOptions},
 }
 
 // Find returns an empty tool for an unknown ID.

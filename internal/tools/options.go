@@ -61,6 +61,17 @@ const (
 	TestCommand = "tests.command"
 	TestMinutes = "tests.minutes"
 
+	CopyBlocks       = "copy.blocks"
+	CopyBlockLines   = "copy.block-lines"
+	CopyStripPrompts = "copy.strip-prompts"
+	CopyFenced       = "copy.fenced"
+	CopyReplies      = "copy.replies"
+	CopyReplyLines   = "copy.reply-lines"
+	CopyCommands     = "copy.commands"
+	CopyOutput       = "copy.output"
+	CopyPaths        = "copy.paths"
+	CopyLabel        = "copy.label"
+
 	// NotifyWebhook is kept in Switches.Webhook.
 	NotifyWebhook      = "notify.webhook"
 	NotifyQuietMinutes = "notify.quiet-minutes"
@@ -80,6 +91,10 @@ type Option struct {
 	// HasPicker options take their values from what the user has, such as their
 	// repositories: a list several of them, a text one.
 	HasPicker bool
+	// Listed are all the values of a picker whose list never changes.
+	Listed []Choice
+	// IsOrdered lists keep the order the user gave their values.
+	IsOrdered bool
 	// WhenEmpty is shown in place of an empty value.
 	WhenEmpty string
 	// IsRequired options have no default, and their tool does nothing without them.
@@ -111,15 +126,42 @@ func (o Option) normalized(text string) (string, error) {
 			return "", fmt.Errorf("choose %s or %s", strings.Join(o.Choices[:last], ", "), o.Choices[last])
 		}
 	case ListOption:
-		items := listItems(text)
-		for _, item := range items {
-			if _, err := path.Match(item, ""); err != nil {
-				return "", fmt.Errorf("%s is not a file pattern", item)
-			}
+		return o.normalizedList(listItems(text))
+	case TextOption:
+		if len(o.Listed) > 0 && !o.lists(text) {
+			return "", fmt.Errorf("there is no %s %s", strings.ToLower(o.Label), text)
 		}
-		return strings.Join(items, ", "), nil
 	}
 	return text, nil
+}
+
+func (o Option) normalizedList(items []string) (string, error) {
+	for i, item := range items {
+		if err := o.checkItem(item); err != nil {
+			return "", err
+		}
+		if o.IsOrdered && slices.Contains(items[:i], item) {
+			return "", fmt.Errorf("%s is there twice", item)
+		}
+	}
+	return strings.Join(items, ", "), nil
+}
+
+func (o Option) lists(value string) bool {
+	return slices.ContainsFunc(o.Listed, func(choice Choice) bool { return choice.Value == value })
+}
+
+func (o Option) checkItem(item string) error {
+	switch {
+	case o.Key == StatuslineColors:
+		return checkColor(item)
+	case len(o.Listed) > 0 && !o.lists(item):
+		return fmt.Errorf("there is no item %s", item)
+	}
+	if _, err := path.Match(item, ""); err != nil {
+		return fmt.Errorf("%s is not a file pattern", item)
+	}
+	return nil
 }
 
 func listItems(text string) []string {
@@ -142,6 +184,9 @@ func FindOption(key string) (Option, bool) {
 }
 
 func (s Switches) Option(key string) string {
+	if key == StatuslinePreset {
+		return s.statuslinePreset()
+	}
 	option, _ := FindOption(key)
 	if text, err := option.normalized(s.Options[key]); err == nil && s.Options[key] != "" {
 		return text
@@ -177,6 +222,13 @@ func SetOption(path, key, text string) error {
 		}
 	}
 	return change(path, func(switches *Switches) {
+		if key == StatuslinePreset {
+			if text == "" {
+				text = option.Default
+			}
+			*switches = switches.WithStatuslinePreset(text)
+			return
+		}
 		if text == "" || text == option.Default {
 			delete(switches.Options, key)
 			return

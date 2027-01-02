@@ -3,6 +3,7 @@ import type { EngineInterface, On } from 'claude-code'
 import { isRecord } from '../yard/hooks/json'
 import { plural } from '../yard/hooks/text'
 import { runHunkyard } from './hunkyard'
+import { joined } from './line'
 
 const CHECK_EVERY_MS = 60 * 60_000
 const CHECK_TIMEOUT_MS = 5 * 60_000
@@ -102,7 +103,9 @@ export function addUpdateNotice(on: On) {
   on('ui.render', { component: 'StatusLine' }, ($, e, next) => {
     if (offers.length === 0) return next(e)
     const notice = [...offers.map(({ text }) => text), '/hunkyard tools'].join(' · ')
-    const text = [e.props.text?.trimEnd() ?? '', `\x1b[2m${notice}\x1b[22m`].filter(Boolean).join(' · ')
+    const lines = (e.props.text ?? '').trimEnd().split('\n')
+    const last = lines.pop() ?? ''
+    const text = [...lines, joined(last, `${last && ' · '}\x1b[2m${notice}\x1b[22m`, e.props.columns)].join('\n')
     return next({ ...e, props: { ...e.props, text } })
   })
 }

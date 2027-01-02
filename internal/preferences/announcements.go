@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/shellscript"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // The lines name Hunkyard and never what it handled: no pack, skill, rule,
@@ -116,17 +117,17 @@ func (s *Store) currentMotion(session string) string {
 	return signal.Motion
 }
 
-func statuslineFrame(motion, rules, pending, schedule string) string {
-	const plain = "\x1b[22;39m"
+func statuslineFrame(motion, rules, pending, schedule string) termui.Line {
+	text := rules + " · " + pending + schedule
 	switch motion {
 	case motionSweep:
-		return "\x1b[1;38;5;51m◈ Hunkyard: " + rules + " · " + pending + " · " + schedule + plain
+		return termui.Line{{Text: "◈ Hunkyard: " + text, Attr: "\x1b[1;38;5;51m"}}
 	case motionFlash:
-		return "\x1b[1;38;5;203m◈ Hunkyard: " + rules + " · " + pending + " · " + schedule + plain
+		return termui.Line{{Text: "◈ Hunkyard: " + text, Attr: "\x1b[1;38;5;203m"}}
 	case motionTick:
-		return "◆ Hunkyard: " + rules + " · \x1b[1;38;5;220m" + pending + " ▲" + plain + " · " + schedule
+		return termui.Line{{Text: "◆ Hunkyard: " + rules + " · "}, {Text: pending + " ▲", Attr: "\x1b[1;38;5;220m"}, {Text: schedule}}
 	}
-	return "◆ Hunkyard: " + rules + " · " + pending + " · " + schedule
+	return termui.Plain("◆ Hunkyard: " + text)
 }
 
 func (s *Store) announceCommand(response map[string]any, event string, payload map[string]any) {

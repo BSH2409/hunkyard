@@ -1,7 +1,7 @@
 # hunkyard-tools
 
 Hunkyard's tools for Claude Code, in one plugin: the Yard sidebar, the animated
-status line with updates, and optional tools such as a copy button, undo and
+status line with updates, and optional tools such as copy buttons, undo and
 guards. It is installed with Hunkyard's hooks, and `hunkyard tools` lists the
 tools; the [guide](../../docs/guide.md#hunkyard-tools) describes them.
 

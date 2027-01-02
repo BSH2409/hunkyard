@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/BSH2409/hunkyard/internal/statusline"
 	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
@@ -15,7 +16,7 @@ func Run(setup Setup, in, out *os.File, mouse, color bool) error {
 }
 
 func show(on *termui.Screen, setup Setup, color bool) error {
-	model := Model{host: tools.Claude}.loaded(setup.Tools())
+	model := Model{host: tools.Claude, terminal: statusline.Terminal{HasTrueColor: statusline.TerminalOf(os.LookupEnv).HasTrueColor}}.loaded(setup.Tools())
 	finished := make(chan func() *effect, 1)
 	var shown []string
 	for {

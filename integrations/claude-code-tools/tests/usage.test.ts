@@ -86,6 +86,20 @@ describe('the figures', () => {
     expect(plain(state.drawn)).toBe('main  context 42%  week 18%')
   })
 
+  test('leave out what the status line shows already', OPTIONS, async ($, on) => {
+    const { state } = world(on, ALL, { options: { 'statusline.items': 'context, hunkyard, cost' } })
+    await $.session.start(SESSION)
+    await $.ui.mount(statusLine('main'))
+    expect(plain(state.drawn)).toBe('main  5h 61%  week 18%')
+  })
+
+  test('change colour where the user says', OPTIONS, async ($, on) => {
+    const { state } = world(on, usageOf(42, 61), { options: { 'statusline.amber': '40', 'statusline.red': '60' } })
+    await $.session.start(SESSION)
+    await $.ui.mount(statusLine('main'))
+    expect(state.drawn).toContain('\x1b[33mcontext 42%\x1b[39m  \x1b[31m5h 61%\x1b[39m')
+  })
+
   test('turn amber at 75% and red at 90%, and the cost never does', OPTIONS, async ($, on) => {
     const { state } = world(on, usageOf(74, 74.5, 90, 950))
     await $.session.start(SESSION)
@@ -218,5 +232,13 @@ describe('beside the other status line tools', () => {
     expect(plain(state.drawn)).toBe(`${others}  ${FIGURES}`)
     await ui.redraw({ ...statusLine('main', others.length + 13).props })
     expect(plain(state.drawn)).toBe(`${others}  context 42%`)
+  })
+
+  test('have no schedule of the Yard beside them once the user removed Hunkyard from the line', OPTIONS, async ($, on) => {
+    const scheduled = { state: 'scheduled', next: 'in 9h', at: '2026-12-06T00:00:00Z' }
+    const { state } = world(on, ALL, { options: { 'statusline.items': 'model' }, schedule: { schedule: { pending: 0, maintenance: scheduled, polish: { state: 'off', next: 'off' } } } })
+    await $.session.start(SESSION)
+    await $.ui.mount(statusLine('main'))
+    expect(plain(state.drawn)).toBe(`main  ${FIGURES}`)
   })
 })
