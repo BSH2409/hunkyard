@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BSH2409/hunkyard/internal/statusline"
 	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/tools"
 	"github.com/BSH2409/hunkyard/internal/webhook"
@@ -189,38 +188,6 @@ func (m Model) areaLines(layout termui.Layout, rows int) []termui.Line {
 		return slices.Concat(about, []termui.Line{nil}, options, help)
 	}
 	return append(m.optionLines(width, max(1, rows-len(help))), help...)
-}
-
-// previewLines is the status line as what is set, or about to be, makes it.
-func (m Model) previewLines(width int) []termui.Line {
-	row := m.selected()
-	if row.ID != tools.Statusline || len(row.Options) == 0 || m.showHelp {
-		return nil
-	}
-	settings, option, p := row.settings(), m.selectedOption(), m.picker
-	switch {
-	case m.focus == onEditor:
-		settings.Options[option.Key] = m.input
-	case m.focus != onPicker || p.colors == itemsToColor:
-	case option.Key == tools.StatuslinePreset:
-		settings = settings.WithStatuslinePreset(p.chosen())
-	case p.colors == colorsOfItem:
-		settings.Options[option.Key] = settings.WithItemColor(p.item, p.chosen())
-	case p.colors == allColors:
-		// Hunkyard's text stands in for the light that crosses it.
-		settings.Options[tools.StatuslineColors] = settings.WithItemColor("hunkyard", p.chosen())
-	case p.takesOne:
-		settings.Options[option.Key] = p.chosen()
-	default:
-		settings.Options[option.Key] = strings.Join(p.values(), ", ")
-	}
-	terminal := m.terminal
-	terminal.Width = width - 2
-	lines := statusline.Preview(settings, terminal)
-	for i, line := range lines {
-		lines[i] = append(termui.Plain(" "), line...)
-	}
-	return lines
 }
 
 // hostLines has what to know about the selected agent, and why a change failed.

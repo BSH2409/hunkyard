@@ -1,6 +1,7 @@
 package statusline
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,7 +35,9 @@ func plain(lines []termui.Line) string {
 	return strings.Join(rows, "\n")
 }
 
-func preview(pairs ...string) string { return plain(Preview(settings(pairs...), Terminal{})) }
+func preview(pairs ...string) string {
+	return plain(Preview(settings(pairs...), Scene{Command: "(your command)"}, Terminal{}))
+}
 
 func TestEveryItemIsDrawnAndOnlyThose(t *testing.T) {
 	for _, choice := range tools.StatuslineItemChoices {
@@ -61,7 +64,7 @@ func TestTheLineFollowsTheOptions(t *testing.T) {
 		options []string
 		want    string
 	}{
-		{nil, "◆ Hunkyard: 12 rules · 4 pending · maint in 9h"},
+		{nil, "◆ Hunkyard: 12 rules · 4 pending · maint in 9h · polish in 4h"},
 		{[]string{tools.StatuslineHunkyard, "short"}, "◆ Hunkyard: 12 rules · 4 pending"},
 		{[]string{tools.StatuslineItems, many}, "Opus 5.6 │ shop │ main │ ✓2 ~3 ?1 │ context 42% │ 5h 78% │ $3.20"},
 		{[]string{tools.StatuslineItems, "cost, model", tools.StatuslineSeparator, "dot"}, "$3.20 · Opus 5.6"},
@@ -101,14 +104,14 @@ func TestWhatClaudeCodeLeavesOutIsLeftOut(t *testing.T) {
 
 func TestColoursFollowTheThemeTheLimitAndTheUser(t *testing.T) {
 	printed := func(terminal Terminal, pairs ...string) string {
-		return Printed(Preview(settings(pairs...), terminal)[0])
+		return Printed(Preview(settings(pairs...), Scene{}, terminal)[0])
 	}
 	trueColor := Terminal{HasTrueColor: true}
 	for _, test := range []struct {
 		name, got, want string
 	}{
 		{"no theme", printed(trueColor, tools.StatuslineItems, "model"), "Opus 5.6"},
-		{"Hunkyard alone", printed(trueColor), "◆ Hunkyard: 12 rules · 4 pending · maint in 9h"},
+		{"Hunkyard alone", printed(trueColor), "◆ Hunkyard: 12 rules · 4 pending · maint in 9h · polish in 4h"},
 		{"amber", printed(trueColor, tools.StatuslineItems, "five-hours"), "\x1b[33m5h 78%\x1b[22;39m"},
 		{"red", printed(trueColor, tools.StatuslineItems, "five-hours", tools.StatuslineRed, "78"), "\x1b[31m5h 78%\x1b[22;39m"},
 		{"a later amber", printed(trueColor, tools.StatuslineItems, "five-hours", tools.StatuslineAmber, "79"), "5h 78%"},
@@ -138,7 +141,7 @@ func TestANarrowTerminalLosesTheLastItemsFirst(t *testing.T) {
 		12: "Opus 5.6",
 		3:  "Opus 5.6",
 	} {
-		if got := plain(Preview(settings(tools.StatuslineItems, items), Terminal{Width: width})); got != want {
+		if got := plain(Preview(settings(tools.StatuslineItems, items), Scene{Command: "(your command)"}, Terminal{Width: width})); got != want {
 			t.Errorf("%d columns: %q, want %q", width, got, want)
 		}
 	}
@@ -154,7 +157,7 @@ func TestNamesOfOthersCannotSendEscapes(t *testing.T) {
 func TestEveryPresetAndThemeDraws(t *testing.T) {
 	presets, _ := tools.FindOption(tools.StatuslinePreset)
 	for _, preset := range presets.Listed {
-		lines := Preview(tools.Switches{}.WithStatuslinePreset(preset.Value), Terminal{Width: 76})
+		lines := Preview(tools.Switches{}.WithStatuslinePreset(preset.Value), Scene{Command: "(your command)"}, Terminal{Width: 76})
 		if len(lines) == 0 || termui.LineWidth(lines[0]) > 76 {
 			t.Errorf("%s: %q", preset.Value, plain(lines))
 		}
@@ -263,8 +266,88 @@ func TestACommandThatFailsSaysNothing(t *testing.T) {
 	}
 	t.Setenv("SHELL", "/bin/sh")
 	for command, want := range map[string]string{"echo no; exit 3": "", "echo; echo '  yes  '": "yes", "pwd | grep -c .": "1", "sleep 30 & echo early": "early"} {
-		if got := firstLine(t.Context(), command, t.TempDir()); got != want {
+		if got := CommandText(t.Context(), command, t.TempDir()); got != want {
 			t.Errorf("%s: %q, want %q", command, got, want)
+		}
+	}
+}
+
+// lit are the texts of the spans that have a colour, with the colour.
+func lit(line termui.Line) map[string]string {
+	found := map[string]string{}
+	for _, span := range line {
+		if span.Attr != "" {
+			found[span.Text] = span.Attr
+		}
+	}
+	return found
+}
+
+func TestThePreviewPlaysTheAnimation(t *testing.T) {
+	still := preview()
+	draw := func(motion Motion, frame int, pairs ...string) termui.Line {
+		return Preview(settings(pairs...), Scene{Motion: motion, Frame: frame}, Terminal{HasTrueColor: true})[0]
+	}
+	for _, motion := range []Motion{Sweep, Flash} {
+		for frame := range lastFrame + 3 {
+			if got := plain([]termui.Line{draw(motion, frame)}); got != still {
+				t.Errorf("%s %d: %q", motion, frame, got)
+			}
+		}
+	}
+	for frame, want := range map[int]string{0: "4 pending", 2: "▴ pending", 5: "5 pending", lastFrame + 2: "5 pending"} {
+		if got := plain([]termui.Line{draw(Tick, frame)}); !strings.Contains(got, want) {
+			t.Errorf("tick %d: %q", frame, got)
+		}
+	}
+	if got := lit(draw(Flash, 0, tools.StatuslineBlockedColor, "#0000ff"))[still]; got != "\x1b[38;2;0;0;255m" {
+		t.Errorf("a blue flash starts as %q", got)
+	}
+	// Half way, the light is half its own colour and half that of the text.
+	if got := lit(draw(Flash, lastFrame/2, tools.StatuslineBlockedColor, "#0000ff", tools.StatuslineColors, "hunkyard=#00ff00"))[still]; !strings.HasSuffix(got, "\x1b[38;2;0;128;128m") {
+		t.Errorf("over green text: %q", got)
+	}
+	if fast, slow := Frames(settings(tools.StatuslineAnimationSpeed, "fast")), Frames(settings(tools.StatuslineAnimationSpeed, "slow")); fast >= slow {
+		t.Errorf("fast has %d frames, slow %d", fast, slow)
+	}
+}
+
+func TestThePreviewAnimatesAsThePluginDoes(t *testing.T) {
+	hooks := filepath.Join("..", "..", "integrations", "claude-code-tools", "hooks")
+	animation, player := read(t, filepath.Join(hooks, "animation.ts")), read(t, filepath.Join(hooks, "status-line.ts"))
+	wanted := []string{fmt.Sprintf("FRAMES = %d\n", lastFrame+1), fmt.Sprintf("SWEEP_WIDTH = %d\n", sweepWidth), fmt.Sprintf("GREY: Colour = [%v, %v, %v]", unknownShade[0], unknownShade[1], unknownShade[2])}
+	for i, name := range tools.ColorNames {
+		wanted = append(wanted, fmt.Sprintf("  %s: [%v, %v, %v],\n", name, shades[i][0], shades[i][1], shades[i][2]))
+	}
+	for _, text := range wanted {
+		if !strings.Contains(animation, text) {
+			t.Errorf("animation.ts has no %q", text)
+		}
+	}
+	for _, text := range []string{fmt.Sprintf("FRAME_MS = %d\n", FrameTime.Milliseconds()), fmt.Sprintf("{ fast: %d, normal: FRAMES, slow: %d }", framesAt["fast"], framesAt["slow"])} {
+		if !strings.Contains(player, text) {
+			t.Errorf("status-line.ts has no %q", text)
+		}
+	}
+}
+
+func TestThePreviewHasTheUsageFigures(t *testing.T) {
+	draw := func(width int, scene Scene, pairs ...string) string {
+		switches := settings(pairs...)
+		switches.Claude = map[string]bool{tools.Usage: true}
+		return plain(Preview(switches, scene, Terminal{Width: width}))
+	}
+	for _, test := range []struct {
+		got, want string
+	}{
+		{draw(0, Scene{}, tools.StatuslineItems, "model"), "Opus 5.6  context 42%  5h 78%  week 18%  $3.20"},
+		{draw(0, Scene{}, tools.StatuslineItems, "model, context, cost", tools.UsageWeek, "off"), "Opus 5.6 │ context 42% │ $3.20  5h 78%"},
+		{draw(24, Scene{}, tools.StatuslineItems, "model"), "Opus 5.6  context 42%"},
+		{draw(60, Scene{}, tools.StatuslineItems, "model, right-edge, clock", tools.UsageWeek, "off", tools.UsageCost, "off"), "Opus 5.6" + strings.Repeat(" ", 60-8-5-21) + "00:00  context 42%  5h 78%"},
+		{draw(0, Scene{IsAtLimits: true}, tools.StatuslineItems, "model", tools.StatuslineAmber, "60", tools.StatuslineRed, "85"), "Opus 5.6  context 60%  5h 85%  week 18%  $3.20"},
+	} {
+		if test.got != test.want {
+			t.Errorf("got  %q\nwant %q", test.got, test.want)
 		}
 	}
 }

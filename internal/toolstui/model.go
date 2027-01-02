@@ -82,15 +82,6 @@ func (r Row) hasOnlyOptions() bool {
 	return !r.IsOptional && !r.IsOptionalInCodex && len(r.Options) > 0
 }
 
-// settings are the options of the tool alone.
-func (r Row) settings() tools.Switches {
-	settings := tools.Switches{Options: map[string]string{}}
-	for _, option := range r.Options {
-		settings.Options[option.Key] = option.Value
-	}
-	return settings
-}
-
 // missingOption is the first option the tool cannot work without, or -1.
 func (r Row) missingOption() int {
 	return slices.IndexFunc(r.Options, func(option OptionValue) bool { return option.IsRequired && !option.IsSet })
@@ -103,6 +94,8 @@ type Setup interface {
 	SetOption(key, text string) error
 	// Choices are the values to pick from. Some can come with an error.
 	Choices(key string) ([]tools.Choice, error)
+	// CommandText is what the user's command for the status line prints.
+	CommandText(command string) string
 }
 
 // effect is what a key asks the loop to do.
@@ -158,6 +151,7 @@ type Model struct {
 	failure  string
 	message  string
 	showHelp bool
+	preview  preview
 }
 
 func (m Model) loaded(rows []Row, err error) Model {
@@ -178,12 +172,23 @@ func (m Model) selected() Row {
 	return m.rows[m.cursor]
 }
 
+// settings are what the screen shows, of every tool.
+func (m Model) settings() tools.Switches {
+	settings := tools.Switches{Claude: map[string]bool{}, Options: map[string]string{}}
+	for _, row := range m.rows {
+		settings.Claude[row.ID] = row.Claude.State == On
+		for _, option := range row.Options {
+			settings.Options[option.Key] = option.Value
+		}
+	}
+	return settings
+}
+
 // options leaves out those of the selected tool that have no effect as the others
 // stand.
 func (m Model) options() []OptionValue {
-	row := m.selected()
-	settings := row.settings()
-	return slices.DeleteFunc(slices.Clone(row.Options), func(option OptionValue) bool { return !settings.HasEffect(option.Option) })
+	settings := m.settings()
+	return slices.DeleteFunc(slices.Clone(m.selected().Options), func(option OptionValue) bool { return !settings.HasEffect(option.Option) })
 }
 
 func (m Model) selectedOption() OptionValue {
@@ -211,6 +216,7 @@ func (m Model) handled(key termui.Key, width, height int) (Model, *effect) {
 }
 
 func (m Model) update(key termui.Key) (Model, *effect) {
+	m.preview.frame = 0
 	name := termui.KeyName(key)
 	switch {
 	case name == "ctrl+c", name == "q" && !m.isTyping() && !m.showHelp:
@@ -445,7 +451,7 @@ func (m Model) applied(change effect, err error) (Model, *effect) {
 
 // nextStep says what to do or look at after change.
 func (m Model) nextStep(change effect) string {
-	settings := m.selected().settings()
+	settings := m.settings()
 	isEmpty := func(item, key string) bool {
 		return change.option == tools.StatuslineItems && slices.Contains(settings.List(tools.StatuslineItems), item) && settings.Option(key) == ""
 	}

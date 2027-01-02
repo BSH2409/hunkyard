@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BSH2409/hunkyard/internal/statusline"
 	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/tools"
 )
@@ -404,14 +405,14 @@ func TestAnOptionThatIsAColourIsPicked(t *testing.T) {
 }
 
 func TestNumbersChangeWithoutTyping(t *testing.T) {
-	m := optionNamed(t, statuslineModel(nil), tools.StatuslineAmber)
+	m := optionNamed(t, statuslineModel(map[string]string{tools.StatuslineItems: "context"}), tools.StatuslineAmber)
 	if _, asked := press(m, "+"); asked == nil || asked.text != "80" {
 		t.Errorf("+ asked %+v", asked)
 	}
 	if _, asked := press(m, "-"); asked == nil || asked.text != "70" {
 		t.Errorf("- asked %+v", asked)
 	}
-	full := optionNamed(t, statuslineModel(map[string]string{tools.StatuslineAmber: "100"}), tools.StatuslineAmber)
+	full := optionNamed(t, statuslineModel(map[string]string{tools.StatuslineItems: "context", tools.StatuslineAmber: "100"}), tools.StatuslineAmber)
 	if _, asked := press(full, "+"); asked != nil {
 		t.Errorf("above the highest: %+v", asked)
 	}
@@ -435,5 +436,60 @@ func TestAnItemOfYoursSaysWhereToWriteIt(t *testing.T) {
 	m, _ := statuslineModel(set).applied(effect{option: tools.StatuslineItems, text: "model, text"}, nil)
 	if text := screenText(m, 120, 40); !strings.Contains(text, "Now write it under Details, in Your text") {
 		t.Errorf("no next step:\n%s", text)
+	}
+}
+
+func TestThePreviewMovesOnlyForTheAnimation(t *testing.T) {
+	m := statuslineModel(map[string]string{tools.StatuslineAnimationSpeed: "fast"})
+	for key, want := range map[string][]statusline.Motion{
+		tools.StatuslineItems:           nil,
+		tools.StatuslineAnimationSpeed:  {statusline.Sweep, statusline.Tick, statusline.Flash},
+		tools.StatuslineCorrectionColor: {statusline.Tick},
+	} {
+		if got := optionNamed(t, m, key).motions(); !slices.Equal(got, want) {
+			t.Errorf("%s moves %v", key, got)
+		}
+	}
+	if got := optionNamed(t, statuslineModel(map[string]string{tools.StatuslineAnimation: "off"}), tools.StatuslineAnimation).motions(); got != nil {
+		t.Errorf("off moves %v", got)
+	}
+	correction := optionNamed(t, m, tools.StatuslineCorrectionColor)
+	correction.preview.frame = 6
+	if got := lastLines(correction, 120, 44, 1); !strings.Contains(got, "5 pending") {
+		t.Errorf("after the number went up: %q", got)
+	}
+	if correction, _ = press(correction, "down"); correction.preview.frame != 0 {
+		t.Error("another option does not start over")
+	}
+}
+
+func TestThePreviewShowsWhatTheCommandPrints(t *testing.T) {
+	m := statuslineModel(map[string]string{tools.StatuslineItems: "command", tools.StatuslineCommand: "date"})
+	if got := m.commandToRun(); got != "date" {
+		t.Errorf("runs %q", got)
+	}
+	m.preview.command, m.preview.commandText = "date", "Saturday"
+	if got := lastLines(m, 120, 44, 1); m.commandToRun() != "" || !strings.Contains(got, "Saturday") {
+		t.Errorf("runs %q, shows %q", m.commandToRun(), got)
+	}
+}
+
+func TestThePreviewFollowsTheUsageFigures(t *testing.T) {
+	usage := Row{ID: tools.Usage, Name: "Usage figures", IsOptional: true, Claude: HostState{State: On}}
+	for _, option := range tools.Find(tools.Usage).Options {
+		usage.Options = append(usage.Options, OptionValue{option, option.Default, false})
+	}
+	m := Model{host: tools.Claude}.loaded([]Row{statuslineRow(nil), usage}, nil)
+	at := optionNamed(t, m, tools.StatuslineAmber)
+	if got := lastLines(at, 120, 44, 1); !strings.Contains(got, "context 75%  5h 90%") {
+		t.Errorf("at the limits: %q", got)
+	}
+	m, _ = press(m, "down")
+	if got := lastLines(m, 120, 44, 1); !strings.Contains(got, "context 42%  5h 78%") {
+		t.Errorf("on Usage figures: %q", got)
+	}
+	m.rows[1].Claude.State = Off
+	if got := lastLines(m, 120, 44, 1); strings.Contains(got, "context") {
+		t.Errorf("switched off: %q", got)
 	}
 }

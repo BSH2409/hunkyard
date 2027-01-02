@@ -141,7 +141,7 @@ func (r Readings) Refresh(source Source, dir string) error {
 	case gitSource:
 		now.Git, _ = readGit(ctx, dir)
 	case commandSource:
-		now.Command = firstLine(ctx, r.settings.Option(tools.StatuslineCommand), dir)
+		now.Command = CommandText(ctx, r.settings.Option(tools.StatuslineCommand), dir)
 	}
 	now.At = time.Now()
 	r.forgetOld(now.At)
@@ -165,8 +165,11 @@ var escapes = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\
 
 const longestCommandText = 200
 
-// firstLine is empty for a command that failed.
-func firstLine(ctx context.Context, command, dir string) string {
+// CommandText is the first line that the user's command prints in dir, and is empty
+// for one that failed.
+func CommandText(ctx context.Context, command, dir string) string {
+	ctx, cancel := context.WithTimeout(ctx, readingLimit)
+	defer cancel()
 	shell := usershell.Command(ctx, command, dir)
 	output, err := shell.Output()
 	if shell.Process != nil {

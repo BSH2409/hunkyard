@@ -285,7 +285,7 @@ func (m Model) usePicked() (Model, *effect) {
 	case p.colors == itemsToColor:
 		return m.choosingColorOf(p.chosen()), nil
 	case p.colors == colorsOfItem:
-		return m.saved(m.selected().settings().WithItemColor(p.item, p.chosen()))
+		return m.saved(m.settings().WithItemColor(p.item, p.chosen()))
 	}
 	return m.saved(p.chosen())
 }

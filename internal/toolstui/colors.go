@@ -37,7 +37,7 @@ func (m Model) choosingColor() Model {
 
 // choosingItemToColor lists what the line shows, with the cursor on item.
 func (m Model) choosingItemToColor(item string) Model {
-	settings := m.selected().settings()
+	settings := m.settings()
 	own, list := settings.ItemColors(), picker{takesOne: true, isClosed: true, colors: itemsToColor}
 	for _, shown := range settings.List(tools.StatuslineItems) {
 		if tools.IsArrangement(shown) {
@@ -57,7 +57,7 @@ func (m Model) choosingItemToColor(item string) Model {
 }
 
 func (m Model) choosingColorOf(item string) Model {
-	own := m.selected().settings().ItemColors()[item]
+	own := m.settings().ItemColors()[item]
 	list := picker{takesOne: true, isClosed: true, colors: colorsOfItem, item: item, picked: map[string]bool{own: true}}
 	list.choices = append([]tools.Choice{{}}, colorChoices()...)
 	isOwn := func(choice tools.Choice) bool { return choice.Value == own }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 	"github.com/BSH2409/hunkyard/internal/reviewrequests"
+	"github.com/BSH2409/hunkyard/internal/statusline"
 	"github.com/BSH2409/hunkyard/internal/tools"
 	"github.com/BSH2409/hunkyard/internal/toolstui"
 	"github.com/BSH2409/hunkyard/internal/turntests"
@@ -51,6 +52,14 @@ func (h toolsSetup) SetOption(key, text string) error {
 		return h.setReviewer(key, text)
 	}
 	return tools.SetOption(tools.File(h.home), key, text)
+}
+
+func (h toolsSetup) CommandText(command string) string {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return statusline.CommandText(context.Background(), command, cwd)
 }
 
 // setReviewer keeps the models fitting the agent: each has its own, and a default

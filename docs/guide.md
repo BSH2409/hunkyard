@@ -223,7 +223,7 @@ The plugin needs Claude Code 2.1.287 or later. It is installed in the Claude Cod
 
 ### The status line
 
-Hunkyard's text is only the start: choose **Status line** in `hunkyard tools` and press `enter`. The preview at the bottom of the screen follows your cursor, so you see a preset, an item or a colour before you take it.
+Hunkyard's text is only the start: choose **Status line** in `hunkyard tools` and press `enter`. The preview at the bottom of the screen follows your cursor, so you see a preset, an item or a colour before you take it. It is the line of a made-up session, as wide as the real one and with the figures of **Usage figures** when that is on. It plays the animation while you are on one of its options, and shows what your own command prints.
 
 - **Preset** is the quickest start. You can change everything afterwards.
 - **Items** has what is on your line at the top, in its order, and everything else below. `space` adds or removes an item, and `←` and `→` move it.

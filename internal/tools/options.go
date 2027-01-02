@@ -111,10 +111,12 @@ type Option struct {
 	IsSecret bool
 }
 
-// Need is met while the option Key has one of Values, and no option needs nothing.
+// Need is met while the option Key has one of Values. An empty one is always met.
 type Need struct {
 	Key    string
 	Values []string
+	// OrTool meets the need too while it is on in Claude Code.
+	OrTool string
 }
 
 // Choice is a value that a picked list can have.
@@ -203,6 +205,9 @@ func FindOption(key string) (Option, bool) {
 // HasEffect is false for an option that changes nothing as the others stand.
 func (s Switches) HasEffect(option Option) bool {
 	if option.Needs.Key == "" {
+		return true
+	}
+	if option.Needs.OrTool != "" && s.IsOn(Claude, option.Needs.OrTool) {
 		return true
 	}
 	needed, _ := FindOption(option.Needs.Key)

@@ -135,9 +135,10 @@ const (
 )
 
 var (
-	showsHunkyard = Need{StatuslineItems, []string{"hunkyard"}}
-	showsUsage    = Need{StatuslineItems, []string{"context", "five-hours", "week", "spend-limit"}}
-	isAnimated    = Need{StatuslineAnimation, []string{optionOn}}
+	showsHunkyard = Need{Key: StatuslineItems, Values: []string{"hunkyard"}}
+	showsUsage    = Need{Key: StatuslineItems, Values: []string{"context", "five-hours", "week", "spend-limit"}}
+	coloursUsage  = Need{Key: StatuslineItems, Values: showsUsage.Values, OrTool: Usage}
+	isAnimated    = Need{Key: StatuslineAnimation, Values: []string{optionOn}}
 )
 
 var statuslineOptions = []Option{
@@ -147,21 +148,21 @@ var statuslineOptions = []Option{
 	{Key: StatuslineTheme, Section: lookSection, Label: "Theme", Kind: TextOption, HasPicker: true, Listed: statuslineThemes, Default: "none", Help: "The colours of the whole line."},
 	{Key: StatuslineColors, Section: lookSection, Label: "Item colours", Kind: ListOption, WhenEmpty: "from the theme", Help: "Give an item a colour of its own."},
 	{Key: StatuslineStyle, Section: lookSection, Label: "Style", Kind: ChoiceOption, Default: "plain", Choices: []string{"plain", "pills", "powerline"}, Help: "pills puts each item on a coloured block. powerline joins the blocks with arrows, and needs a Nerd Font or a Powerline font."},
-	{Key: StatuslineSeparator, Section: lookSection, Label: "Separator", Kind: ChoiceOption, Default: "bar", Choices: []string{"bar", "dot", "slash", "arrow", "space"}, Needs: Need{StatuslineStyle, []string{"plain"}}, Help: "What stands between two items."},
+	{Key: StatuslineSeparator, Section: lookSection, Label: "Separator", Kind: ChoiceOption, Default: "bar", Choices: []string{"bar", "dot", "slash", "arrow", "space"}, Needs: Need{Key: StatuslineStyle, Values: []string{"plain"}}, Help: "What stands between two items."},
 	{Key: StatuslineIcons, Section: lookSection, Label: "Icons", Kind: ChoiceOption, Default: "none", Choices: []string{"none", "emoji", "nerd-font"}, Help: "A picture before each item. If nerd-font shows boxes, your terminal font does not have them."},
 	{Key: StatuslineLabels, Section: lookSection, Label: "Labels", Kind: SwitchOption, Default: optionOn, Help: "On reads context 42%, off only 42%."},
 
 	{Key: StatuslineBar, Section: usageSection, Label: "Bar", Kind: ChoiceOption, Default: "none", Choices: []string{"none", "blocks", "line", "dots", "ascii"}, Needs: showsUsage, Help: "Draw a small bar before the percentage."},
-	{Key: StatuslineBarWidth, Section: usageSection, Label: "Bar width", Kind: NumberOption, Default: "8", Unit: "columns", Low: 4, High: 30, Step: 1, Needs: Need{StatuslineBar, []string{"blocks", "line", "dots", "ascii"}}, Help: "From 4 to 30 columns."},
-	{Key: StatuslineResets, Section: usageSection, Label: "Time left", Kind: SwitchOption, Default: optionOff, Needs: Need{StatuslineItems, append([]string{"cache"}, showsUsage.Values...)}, Help: "Also show how long until a limit starts over, or the prompt cache goes cold: 5h 78% (2h 10m)."},
-	{Key: StatuslineAmber, Section: usageSection, Label: "Turns amber at", Kind: NumberOption, Default: "75", Unit: "%", Low: 1, High: 100, Step: 5, Help: "A first warning that the context or a limit is filling up. Usage figures follows it too."},
-	{Key: StatuslineRed, Section: usageSection, Label: "Turns red at", Kind: NumberOption, Default: "90", Unit: "%", Low: 1, High: 100, Step: 5, Help: "The last warning before the context or a limit is full. Usage figures follows it too."},
+	{Key: StatuslineBarWidth, Section: usageSection, Label: "Bar width", Kind: NumberOption, Default: "8", Unit: "columns", Low: 4, High: 30, Step: 1, Needs: Need{Key: StatuslineBar, Values: []string{"blocks", "line", "dots", "ascii"}}, Help: "From 4 to 30 columns."},
+	{Key: StatuslineResets, Section: usageSection, Label: "Time left", Kind: SwitchOption, Default: optionOff, Needs: Need{Key: StatuslineItems, Values: append([]string{"cache"}, showsUsage.Values...)}, Help: "Also show how long until a limit starts over, or the prompt cache goes cold: 5h 78% (2h 10m)."},
+	{Key: StatuslineAmber, Section: usageSection, Label: "Turns amber at", Kind: NumberOption, Default: "75", Unit: "%", Low: 1, High: 100, Step: 5, Needs: coloursUsage, Help: "A first warning that the context or a limit is filling up. Usage figures follows it too."},
+	{Key: StatuslineRed, Section: usageSection, Label: "Turns red at", Kind: NumberOption, Default: "90", Unit: "%", Low: 1, High: 100, Step: 5, Needs: coloursUsage, Help: "The last warning before the context or a limit is full. Usage figures follows it too."},
 
-	{Key: StatuslineFolder, Section: detailsSection, Label: "Folder", Kind: ChoiceOption, Default: "name", Choices: []string{"name", "short", "full"}, Needs: Need{StatuslineItems, []string{"folder"}}, Help: "shop, ~/p/shop or ~/projects/shop."},
-	{Key: StatuslineClock, Section: detailsSection, Label: "Clock", Kind: ChoiceOption, Default: "24h", Choices: []string{"24h", "12h"}, Needs: Need{StatuslineItems, []string{"clock"}}, Help: "15:04 or 3:04 PM."},
-	{Key: StatuslineText, Section: detailsSection, Label: "Your text", Kind: TextOption, WhenEmpty: "not set", Needs: Need{StatuslineItems, []string{"text"}}, Help: "The words that the item text shows."},
-	{Key: StatuslineCommand, Section: detailsSection, Label: "Your command", Kind: TextOption, WhenEmpty: "not set", Needs: Need{StatuslineItems, []string{"command"}}, Help: "The line shows the first line this prints, for example: kubectl config current-context. It runs in the folder of the session."},
-	{Key: StatuslineCommandSeconds, Section: detailsSection, Label: "Run it every", Kind: NumberOption, Default: "30", Unit: "seconds", Low: 2, High: 3600, Step: 5, Needs: Need{StatuslineItems, []string{"command"}}, Help: "How often your command runs again, from 2 to 3600 seconds."},
+	{Key: StatuslineFolder, Section: detailsSection, Label: "Folder", Kind: ChoiceOption, Default: "name", Choices: []string{"name", "short", "full"}, Needs: Need{Key: StatuslineItems, Values: []string{"folder"}}, Help: "shop, ~/p/shop or ~/projects/shop."},
+	{Key: StatuslineClock, Section: detailsSection, Label: "Clock", Kind: ChoiceOption, Default: "24h", Choices: []string{"24h", "12h"}, Needs: Need{Key: StatuslineItems, Values: []string{"clock"}}, Help: "15:04 or 3:04 PM."},
+	{Key: StatuslineText, Section: detailsSection, Label: "Your text", Kind: TextOption, WhenEmpty: "not set", Needs: Need{Key: StatuslineItems, Values: []string{"text"}}, Help: "The words that the item text shows."},
+	{Key: StatuslineCommand, Section: detailsSection, Label: "Your command", Kind: TextOption, WhenEmpty: "not set", Needs: Need{Key: StatuslineItems, Values: []string{"command"}}, Help: "The line shows the first line this prints, for example: kubectl config current-context. It runs in the folder of the session."},
+	{Key: StatuslineCommandSeconds, Section: detailsSection, Label: "Run it every", Kind: NumberOption, Default: "30", Unit: "seconds", Low: 2, High: 3600, Step: 5, Needs: Need{Key: StatuslineItems, Values: []string{"command"}}, Help: "How often your command runs again, from 2 to 3600 seconds."},
 	{Key: StatuslineHunkyard, Section: detailsSection, Label: "Hunkyard's text", Kind: ChoiceOption, Default: "full", Choices: []string{"full", "short"}, Needs: showsHunkyard, Help: "short leaves out when maintenance and polish run next."},
 
 	{Key: StatuslineAnimation, Section: animationSection, Label: "Animation", Kind: SwitchOption, Default: optionOn, Needs: showsHunkyard, Help: "Hunkyard's text lights up for a moment when it did something."},

@@ -70,10 +70,10 @@ var Catalog = []Tool{
 		Options: []Option{
 			{Key: CopyBlocks, Section: "Under code blocks", Label: "Copy", Kind: SwitchOption, Default: optionOn, Help: "Copies the code."},
 			{Key: CopyFenced, Section: "Under code blocks", Label: "Copy as Markdown", Kind: SwitchOption, Default: optionOff, Help: "Copies the code between ``` lines, ready for a pull request or a chat."},
-			{Key: CopyStripPrompts, Section: "Under code blocks", Label: "Leave out $", Kind: SwitchOption, Default: optionOff, Needs: Need{CopyBlocks, []string{optionOn}}, Help: "From a shell example, copy only the commands: without the $ before them and without their output."},
+			{Key: CopyStripPrompts, Section: "Under code blocks", Label: "Leave out $", Kind: SwitchOption, Default: optionOff, Needs: Need{Key: CopyBlocks, Values: []string{optionOn}}, Help: "From a shell example, copy only the commands: without the $ before them and without their output."},
 			{Key: CopyBlockLines, Section: "Under code blocks", Label: "Shortest block", Kind: NumberOption, Default: "1", Unit: "lines", Low: 1, High: 100, Step: 1, Help: "A code block with fewer lines gets no button."},
 			{Key: CopyReplies, Section: "Under Claude's replies", Label: "Copy reply", Kind: SwitchOption, Default: optionOff, Help: "Copies what Claude wrote, as Markdown."},
-			{Key: CopyReplyLines, Section: "Under Claude's replies", Label: "Shortest reply", Kind: NumberOption, Default: "5", Unit: "lines", Low: 1, High: 100, Step: 1, Needs: Need{CopyReplies, []string{optionOn}}, Help: "A reply with fewer lines gets no button."},
+			{Key: CopyReplyLines, Section: "Under Claude's replies", Label: "Shortest reply", Kind: NumberOption, Default: "5", Unit: "lines", Low: 1, High: 100, Step: 1, Needs: Need{Key: CopyReplies, Values: []string{optionOn}}, Help: "A reply with fewer lines gets no button."},
 			{Key: CopyCommands, Section: "Under what Claude did", Label: "Copy command", Kind: SwitchOption, Default: optionOff, Help: "Copies the shell command Claude ran."},
 			{Key: CopyOutput, Section: "Under what Claude did", Label: "Copy output", Kind: SwitchOption, Default: optionOff, Help: "Copies what the command printed."},
 			{Key: CopyPaths, Section: "Under what Claude did", Label: "Copy path", Kind: SwitchOption, Default: optionOff, Help: "Copies the path of a file Claude read or changed."},

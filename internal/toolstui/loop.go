@@ -3,6 +3,7 @@ package toolstui
 import (
 	"os"
 	"slices"
+	"time"
 
 	"github.com/BSH2409/hunkyard/internal/statusline"
 	"github.com/BSH2409/hunkyard/internal/termui"
@@ -15,26 +16,41 @@ func Run(setup Setup, in, out *os.File, mouse, color bool) error {
 	})
 }
 
+// result brings what ran beside the loop back into the model.
+type result func(Model) (Model, *effect)
+
 func show(on *termui.Screen, setup Setup, color bool) error {
 	model := Model{host: tools.Claude, terminal: statusline.Terminal{HasTrueColor: statusline.TerminalOf(os.LookupEnv).HasTrueColor}}.loaded(setup.Tools())
-	finished := make(chan func() *effect, 1)
+	finished := make(chan result, 1)
+	beat := time.NewTicker(statusline.FrameTime)
+	defer beat.Stop()
 	var shown []string
 	for {
+		if command := model.commandToRun(); command != "" {
+			model.preview.command, model.preview.commandText = command, "…"
+			go func() { finished <- commandPrinted(command, setup.CommandText(command)) }()
+		}
 		width, height := on.Size()
 		if lines := model.frame(width, height).Rendered(color); !slices.Equal(lines, shown) {
-			if err := termui.WriteFrame(on.Out, lines); err != nil {
+			if err := termui.WriteChanges(on.Out, shown, lines); err != nil {
 				return err
 			}
 			shown = lines
 		}
 		var asked *effect
+		var moves <-chan time.Time
+		if len(model.motions()) > 0 {
+			moves = beat.C
+		}
 		select {
+		case <-moves:
+			model.preview.frame++
 		case <-on.Stop:
 			return nil
 		case <-on.Resized:
 			shown = nil
 		case apply := <-finished:
-			asked = apply()
+			model, asked = apply(model)
 		case key, ok := <-on.Keys:
 			if !ok {
 				return nil
@@ -48,25 +64,28 @@ func show(on *termui.Screen, setup Setup, color bool) error {
 			return nil
 		}
 		change := *asked
-		go func() {
-			if change.choicesFor != "" {
-				choices, err := setup.Choices(change.choicesFor)
-				finished <- func() *effect {
-					model = model.listed(choices, err)
-					return nil
-				}
-				return
-			}
-			err := change.apply(setup)
-			rows, readErr := setup.Tools()
-			finished <- func() *effect {
-				if err == nil {
-					err = readErr
-				}
-				var next *effect
-				model, next = model.loaded(rows, err).applied(change, err)
-				return next
-			}
-		}()
+		go func() { finished <- change.carriedOut(setup) }()
 	}
+}
+
+func commandPrinted(command, text string) result {
+	return func(m Model) (Model, *effect) {
+		if m.preview.command == command {
+			m.preview.commandText = text
+		}
+		return m, nil
+	}
+}
+
+func (e effect) carriedOut(setup Setup) result {
+	if e.choicesFor != "" {
+		choices, err := setup.Choices(e.choicesFor)
+		return func(m Model) (Model, *effect) { return m.listed(choices, err), nil }
+	}
+	err := e.apply(setup)
+	rows, readErr := setup.Tools()
+	if err == nil {
+		err = readErr
+	}
+	return func(m Model) (Model, *effect) { return m.loaded(rows, err).applied(e, err) }
 }
