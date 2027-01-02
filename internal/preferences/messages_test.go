@@ -126,7 +126,7 @@ func TestTheStatusLineHasTheItemsOfTheUserAroundHunkyards(t *testing.T) {
 		runStatusline([]string{"--root", s.config.Root}, strings.NewReader(`{"model":{"display_name":"Opus"},"context_window":{"used_percentage":42}}`), &out)
 		return strings.NewReplacer("\x1b[2m", "", "\x1b[22;39m", "").Replace(strings.TrimSuffix(out.String(), "\n"))
 	}
-	if got := line(`{"statusline.items":"model, hunkyard, line-2, context","statusline.hunkyard":"short"}`); got != "Opus │ ◆ Hunkyard: 0 rules · 1 pending\ncontext 42%" {
+	if got := line(`{"statusline.items":"model, hunkyard, second-line, context","statusline.hunkyard":"short"}`); got != "Opus │ ◆ Hunkyard: 0 rules · 1 pending\ncontext 42%" {
 		t.Errorf("%q", got)
 	}
 	if got := line(`{"statusline.items":"no such item"}`); !strings.HasPrefix(got, "◆ Hunkyard: 0 rules · 1 pending · maint ") {

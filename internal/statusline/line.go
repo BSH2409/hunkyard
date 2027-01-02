@@ -58,11 +58,7 @@ type painter struct {
 
 // Draw has no line for a row whose items have nothing to say.
 func Draw(settings tools.Switches, session Session, around Surroundings, terminal Terminal) []termui.Line {
-	p := painter{figures: figures{session, around, settings}, terminal: terminal, palette: palettes[settings.Option(tools.StatuslineTheme)], own: map[string]string{}}
-	for _, own := range settings.List(tools.StatuslineColors) {
-		name, color, _ := strings.Cut(own, "=")
-		p.own[name] = color
-	}
+	p := painter{figures: figures{session, around, settings}, terminal: terminal, palette: palettes[settings.Option(tools.StatuslineTheme)], own: settings.ItemColors()}
 	rows := []row{{split: -1}}
 	for _, name := range settings.List(tools.StatuslineItems) {
 		last := &rows[len(rows)-1]

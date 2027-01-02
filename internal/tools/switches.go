@@ -66,21 +66,21 @@ type Tool struct {
 
 var Catalog = []Tool{
 	{ID: CopyButton, Name: "Copy buttons", IsOptional: true, CodexAlternative: "/copy",
-		Summary: "Copy buttons under code blocks, and if you like under replies, commands, their output and files.",
+		Summary: "Buttons that copy a code block, a reply, a command, its output or the path of a file.",
 		Options: []Option{
-			{Key: CopyBlocks, Label: "Code blocks", Kind: SwitchOption, Default: optionOn, Help: "A button under a code block."},
-			{Key: CopyBlockLines, Label: "Blocks from", Kind: NumberOption, Default: "1", Unit: "lines", Low: 1, High: 100, Help: "Shorter code blocks get no button, from 1 to 100 lines."},
-			{Key: CopyStripPrompts, Label: "Without prompts", Kind: SwitchOption, Default: optionOff, Help: "Leave out the $ before the commands of a shell block, and the output between them, so that it can be run as it is."},
-			{Key: CopyFenced, Label: "As Markdown", Kind: SwitchOption, Default: optionOff, Help: "A second button that copies a code block with its fence and language, for a pull request or a chat."},
-			{Key: CopyReplies, Label: "Replies", Kind: SwitchOption, Default: optionOff, Help: "A button under Claude's text that copies it as Markdown."},
-			{Key: CopyReplyLines, Label: "Replies from", Kind: NumberOption, Default: "5", Unit: "lines", Low: 1, High: 100, Help: "Shorter replies get no button, from 1 to 100 lines."},
-			{Key: CopyCommands, Label: "Commands", Kind: SwitchOption, Default: optionOff, Help: "A button under a shell command that copies it."},
-			{Key: CopyOutput, Label: "Output", Kind: SwitchOption, Default: optionOff, Help: "A button under a shell command that copies what it printed."},
-			{Key: CopyPaths, Label: "File paths", Kind: SwitchOption, Default: optionOff, Help: "A button under a file that Claude read, wrote or edited that copies its path."},
-			{Key: CopyLabel, Label: "Button", Kind: ChoiceOption, Default: "text", Choices: []string{"text", "icon", "both"}, Help: "What a button reads: copy, ⧉, or ⧉ copy."},
+			{Key: CopyBlocks, Section: "Under code blocks", Label: "Copy", Kind: SwitchOption, Default: optionOn, Help: "Copies the code."},
+			{Key: CopyFenced, Section: "Under code blocks", Label: "Copy as Markdown", Kind: SwitchOption, Default: optionOff, Help: "Copies the code between ``` lines, ready for a pull request or a chat."},
+			{Key: CopyStripPrompts, Section: "Under code blocks", Label: "Leave out $", Kind: SwitchOption, Default: optionOff, Needs: Need{CopyBlocks, []string{optionOn}}, Help: "From a shell example, copy only the commands: without the $ before them and without their output."},
+			{Key: CopyBlockLines, Section: "Under code blocks", Label: "Shortest block", Kind: NumberOption, Default: "1", Unit: "lines", Low: 1, High: 100, Step: 1, Help: "A code block with fewer lines gets no button."},
+			{Key: CopyReplies, Section: "Under Claude's replies", Label: "Copy reply", Kind: SwitchOption, Default: optionOff, Help: "Copies what Claude wrote, as Markdown."},
+			{Key: CopyReplyLines, Section: "Under Claude's replies", Label: "Shortest reply", Kind: NumberOption, Default: "5", Unit: "lines", Low: 1, High: 100, Step: 1, Needs: Need{CopyReplies, []string{optionOn}}, Help: "A reply with fewer lines gets no button."},
+			{Key: CopyCommands, Section: "Under what Claude did", Label: "Copy command", Kind: SwitchOption, Default: optionOff, Help: "Copies the shell command Claude ran."},
+			{Key: CopyOutput, Section: "Under what Claude did", Label: "Copy output", Kind: SwitchOption, Default: optionOff, Help: "Copies what the command printed."},
+			{Key: CopyPaths, Section: "Under what Claude did", Label: "Copy path", Kind: SwitchOption, Default: optionOff, Help: "Copies the path of a file Claude read or changed."},
+			{Key: CopyLabel, Section: "All buttons", Label: "Looks like", Kind: ChoiceOption, Default: "text", Choices: []string{"text", "icon", "both"}, Help: "copy, ⧉ or ⧉ copy."},
 		}},
 	{ID: Usage, Name: "Usage figures", IsOptional: true, CodexAlternative: "/statusline",
-		Summary: "Context, limits and estimated cost at the end of your status line. What Status line already shows is left out.",
+		Summary: "Context, limits and estimated cost at the end of your status line. It leaves out what the status line shows already.",
 		Options: []Option{
 			{Key: UsageContext, Label: "Context", Kind: SwitchOption, Default: optionOn, Help: "How full the context window is."},
 			{Key: UsageFiveHours, Label: "Five hours", Kind: SwitchOption, Default: optionOn, Help: "How much of the five-hour limit is used."},
@@ -146,7 +146,7 @@ var Catalog = []Tool{
 	{ID: Yard, Name: "Yard sidebar", CodexAlternative: "hunkyard yard",
 		Summary: "/hunkyard yard opens the Preference Yard beside the chat."},
 	{ID: Statusline, Name: "Status line",
-		Summary: "Hunkyard's events, updates to install from /hunkyard tools, and whatever else you want to see: model, Git, limits, cost and more.",
+		Summary: "The line under the prompt. Show your model, Git branch, limits, cost and more, next to what Hunkyard is doing.",
 		Options: statuslineOptions},
 }
 

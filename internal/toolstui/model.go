@@ -3,6 +3,7 @@ package toolstui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/statusline"
@@ -41,6 +42,10 @@ func (v OptionValue) Shown() string {
 	switch {
 	case v.Value == "":
 		return v.WhenEmpty
+	case len(v.Listed) > 0:
+		return readable(v.Value)
+	case v.Key == tools.StatuslineColors:
+		return strings.ReplaceAll(v.Value, "=", " ")
 	case v.Unit != "":
 		return v.Value + " " + v.Unit
 	}
@@ -70,6 +75,20 @@ func (r Row) forHost(host tools.Host) (state HostState, hasSwitch bool) {
 		return r.Codex, r.IsOptionalInCodex
 	}
 	return r.Claude, r.IsOptional
+}
+
+// hasOnlyOptions is true for a tool that nobody can switch.
+func (r Row) hasOnlyOptions() bool {
+	return !r.IsOptional && !r.IsOptionalInCodex && len(r.Options) > 0
+}
+
+// settings are the options of the tool alone.
+func (r Row) settings() tools.Switches {
+	settings := tools.Switches{Options: map[string]string{}}
+	for _, option := range r.Options {
+		settings.Options[option.Key] = option.Value
+	}
+	return settings
 }
 
 // missingOption is the first option the tool cannot work without, or -1.
@@ -159,8 +178,16 @@ func (m Model) selected() Row {
 	return m.rows[m.cursor]
 }
 
+// options leaves out those of the selected tool that have no effect as the others
+// stand.
+func (m Model) options() []OptionValue {
+	row := m.selected()
+	settings := row.settings()
+	return slices.DeleteFunc(slices.Clone(row.Options), func(option OptionValue) bool { return !settings.HasEffect(option.Option) })
+}
+
 func (m Model) selectedOption() OptionValue {
-	options := m.selected().Options
+	options := m.options()
 	if m.option >= len(options) {
 		return OptionValue{}
 	}
@@ -223,14 +250,19 @@ func (m Model) browseTools(name string) (Model, *effect) {
 	case "enter", " ":
 		return m.switchTool()
 	case "e":
-		if row := m.selected(); len(row.Options) > 0 {
-			m.focus, m.option = onOptions, max(0, row.missingOption())
-			if row.missingOption() >= 0 {
-				return m.changeOption()
-			}
-		}
+		return m.openOptions()
 	default:
 		m.cursor = termui.MovedCursor(m.cursor, len(m.rows), name)
+	}
+	return m, nil
+}
+
+func (m Model) openOptions() (Model, *effect) {
+	if row := m.selected(); len(row.Options) > 0 {
+		m.focus, m.option = onOptions, max(0, row.missingOption())
+		if row.missingOption() >= 0 {
+			return m.changeOption()
+		}
 	}
 	return m, nil
 }
@@ -238,7 +270,10 @@ func (m Model) browseTools(name string) (Model, *effect) {
 func (m Model) switchTool() (Model, *effect) {
 	row := m.selected()
 	state, hasSwitch := row.forHost(m.host)
-	if !hasSwitch || state.State == NotAvailable {
+	switch {
+	case row.hasOnlyOptions():
+		return m.openOptions()
+	case !hasSwitch || state.State == NotAvailable:
 		return m, nil
 	}
 	isTurningOn := state.State == Off
@@ -261,18 +296,39 @@ func (m Model) browseOptions(name string) (Model, *effect) {
 		m.focus = onTools
 	case "enter", " ":
 		return m.changeOption()
+	case "+", "=":
+		return m.stepped(option.Step)
+	case "-":
+		return m.stepped(-option.Step)
 	case "u":
 		if option.IsSet {
 			return m.started(effect{option: option.Key})
 		}
 	default:
-		m.option = termui.MovedCursor(m.option, len(m.selected().Options), name)
+		m.option = termui.MovedCursor(m.option, len(m.options()), name)
 	}
 	return m, nil
 }
 
+// stepped changes a number without typing it.
+func (m Model) stepped(by int) (Model, *effect) {
+	option := m.selectedOption()
+	number, err := strconv.Atoi(option.Value)
+	next := max(option.Low, min(option.High, number+by))
+	if option.Kind != tools.NumberOption || err != nil || next == number {
+		return m, nil
+	}
+	return m.started(effect{option: option.Key, text: strconv.Itoa(next)})
+}
+
 func (m Model) changeOption() (Model, *effect) {
 	option := m.selectedOption()
+	switch {
+	case option.Key == tools.StatuslineColors:
+		return m.choosingItemToColor(""), nil
+	case option.IsColor:
+		return m.choosingColor(), nil
+	}
 	if option.Kind == tools.SwitchOption {
 		flipped := map[string]string{"on": "off", "off": "on"}[option.Value]
 		return m.started(effect{option: option.Key, text: flipped})
@@ -376,14 +432,32 @@ func (m Model) applied(change effect, err error) (Model, *effect) {
 		m.option = missing
 		return m.changeOption()
 	}
+	coloredItem := m.picker.item
 	if m.isTyping() {
 		m = m.leftEditor()
 	}
-	switch {
-	case change.option == tools.NotifyWebhook && change.text != "":
-		m.message = "Sent a test message"
-	case change.switches && change.on && change.host == tools.Claude && change.id == tools.CopyButton:
-		m.message = "Test it with /hunkyard tools in Claude Code"
+	if coloredItem != "" {
+		m = m.choosingItemToColor(coloredItem)
 	}
+	m.message = m.nextStep(change)
 	return m, nil
+}
+
+// nextStep says what to do or look at after change.
+func (m Model) nextStep(change effect) string {
+	settings := m.selected().settings()
+	isEmpty := func(item, key string) bool {
+		return change.option == tools.StatuslineItems && slices.Contains(settings.List(tools.StatuslineItems), item) && settings.Option(key) == ""
+	}
+	switch {
+	case isEmpty("text", tools.StatuslineText):
+		return "Now write it under Details, in Your text"
+	case isEmpty("command", tools.StatuslineCommand):
+		return "Now set it under Details, in Your command"
+	case change.option == tools.NotifyWebhook && change.text != "":
+		return "Sent a test message"
+	case change.switches && change.on && change.host == tools.Claude && change.id == tools.CopyButton:
+		return "Test it with /hunkyard tools in Claude Code"
+	}
+	return ""
 }

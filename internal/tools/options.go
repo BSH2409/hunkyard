@@ -95,12 +95,26 @@ type Option struct {
 	Listed []Choice
 	// IsOrdered lists keep the order the user gave their values.
 	IsOrdered bool
+	// IsColor texts are a colour.
+	IsColor bool
+	// Section is the heading above the option and those that follow it.
+	Section string
+	// Needs is what gives the option an effect.
+	Needs Need
+	// Step is how much one key press changes a number, which is typed when it is zero.
+	Step int
 	// WhenEmpty is shown in place of an empty value.
 	WhenEmpty string
 	// IsRequired options have no default, and their tool does nothing without them.
 	IsRequired bool
 	// IsSecret values are never shown.
 	IsSecret bool
+}
+
+// Need is met while the option Key has one of Values, and no option needs nothing.
+type Need struct {
+	Key    string
+	Values []string
 }
 
 // Choice is a value that a picked list can have.
@@ -131,6 +145,9 @@ func (o Option) normalized(text string) (string, error) {
 		if len(o.Listed) > 0 && !o.lists(text) {
 			return "", fmt.Errorf("there is no %s %s", strings.ToLower(o.Label), text)
 		}
+		if o.IsColor {
+			return text, checkColor(text)
+		}
 	}
 	return text, nil
 }
@@ -154,7 +171,7 @@ func (o Option) lists(value string) bool {
 func (o Option) checkItem(item string) error {
 	switch {
 	case o.Key == StatuslineColors:
-		return checkColor(item)
+		return checkItemColor(item)
 	case len(o.Listed) > 0 && !o.lists(item):
 		return fmt.Errorf("there is no item %s", item)
 	}
@@ -181,6 +198,16 @@ func FindOption(key string) (Option, bool) {
 		}
 	}
 	return Option{}, false
+}
+
+// HasEffect is false for an option that changes nothing as the others stand.
+func (s Switches) HasEffect(option Option) bool {
+	if option.Needs.Key == "" {
+		return true
+	}
+	needed, _ := FindOption(option.Needs.Key)
+	values := listItems(s.Option(needed.Key))
+	return s.HasEffect(needed) && slices.ContainsFunc(option.Needs.Values, func(value string) bool { return slices.Contains(values, value) })
 }
 
 func (s Switches) Option(key string) string {

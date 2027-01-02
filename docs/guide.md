@@ -223,7 +223,14 @@ The plugin needs Claude Code 2.1.287 or later. It is installed in the Claude Cod
 
 ### The status line
 
-Hunkyard's part is only the start: choose **Status line** in `hunkyard tools` and press `e`. A preview at the bottom of the screen follows every change, and the one you have your cursor on in a list. Start from a preset, or pick the items yourself: `space` adds one, and `←` and `→` move it along the line. A change shows in Claude Code the next time it draws the line.
+Hunkyard's text is only the start: choose **Status line** in `hunkyard tools` and press `enter`. The preview at the bottom of the screen follows your cursor, so you see a preset, an item or a colour before you take it.
+
+- **Preset** is the quickest start. You can change everything afterwards.
+- **Items** has what is on your line at the top, in its order, and everything else below. `space` adds or removes an item, and `←` and `→` move it.
+- **Item colours** asks for an item, then for its colour. Type `#rrggbb` for one that is not in the list.
+- `+` and `-` change a number, and `u` goes back to the default.
+
+The screen shows only the options that have an effect: **Your text**, for example, appears once `text` is among the items. A change shows in Claude Code the next time it draws the line.
 
 It needs Hunkyard's status line, which `install-hook` sets up when you have none. A [script of your own](#hooks-and-delivery) shows the items too when it passes its standard input on to `hunkyard preferences statusline`.
 
@@ -234,7 +241,7 @@ It needs Hunkyard's status line, which `install-hook` sets up when you have none
 | `statusline.style` | `plain` | `plain`, `pills` (coloured blocks) or `powerline` (blocks joined by arrows, which need a Nerd Font or a Powerline font) |
 | `statusline.separator` | `bar` | between items in the plain style: `bar`, `dot`, `slash`, `arrow` or `space` |
 | `statusline.theme` | `none` | `none`, `terminal` (the colours of your terminal), `catppuccin`, `latte` (for a light background), `dracula`, `gruvbox`, `nord`, `rose-pine` or `tokyo-night` |
-| `statusline.colors` | | your own colour for an item: `model=cyan, branch=#8ccf7e` |
+| `statusline.colors` | | a colour of its own for an item: `model=cyan, branch=#8ccf7e` |
 | `statusline.icons` | `none` | `none`, `emoji` or `nerd-font` |
 | `statusline.labels` | `on` | the word before a figure, such as `context` in `context 42%` |
 | `statusline.bar`, `statusline.bar-width` | `none`, `8` | draw the context and the limits as a bar too: `blocks`, `line`, `dots` or `ascii`, 4 to 30 columns wide |
@@ -246,6 +253,11 @@ It needs Hunkyard's status line, which `install-hook` sets up when you have none
 | `statusline.command` | | the item `command` shows the first line this prints |
 | `statusline.command-seconds` | `30` | how often your command runs again, 2 to 3600 |
 | `statusline.hunkyard` | `full` | `short` leaves out when maintenance and polish run next |
+| `statusline.animation` | `on` | light up Hunkyard's text when [something happened](#hooks-and-delivery) |
+| `statusline.animation-speed` | `normal` | `slow` (about two seconds), `normal` or `fast` (half a second) |
+| `statusline.rules-color` | `cyan` | the light when rules were loaded or saved, or a review was delivered |
+| `statusline.correction-color` | `yellow` | the pending number when it goes up |
+| `statusline.blocked-color` | `red` | the flash when a guard blocked something |
 
 | Items | |
 | --- | --- |
@@ -255,7 +267,7 @@ It needs Hunkyard's status line, which `install-hook` sets up when you have none
 | Usage | `context`, `tokens`, `five-hours`, `week`, `spend-limit`, `cache` (how much of the prompt came from the cache), `cost`, `cost-rate` for each hour. Costs are Claude Code's own estimate, which is not a bill |
 | Time | `duration`, `clock` |
 | Yours | `text`, `command`, `hunkyard` |
-| Layout | `line-2` and `line-3` start another line; `right` sends what follows on its line to the right edge |
+| Layout | `second-line` and `third-line` start another line; `right-edge` sends what follows on its line to the right |
 
 An item with nothing to say is left out: a plan without limits has none, and most figures come with the first reply. When the terminal is too narrow, the last items of a line go first. Without `hunkyard` among the items, the line has no event animation either.
 
@@ -462,7 +474,7 @@ In Claude Code, the status line that `install-hook` sets up shows it in the sess
 | A correction was recorded | The new pending number turns amber, with `▲` | The pending number rolls up by one |
 | A guard blocked a command, or the end-of-turn checks found something to fix | The line turns red | The line flashes red and fades |
 
-The animated status line is one of the [Hunkyard tools](#hunkyard-tools), and each animation takes less than a second. Without the plugin you get the plain one. An update also turns on events in a status line that `install-hook` set up earlier.
+The animated status line is one of the [Hunkyard tools](#hunkyard-tools), and each animation takes about a second. [Its options](#the-status-line) set the speed and the colours, or turn it off. Without the plugin you get the plain one. An update also turns on events in a status line that `install-hook` set up earlier.
 
 `install-hook` leaves a status line of your own as it is. To show Hunkyard in it, have your script pass its standard input on to `hunkyard preferences statusline --events` and print the result, and set `"refreshInterval": 1` in `statusLine`. The animated status line needs only the `◆ Hunkyard:` text in the line.
 

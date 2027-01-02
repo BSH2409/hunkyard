@@ -9,25 +9,30 @@ import (
 )
 
 const (
-	StatuslinePreset         = "statusline.preset"
-	StatuslineItems          = "statusline.items"
-	StatuslineStyle          = "statusline.style"
-	StatuslineSeparator      = "statusline.separator"
-	StatuslineTheme          = "statusline.theme"
-	StatuslineColors         = "statusline.colors"
-	StatuslineIcons          = "statusline.icons"
-	StatuslineLabels         = "statusline.labels"
-	StatuslineBar            = "statusline.bar"
-	StatuslineBarWidth       = "statusline.bar-width"
-	StatuslineResets         = "statusline.resets"
-	StatuslineAmber          = "statusline.amber"
-	StatuslineRed            = "statusline.red"
-	StatuslineFolder         = "statusline.folder"
-	StatuslineClock          = "statusline.clock"
-	StatuslineText           = "statusline.text"
-	StatuslineCommand        = "statusline.command"
-	StatuslineCommandSeconds = "statusline.command-seconds"
-	StatuslineHunkyard       = "statusline.hunkyard"
+	StatuslinePreset          = "statusline.preset"
+	StatuslineItems           = "statusline.items"
+	StatuslineStyle           = "statusline.style"
+	StatuslineSeparator       = "statusline.separator"
+	StatuslineTheme           = "statusline.theme"
+	StatuslineColors          = "statusline.colors"
+	StatuslineIcons           = "statusline.icons"
+	StatuslineLabels          = "statusline.labels"
+	StatuslineBar             = "statusline.bar"
+	StatuslineBarWidth        = "statusline.bar-width"
+	StatuslineResets          = "statusline.resets"
+	StatuslineAmber           = "statusline.amber"
+	StatuslineRed             = "statusline.red"
+	StatuslineFolder          = "statusline.folder"
+	StatuslineClock           = "statusline.clock"
+	StatuslineText            = "statusline.text"
+	StatuslineCommand         = "statusline.command"
+	StatuslineCommandSeconds  = "statusline.command-seconds"
+	StatuslineHunkyard        = "statusline.hunkyard"
+	StatuslineAnimation       = "statusline.animation"
+	StatuslineAnimationSpeed  = "statusline.animation-speed"
+	StatuslineRulesColor      = "statusline.rules-color"
+	StatuslineCorrectionColor = "statusline.correction-color"
+	StatuslineBlockedColor    = "statusline.blocked-color"
 )
 
 // CustomPreset is what the preset reads when the options fit none.
@@ -35,45 +40,45 @@ const CustomPreset = "custom"
 
 // The items that arrange the others instead of showing something.
 const (
-	SecondLine = "line-2"
-	ThirdLine  = "line-3"
-	RightEdge  = "right"
+	SecondLine = "second-line"
+	ThirdLine  = "third-line"
+	RightEdge  = "right-edge"
 )
 
 // StatuslineItemChoices is every item of the status line, in the order of the list.
 var StatuslineItemChoices = []Choice{
-	{"hunkyard", "your rules, what waits and when maintenance runs"},
-	{"model", "the model"},
-	{"effort", "how long the model thinks"},
-	{"fast", "when fast mode is on"},
+	{"hunkyard", "your rules, what waits for you, the next maintenance"},
+	{"model", "Opus 5.6"},
+	{"effort", "how hard the model thinks: high"},
+	{"fast", "a mark while fast mode is on"},
 	{"output-style", "the output style, unless it is the default"},
-	{"vim", "the mode of the vim keys"},
-	{"agent", "the agent of the session"},
-	{"session", "the name of the session"},
+	{"vim", "the vim mode: NORMAL"},
+	{"agent", "the agent the session runs as"},
+	{"session", "the name you gave the session"},
 	{"version", "the version of Claude Code"},
 	{"folder", "the folder you are in"},
-	{"repository", "owner and name on GitHub or GitLab"},
-	{"branch", "the Git branch"},
-	{"changes", "files staged, changed, new and in conflict"},
-	{"sync", "commits ahead of and behind the remote"},
+	{"repository", "octocat/shop"},
+	{"branch", "the Git branch: main"},
+	{"changes", "changed files: ✓ staged, ~ changed, ? new, ! conflict"},
+	{"sync", "commits to push ↑ and to pull ↓"},
 	{"worktree", "the Git worktree"},
-	{"pull-request", "its number and review"},
-	{"context", "how full the context window is"},
-	{"tokens", "tokens in the context window"},
-	{"five-hours", "the five-hour limit"},
-	{"week", "the weekly limit"},
-	{"spend-limit", "the spend limit of your company's gateway"},
-	{"cost", "the session's cost, by estimate"},
-	{"cost-rate", "the cost for each hour"},
+	{"pull-request", "PR #42 approved"},
+	{"context", "how full the context window is: 42%"},
+	{"tokens", "tokens in the context window: 84k/200k"},
+	{"five-hours", "how much of the 5-hour limit is used"},
+	{"week", "how much of the weekly limit is used"},
+	{"spend-limit", "how much of your company's spend limit is used"},
+	{"cost", "what the session cost, estimated: $3.20"},
+	{"cost-rate", "the cost per hour"},
 	{"cache", "how much of the prompt came from the cache"},
-	{"lines", "lines added and removed"},
-	{"duration", "how long the session has lasted"},
+	{"lines", "lines added and removed: +156 -23"},
+	{"duration", "how long the session has lasted: 1h 12m"},
 	{"clock", "the time"},
-	{"text", "a text of your own"},
+	{"text", "words of your own"},
 	{"command", "what a command of your own prints"},
-	{SecondLine, "what follows goes on a second line"},
-	{ThirdLine, "what follows goes on a third line"},
-	{RightEdge, "what follows goes to the right edge"},
+	{SecondLine, "start the second line here"},
+	{ThirdLine, "start the third line here"},
+	{RightEdge, "push what comes next to the right"},
 }
 
 type statuslinePreset struct {
@@ -82,7 +87,7 @@ type statuslinePreset struct {
 }
 
 var statuslinePresets = []statuslinePreset{
-	{Choice{"hunkyard", "only Hunkyard's part"}, nil},
+	{Choice{"hunkyard", "only Hunkyard's text"}, nil},
 	{Choice{"essentials", "model, folder, branch and context"}, map[string]string{
 		StatuslineItems: "model, effort, folder, branch, changes, context, hunkyard", StatuslineTheme: "terminal"}},
 	{Choice{"limits", "bars for the context and your limits"}, map[string]string{
@@ -90,7 +95,7 @@ var statuslinePresets = []statuslinePreset{
 	{Choice{"git", "branch, changes and pull request"}, map[string]string{
 		StatuslineItems: "folder, branch, changes, sync, lines, pull-request, hunkyard", StatuslineTheme: "terminal", StatuslineSeparator: "dot"}},
 	{Choice{"two-lines", "nearly everything, on two lines"}, map[string]string{
-		StatuslineItems: "model, effort, folder, branch, changes, sync, pull-request, right, duration, line-2, context, five-hours, week, cost, cache, hunkyard",
+		StatuslineItems: "model, effort, folder, branch, changes, sync, pull-request, right-edge, duration, second-line, context, five-hours, week, cost, cache, hunkyard",
 		StatuslineTheme: "catppuccin", StatuslineBar: "line", StatuslineResets: optionOn}},
 	{Choice{"pills", "coloured blocks, any font"}, map[string]string{
 		StatuslineItems: "model, folder, branch, context, five-hours, hunkyard", StatuslineTheme: "nord", StatuslineStyle: "pills"}},
@@ -99,10 +104,10 @@ var statuslinePresets = []statuslinePreset{
 }
 
 var statuslineThemes = []Choice{
-	{"none", "colours only a figure that runs high"},
-	{"terminal", "the colours of your terminal"},
+	{"none", "no colours, except for a limit that fills up"},
+	{"terminal", "the colours your terminal has"},
 	{"catppuccin", "for a dark background"},
-	{"latte", "Catppuccin for a light background"},
+	{"latte", "for a light background"},
 	{"dracula", "for a dark background"},
 	{"gruvbox", "for a dark background"},
 	{"nord", "for a dark background"},
@@ -122,26 +127,48 @@ func statuslinePresetChoices() []Choice {
 	return choices
 }
 
+const (
+	lookSection      = "Look"
+	usageSection     = "Context and limits"
+	detailsSection   = "Details"
+	animationSection = "Animation of Hunkyard's text"
+)
+
+var (
+	showsHunkyard = Need{StatuslineItems, []string{"hunkyard"}}
+	showsUsage    = Need{StatuslineItems, []string{"context", "five-hours", "week", "spend-limit"}}
+	isAnimated    = Need{StatuslineAnimation, []string{optionOn}}
+)
+
 var statuslineOptions = []Option{
-	{Key: StatuslinePreset, Label: "Preset", Kind: TextOption, HasPicker: true, Listed: statuslinePresetChoices(), Default: "hunkyard", Help: "A ready-made line to start from. It replaces the items and the look, and keeps your own text, command and colours."},
-	{Key: StatuslineItems, Label: "Items", Kind: ListOption, HasPicker: true, Listed: StatuslineItemChoices, IsOrdered: true, Default: "hunkyard", Help: "What the line shows, in order. One that has nothing to say is left out. When the terminal is too narrow, the last ones go first."},
-	{Key: StatuslineStyle, Label: "Style", Kind: ChoiceOption, Default: "plain", Choices: []string{"plain", "pills", "powerline"}, Help: "Plain text, coloured blocks, or blocks joined by arrows, which need a Nerd Font or a Powerline font."},
-	{Key: StatuslineSeparator, Label: "Separator", Kind: ChoiceOption, Default: "bar", Choices: []string{"bar", "dot", "slash", "arrow", "space"}, Help: "What stands between two items in the plain style."},
-	{Key: StatuslineTheme, Label: "Theme", Kind: TextOption, HasPicker: true, Listed: statuslineThemes, Default: "none", Help: "The colours of the line."},
-	{Key: StatuslineColors, Label: "Colours", Kind: ListOption, WhenEmpty: "those of the theme", Help: "Your own colour for an item, separated by commas: model=cyan, branch=#8ccf7e. Names are red, green, yellow, blue, magenta, cyan, white and gray."},
-	{Key: StatuslineIcons, Label: "Icons", Kind: ChoiceOption, Default: "none", Choices: []string{"none", "emoji", "nerd-font"}, Help: "A picture before each item. nerd-font needs such a font in your terminal."},
-	{Key: StatuslineLabels, Label: "Labels", Kind: SwitchOption, Default: optionOn, Help: "The word before a figure, such as context in context 42%."},
-	{Key: StatuslineBar, Label: "Bar", Kind: ChoiceOption, Default: "none", Choices: []string{"none", "blocks", "line", "dots", "ascii"}, Help: "Draw the context and the limits as a bar too."},
-	{Key: StatuslineBarWidth, Label: "Bar width", Kind: NumberOption, Default: "8", Unit: "columns", Low: 4, High: 30, Help: "How wide a bar is, from 4 to 30 columns."},
-	{Key: StatuslineResets, Label: "Time to reset", Kind: SwitchOption, Default: optionOff, Help: "How long until a limit starts over, after its figure."},
-	{Key: StatuslineAmber, Label: "Amber from", Kind: NumberOption, Default: "75", Unit: "%", Low: 1, High: 100, Help: "From when the context or a limit turns amber, also in Usage figures."},
-	{Key: StatuslineRed, Label: "Red from", Kind: NumberOption, Default: "90", Unit: "%", Low: 1, High: 100, Help: "From when the context or a limit turns red, also in Usage figures."},
-	{Key: StatuslineFolder, Label: "Folder", Kind: ChoiceOption, Default: "name", Choices: []string{"name", "short", "full"}, Help: "Only its name, the path with its parents cut to a letter, or the whole path."},
-	{Key: StatuslineClock, Label: "Clock", Kind: ChoiceOption, Default: "24h", Choices: []string{"24h", "12h"}, Help: "How the item clock writes the time."},
-	{Key: StatuslineText, Label: "Your text", Kind: TextOption, WhenEmpty: "not set", Help: "What the item text shows."},
-	{Key: StatuslineCommand, Label: "Your command", Kind: TextOption, WhenEmpty: "not set", Help: "The item command shows the first line this prints, such as kubectl config current-context. It runs in the folder of the session, for at most 10 seconds."},
-	{Key: StatuslineCommandSeconds, Label: "Run it every", Kind: NumberOption, Default: "30", Unit: "seconds", Low: 2, High: 3600, Help: "How long what your command printed is shown before it runs again, from 2 to 3600 seconds."},
-	{Key: StatuslineHunkyard, Label: "Hunkyard's part", Kind: ChoiceOption, Default: "full", Choices: []string{"full", "short"}, Help: "full adds when maintenance and polish run next."},
+	{Key: StatuslinePreset, Label: "Preset", Kind: TextOption, HasPicker: true, Listed: statuslinePresetChoices(), Default: "hunkyard", Help: "The quickest start: a ready-made line that you can change afterwards. It replaces the items and the look."},
+	{Key: StatuslineItems, Label: "Items", Kind: ListOption, HasPicker: true, Listed: StatuslineItemChoices, IsOrdered: true, Default: "hunkyard", Help: "What the line shows, and in which order. An item with nothing to say is left out, and the last ones go first in a narrow terminal."},
+
+	{Key: StatuslineTheme, Section: lookSection, Label: "Theme", Kind: TextOption, HasPicker: true, Listed: statuslineThemes, Default: "none", Help: "The colours of the whole line."},
+	{Key: StatuslineColors, Section: lookSection, Label: "Item colours", Kind: ListOption, WhenEmpty: "from the theme", Help: "Give an item a colour of its own."},
+	{Key: StatuslineStyle, Section: lookSection, Label: "Style", Kind: ChoiceOption, Default: "plain", Choices: []string{"plain", "pills", "powerline"}, Help: "pills puts each item on a coloured block. powerline joins the blocks with arrows, and needs a Nerd Font or a Powerline font."},
+	{Key: StatuslineSeparator, Section: lookSection, Label: "Separator", Kind: ChoiceOption, Default: "bar", Choices: []string{"bar", "dot", "slash", "arrow", "space"}, Needs: Need{StatuslineStyle, []string{"plain"}}, Help: "What stands between two items."},
+	{Key: StatuslineIcons, Section: lookSection, Label: "Icons", Kind: ChoiceOption, Default: "none", Choices: []string{"none", "emoji", "nerd-font"}, Help: "A picture before each item. If nerd-font shows boxes, your terminal font does not have them."},
+	{Key: StatuslineLabels, Section: lookSection, Label: "Labels", Kind: SwitchOption, Default: optionOn, Help: "On reads context 42%, off only 42%."},
+
+	{Key: StatuslineBar, Section: usageSection, Label: "Bar", Kind: ChoiceOption, Default: "none", Choices: []string{"none", "blocks", "line", "dots", "ascii"}, Needs: showsUsage, Help: "Draw a small bar before the percentage."},
+	{Key: StatuslineBarWidth, Section: usageSection, Label: "Bar width", Kind: NumberOption, Default: "8", Unit: "columns", Low: 4, High: 30, Step: 1, Needs: Need{StatuslineBar, []string{"blocks", "line", "dots", "ascii"}}, Help: "From 4 to 30 columns."},
+	{Key: StatuslineResets, Section: usageSection, Label: "Time left", Kind: SwitchOption, Default: optionOff, Needs: Need{StatuslineItems, append([]string{"cache"}, showsUsage.Values...)}, Help: "Also show how long until a limit starts over, or the prompt cache goes cold: 5h 78% (2h 10m)."},
+	{Key: StatuslineAmber, Section: usageSection, Label: "Turns amber at", Kind: NumberOption, Default: "75", Unit: "%", Low: 1, High: 100, Step: 5, Help: "A first warning that the context or a limit is filling up. Usage figures follows it too."},
+	{Key: StatuslineRed, Section: usageSection, Label: "Turns red at", Kind: NumberOption, Default: "90", Unit: "%", Low: 1, High: 100, Step: 5, Help: "The last warning before the context or a limit is full. Usage figures follows it too."},
+
+	{Key: StatuslineFolder, Section: detailsSection, Label: "Folder", Kind: ChoiceOption, Default: "name", Choices: []string{"name", "short", "full"}, Needs: Need{StatuslineItems, []string{"folder"}}, Help: "shop, ~/p/shop or ~/projects/shop."},
+	{Key: StatuslineClock, Section: detailsSection, Label: "Clock", Kind: ChoiceOption, Default: "24h", Choices: []string{"24h", "12h"}, Needs: Need{StatuslineItems, []string{"clock"}}, Help: "15:04 or 3:04 PM."},
+	{Key: StatuslineText, Section: detailsSection, Label: "Your text", Kind: TextOption, WhenEmpty: "not set", Needs: Need{StatuslineItems, []string{"text"}}, Help: "The words that the item text shows."},
+	{Key: StatuslineCommand, Section: detailsSection, Label: "Your command", Kind: TextOption, WhenEmpty: "not set", Needs: Need{StatuslineItems, []string{"command"}}, Help: "The line shows the first line this prints, for example: kubectl config current-context. It runs in the folder of the session."},
+	{Key: StatuslineCommandSeconds, Section: detailsSection, Label: "Run it every", Kind: NumberOption, Default: "30", Unit: "seconds", Low: 2, High: 3600, Step: 5, Needs: Need{StatuslineItems, []string{"command"}}, Help: "How often your command runs again, from 2 to 3600 seconds."},
+	{Key: StatuslineHunkyard, Section: detailsSection, Label: "Hunkyard's text", Kind: ChoiceOption, Default: "full", Choices: []string{"full", "short"}, Needs: showsHunkyard, Help: "short leaves out when maintenance and polish run next."},
+
+	{Key: StatuslineAnimation, Section: animationSection, Label: "Animation", Kind: SwitchOption, Default: optionOn, Needs: showsHunkyard, Help: "Hunkyard's text lights up for a moment when it did something."},
+	{Key: StatuslineAnimationSpeed, Section: animationSection, Label: "Speed", Kind: ChoiceOption, Default: "normal", Choices: []string{"slow", "normal", "fast"}, Needs: isAnimated, Help: "About two seconds, one second or half a second."},
+	{Key: StatuslineRulesColor, Section: animationSection, Label: "Rules used", Kind: TextOption, IsColor: true, Default: "cyan", Needs: isAnimated, Help: "The colour of the light when your rules were loaded or saved, or a review was delivered."},
+	{Key: StatuslineCorrectionColor, Section: animationSection, Label: "Correction noted", Kind: TextOption, IsColor: true, Default: "yellow", Needs: isAnimated, Help: "The colour of the pending number when it goes up because you corrected the agent."},
+	{Key: StatuslineBlockedColor, Section: animationSection, Label: "Command blocked", Kind: TextOption, IsColor: true, Default: "red", Needs: isAnimated, Help: "The colour of the flash when a guard stopped the agent."},
 }
 
 func (s Switches) statuslinePreset() string {
@@ -178,20 +205,52 @@ func (s Switches) WithStatuslinePreset(name string) Switches {
 	return s
 }
 
+// ItemColors are the colours that the user gave items.
+func (s Switches) ItemColors() map[string]string {
+	colors := map[string]string{}
+	for _, text := range s.List(StatuslineColors) {
+		item, color, _ := strings.Cut(text, "=")
+		colors[item] = color
+	}
+	return colors
+}
+
+// WithItemColor is the text of StatuslineColors with another colour for item, or
+// that of the theme when color is empty.
+func (s Switches) WithItemColor(item, color string) string {
+	colors := slices.DeleteFunc(s.List(StatuslineColors), func(text string) bool { return strings.HasPrefix(text, item+"=") })
+	if color != "" {
+		colors = append(colors, item+"="+color)
+	}
+	return strings.Join(colors, ", ")
+}
+
+// IsArrangement is true for an item that shows nothing itself.
+func IsArrangement(item string) bool {
+	return item == SecondLine || item == ThirdLine || item == RightEdge
+}
+
 // ColorNames are those of the terminal, in the order of their codes from 31.
 var ColorNames = []string{"red", "green", "yellow", "blue", "magenta", "cyan", "white"}
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
-// checkColor refuses what is not ITEM=COLOUR.
-func checkColor(text string) error {
-	item, color, _ := strings.Cut(text, "=")
-	isItem := func(choice Choice) bool { return choice.Value == item }
-	switch {
-	case !slices.ContainsFunc(StatuslineItemChoices, isItem):
-		return fmt.Errorf("%s does not start with an item and =, as in model=cyan", text)
-	case color != "gray" && !slices.Contains(ColorNames, color) && !hexColor.MatchString(color):
+func IsColor(text string) bool {
+	return text == "gray" || slices.Contains(ColorNames, text) || hexColor.MatchString(text)
+}
+
+func checkColor(color string) error {
+	if !IsColor(color) {
 		return fmt.Errorf("%q is not a colour: use #rrggbb, gray, %s", color, strings.Join(ColorNames, ", "))
 	}
 	return nil
+}
+
+// checkItemColor refuses what is not ITEM=COLOUR.
+func checkItemColor(text string) error {
+	item, color, _ := strings.Cut(text, "=")
+	if !slices.ContainsFunc(StatuslineItemChoices, func(choice Choice) bool { return choice.Value == item }) {
+		return fmt.Errorf("%s does not start with an item and =, as in model=cyan", text)
+	}
+	return checkColor(color)
 }

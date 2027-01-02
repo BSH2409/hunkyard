@@ -3,7 +3,7 @@ package statusline
 import (
 	"fmt"
 	"math"
-	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -241,21 +241,22 @@ func (f figures) pullRequest() drawn {
 }
 
 func (f figures) folder() string {
-	dir := f.Workspace.Dir
-	if dir == "" {
+	if f.Workspace.Dir == "" {
 		return ""
 	}
+	// Claude Code on Windows can send either slash.
+	dir, home := filepath.ToSlash(f.Workspace.Dir), filepath.ToSlash(f.Home)
 	form := f.settings.Option(tools.StatuslineFolder)
 	if form == "name" {
-		return filepath.Base(dir)
+		return path.Base(dir)
 	}
-	if rest, isInHome := strings.CutPrefix(dir+string(os.PathSeparator), f.Home+string(os.PathSeparator)); isInHome && f.Home != "" {
-		dir = filepath.Join("~", rest)
+	if rest, isInHome := strings.CutPrefix(dir+"/", home+"/"); isInHome && home != "" {
+		dir = path.Join("~", rest)
 	}
 	if form == "full" {
 		return dir
 	}
-	parts := strings.Split(dir, string(os.PathSeparator))
+	parts := strings.Split(dir, "/")
 	for i, part := range parts[:len(parts)-1] {
 		kept := 1
 		if strings.HasPrefix(part, ".") {
@@ -264,5 +265,5 @@ func (f figures) folder() string {
 		letters := []rune(part)
 		parts[i] = string(letters[:min(len(letters), kept)])
 	}
-	return strings.Join(parts, string(os.PathSeparator))
+	return strings.Join(parts, "/")
 }

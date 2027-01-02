@@ -4,7 +4,9 @@
 
 ### Hunkyard tools
 
-- The status line is yours to arrange: **Status line** in `hunkyard tools` has 29 items to pick and order, such as model, folder, Git branch and changes, pull request, context, limits with the time to their reset, cost, a clock, a text and a command of your own, on up to three lines. There are presets, themes, bars, icons, blocks and Powerline arrows, and a preview that follows every change. Until you change something, the line stays as it was.
+- The status line is yours to arrange: **Status line** in `hunkyard tools` has 29 items to pick and order, such as model, folder, Git branch and changes, pull request, context, limits with the time to their reset, cost, a clock, a text and a command of your own, on up to three lines. There are presets, themes, a colour for each item, bars, icons, blocks and Powerline arrows, and a preview that follows your cursor. Until you change something, the line stays as it was.
+- The animation of the status line can be turned off, and has a speed and three colours of its own.
+- The options in `hunkyard tools` are easier to use: they are grouped under headings, those without an effect are hidden, colours are picked from a list, `+` and `-` change a number, and `enter` opens the options of a tool that is always on.
 - The copy tool has more buttons, all off at first: for a reply, a shell command, its output, a file's path, and a code block with its fence. It can leave the prompts out of a shell block and skip short blocks, and its buttons can be icons.
 - Usage figures leaves out what your status line already shows, and both turn amber and red where you say.
 - `hunkyard tools` no longer crashes when a list is open in a terminal only a few columns wide.

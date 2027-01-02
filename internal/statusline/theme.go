@@ -55,6 +55,11 @@ const (
 	background = 40
 )
 
+// ColorCode draws text in color, and is empty for what is no colour.
+func ColorCode(color string, terminal Terminal) string {
+	return colors{terminal.HasTrueColor}.code(color, foreground)
+}
+
 // colors turns a colour into the code that the terminal understands.
 type colors struct{ hasTrueColor bool }
 

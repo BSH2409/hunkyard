@@ -1,6 +1,7 @@
 package statusline
 
 import (
+	"maps"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/termui"
@@ -23,16 +24,16 @@ const sample = `{
 // Preview draws the line for a made-up session, with the colours the terminal of
 // the screen has.
 func Preview(settings tools.Switches, terminal Terminal) []termui.Line {
-	command := ""
-	if settings.Option(tools.StatuslineCommand) != "" {
-		command = "(your command)"
+	if settings.Option(tools.StatuslineText) == "" {
+		settings.Options = maps.Clone(settings.Options)
+		settings.Options[tools.StatuslineText] = "(your text)"
 	}
 	hunkyard := "◆ Hunkyard: 12 rules · 4 pending"
 	if settings.Option(tools.StatuslineHunkyard) == "full" {
 		hunkyard += " · maint in 9h"
 	}
 	return Draw(settings, ReadSession([]byte(sample)), Surroundings{
-		Hunkyard: termui.Plain(hunkyard), Command: command, Now: time.Unix(0, 0).UTC(), Home: "/home/you",
+		Hunkyard: termui.Plain(hunkyard), Command: "(your command)", Now: time.Unix(0, 0).UTC(), Home: "/home/you",
 		Git: GitFigures{Branch: "main", Ahead: 1, Behind: 2, Staged: 2, Changed: 3, New: 1},
 	}, terminal)
 }

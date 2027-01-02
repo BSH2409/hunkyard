@@ -2,9 +2,9 @@ package statusline
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -70,7 +70,7 @@ func TestTheLineFollowsTheOptions(t *testing.T) {
 		{[]string{tools.StatuslineItems, "five-hours, week, cache", tools.StatuslineResets, "on"}, "5h 78% (2h 10m) │ week 18% (3d 5h) │ cache 87% (4m)"},
 		{[]string{tools.StatuslineItems, "folder", tools.StatuslineFolder, "short"}, "~/p/shop"},
 		{[]string{tools.StatuslineItems, "folder", tools.StatuslineFolder, "full"}, "~/projects/shop"},
-		{[]string{tools.StatuslineItems, "model, line-2, context, line-3, text"}, "Opus 5.6\ncontext 42%"},
+		{[]string{tools.StatuslineItems, "model, second-line, context, third-line"}, "Opus 5.6\ncontext 42%"},
 		{[]string{tools.StatuslineItems, "tokens, cost-rate, lines, duration, sync"}, "84k/200k │ $2.67/h │ +156 -23 │ 1h 12m │ ↑1 ↓2"},
 		{[]string{tools.StatuslineItems, "clock", tools.StatuslineClock, "12h"}, "12:00 AM"},
 		{[]string{tools.StatuslineItems, "model, cost", tools.StatuslineStyle, "pills"}, " Opus 5.6   $3.20 "},
@@ -129,7 +129,7 @@ func TestColoursFollowTheThemeTheLimitAndTheUser(t *testing.T) {
 }
 
 func TestANarrowTerminalLosesTheLastItemsFirst(t *testing.T) {
-	const items = "model, context, right, cost, duration"
+	const items = "model, context, right-edge, cost, duration"
 	for width, want := range map[int]string{
 		50: "Opus 5.6 │ context 42%" + strings.Repeat(" ", 14) + "$3.20 │ 1h 12m",
 		38: "Opus 5.6 │ context 42%  $3.20 │ 1h 12m",
@@ -258,8 +258,8 @@ func read(t *testing.T, path string) string {
 }
 
 func TestACommandThatFailsSaysNothing(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("no sh")
+	if runtime.GOOS == "windows" {
+		t.Skip("cmd reads these commands differently")
 	}
 	t.Setenv("SHELL", "/bin/sh")
 	for command, want := range map[string]string{"echo no; exit 3": "", "echo; echo '  yes  '": "yes", "pwd | grep -c .": "1", "sleep 30 & echo early": "early"} {
