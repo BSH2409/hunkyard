@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.6.2 — 2027-01-02
 
 ### Hunkyard tools
 
